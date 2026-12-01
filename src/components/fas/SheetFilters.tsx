@@ -9,6 +9,7 @@ import CheckRounded from '@mui/icons-material/CheckRounded';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import { colors, radius, shadows } from '../../theme/tokens';
+import { polish, usePolish } from '../../theme/polish';
 
 /** Layout C table search: soft-cornered field with a leading magnifier. */
 export function SheetSearch({
@@ -22,6 +23,8 @@ export function SheetSearch({
   placeholder: string;
   width?: number;
 }) {
+  // Layout D: toolbar controls are 36px (SoT §6).
+  const polished = usePolish();
   return (
     <TextField
       size="small"
@@ -31,7 +34,7 @@ export function SheetSearch({
       sx={{
         width,
         '& .MuiOutlinedInput-root': {
-          height: 40,
+          height: polished ? polish.control.md : 40,
           borderRadius: `${radius.md}px`,
           fontSize: 14,
           bgcolor: colors.paper,

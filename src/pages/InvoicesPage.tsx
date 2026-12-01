@@ -48,18 +48,22 @@ import { InvoiceSheetTable } from '../components/fas/InvoiceSheetTable';
 import { BillSheetTable } from '../components/fas/BillSheetTable';
 import { BillInvoiceItems, itemize } from '../components/fas/BillInvoiceItems';
 import type { Bill, PeriodKey } from '../types/fas';
-import { computePayable, formatDateShort, formatMoney, invoiceGross, round2 } from '../utils/payable';
+import { computePayable, downloadCsv, formatMoney, invoiceGross, round2, toCsv } from '../utils/payable';
 import { colors, radius } from '../theme/tokens';
-import { LayoutVariantToggle, useLayoutVariant } from '../components/layout/LayoutVariantToggle';
+import { LayoutVariantToggle, baseLayout, isPolishedLayout, useLayoutVariant } from '../components/layout/LayoutVariantToggle';
 import { BillLedgerTable } from '../components/fas/BillLedgerTable';
 import { Kpi } from '../components/fas/FranchiseDetailHeader';
 import { InvoiceLedgerDrawer } from '../components/fas/InvoiceLedgerDrawer';
 import { InvoiceReconTable } from '../components/fas/InvoiceReconTable';
-import { billNumber, buildInvoiceGroups, invoiceNumberCompact } from '../utils/ledger';
+import { billNumber, buildInvoiceGroups, invoiceNumberCompact, invoiceNumberQbo } from '../utils/ledger';
+import { STAT_PERIODS, STAT_PERIODS_E, STAT_PERIOD_LABEL, customRange, statPeriodRange, type DateRange, type StatPeriod } from '../utils/period';
+import { StatPeriodSegments } from '../components/fas/StatPeriodSegments';
+import { QBO_IMPORT_HEADERS, billDueDate, qboBillNumber, qboImportRows, vendorCode } from '../utils/qboBill';
+import { FranchiseMenu } from '../components/fas/FranchiseMenu';
+import { CreateBillPanel } from '../components/fas/CreateBillPanel';
+import AddRounded from '@mui/icons-material/AddRounded';
 
 type WorkspaceTab = 'invoices' | 'bills' | 'reports';
-type StatPeriod = 'all' | 'today' | 'week' | 'month';
-const STAT_PERIOD_LABEL: Record<StatPeriod, string> = { all: 'All', today: 'Today', week: 'This week', month: 'This month' };
 
 export default function InvoicesPage() {
   const {
@@ -72,6 +76,7 @@ export default function InvoicesPage() {
     getInvoice,
     processInvoices,
     processInvoicesCombined,
+    createBill,
     syncBills,
     resyncBill,
     markBillsPaid,
@@ -81,16 +86,23 @@ export default function InvoicesPage() {
   } = useFas();
 
   const [searchParams] = useSearchParams();
-  const [variant] = useLayoutVariant();
+  const [layoutChoice] = useLayoutVariant();
+  /** Layout D renders layout C exactly; its design fixes come from the D theme (see AppShell). */
+  const variant = baseLayout(layoutChoice);
   /** Layouts B and C share the ledger UI; C adds shared-bill links in the Bills table. */
   const ledger = variant !== 'a';
   const paidParam = searchParams.get('paid');
   const initialPaidFilter = paidParam === 'paid' || paidParam === 'unpaid' ? paidParam : '';
 
-  const [selectedFranchiseId, setSelectedFranchiseId] = useState(
-    () => franchises[0]?.id ?? '',
-  );
-  const [tab, setTab] = useState<WorkspaceTab>('invoices');
+  // Optional deep link from the dashboard: ?franchise=<id>&tab=invoices|bills. Without them nothing changes.
+  const [selectedFranchiseId, setSelectedFranchiseId] = useState(() => {
+    const fromUrl = searchParams.get('franchise');
+    return fromUrl && franchises.some((f) => f.id === fromUrl) ? fromUrl : (franchises[0]?.id ?? '');
+  });
+  const [tabState, setTab] = useState<WorkspaceTab>(() => (searchParams.get('tab') === 'bills' ? 'bills' : 'invoices'));
+  /** Layout E only: no Reports tab; landing on E from Reports shows Invoices. */
+  const showReportsTab = layoutChoice !== 'e';
+  const tab: WorkspaceTab = !showReportsTab && tabState === 'reports' ? 'invoices' : tabState;
   const [invoiceSelectedIds, setInvoiceSelectedIds] = useState<Set<string>>(new Set());
   const [billSelectedIds, setBillSelectedIds] = useState<Set<string>>(new Set());
   const [drawerInvoiceId, setDrawerInvoiceId] = useState<string | null>(null);
@@ -106,6 +118,8 @@ export default function InvoicesPage() {
   const [bulkApproveIds, setBulkApproveIds] = useState<string[] | null>(null);
   const [bulkConfirm, setBulkConfirm] = useState<null | { type: 'process' | 'sync'; ids: string[] }>(null);
   const [createBillIds, setCreateBillIds] = useState<string[] | null>(null);
+  /** Layout E Create bill panel: the invoices it starts with; null when closed. */
+  const [newBillInvoiceIds, setNewBillInvoiceIds] = useState<string[] | null>(null);
   const [period, setPeriod] = useState<PeriodKey>('30d');
 
   const selectedFranchise = franchises.find((f) => f.id === selectedFranchiseId);
@@ -139,26 +153,21 @@ export default function InvoicesPage() {
    * Layout B header: the franchise's money for today, this week (Monday to Sunday) or this month.
    * Gross receipts − Royalty & fees = Payable to franchise; Bills paid is what went out in the period.
    */
-  const [statPeriod, setStatPeriod] = useState<StatPeriod>('week');
+  const [statPeriodState, setStatPeriod] = useState<StatPeriod>(() => (layoutChoice === 'e' ? 'all' : 'week'));
+  // Each layout offers its own periods; one the current layout lacks falls back to its default (E: All, others: This week).
+  const statPeriod: StatPeriod =
+    layoutChoice === 'e'
+      ? STAT_PERIODS_E.includes(statPeriodState) ? statPeriodState : 'all'
+      : STAT_PERIODS.includes(statPeriodState) ? statPeriodState : 'week';
+  /** Layout E: a custom date range; while set it replaces the quick period everywhere it applies. */
+  const [customPeriod, setCustomPeriod] = useState<DateRange | null>(null);
+  const activeRange = useMemo(
+    () => (layoutChoice === 'e' && customPeriod ? customRange(customPeriod) : statPeriodRange(statPeriod)),
+    [layoutChoice, customPeriod, statPeriod],
+  );
   const weekKpis = useMemo(() => {
-    const now = new Date();
-    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     // Layout B's switch has no "All"; it falls back to this week.
-    const period: StatPeriod = variant === 'b' && statPeriod === 'all' ? 'week' : statPeriod;
-    const [start, end] =
-      period === 'all'
-        ? [new Date(0), new Date(8640000000000000)]
-        : period === 'today'
-        ? [now, now]
-        : period === 'month'
-          ? [new Date(now.getFullYear(), now.getMonth(), 1), new Date(now.getFullYear(), now.getMonth() + 1, 0)]
-          : (() => {
-              const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
-              return [monday, new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6)];
-            })();
-    const from = iso(start);
-    const to = iso(end);
-    const inWeek = (d?: string) => !!d && d >= from && d <= to;
+    const { label: range, contains: inWeek } = variant === 'b' && statPeriod === 'all' ? statPeriodRange('week') : activeRange;
     let receipts = 0;
     let retained = 0;
     for (const inv of franchiseInvoices) {
@@ -168,10 +177,40 @@ export default function InvoicesPage() {
       retained += p.royalty + p.fees + p.service;
     }
     const paidOut = franchiseBills.filter((b) => inWeek(b.paidOn)).reduce((t, b) => t + b.amount, 0);
-    const range =
-      period === 'all' ? 'All time' : from === to ? formatDateShort(from) : `${formatDateShort(from)} – ${formatDateShort(to)}`;
     return { receipts: round2(receipts), retained: round2(retained), payable: round2(receipts - retained), paidOut: round2(paidOut), range };
-  }, [franchiseInvoices, franchiseBills, statPeriod, variant]);
+  }, [franchiseInvoices, franchiseBills, statPeriod, variant, activeRange]);
+
+  // Layout D: the period segments (All / Today / This week / This month) also filter the tables,
+  // invoices by invoice date and bills by bill date. Other layouts keep showing every row.
+  const filterTablesByPeriod = isPolishedLayout(layoutChoice);
+  /** Layout E only: no franchise column; the franchise is picked from a dropdown in the header. */
+  const franchiseInHeader = layoutChoice === 'e';
+
+  const sheetInvoices = useMemo(() => {
+    if (!filterTablesByPeriod) return franchiseInvoices;
+    return franchiseInvoices.filter((i) => activeRange.contains(i.invoiceDate));
+  }, [filterTablesByPeriod, franchiseInvoices, activeRange]);
+  const sheetBills = useMemo(() => {
+    if (!filterTablesByPeriod) return franchiseBills;
+    return franchiseBills.filter((b) => activeRange.contains(b.billDate));
+  }, [filterTablesByPeriod, franchiseBills, activeRange]);
+  /** Layout E header: bills in the period still waiting for approval (not approved, not paid out). */
+  const pendingBillCount = useMemo(() => sheetBills.filter((b) => !b.approvedOn && !b.paidOn).length, [sheetBills]);
+  const changeCustomPeriod = (r: DateRange | null) => {
+    setCustomPeriod(r);
+    if (filterTablesByPeriod) {
+      setInvoiceSelectedIds(new Set());
+      setBillSelectedIds(new Set());
+    }
+  };
+  const changeStatPeriod = (p: StatPeriod) => {
+    setStatPeriod(p);
+    // Rows outside the new period leave the table, so drop the selection rather than act on hidden rows.
+    if (filterTablesByPeriod) {
+      setInvoiceSelectedIds(new Set());
+      setBillSelectedIds(new Set());
+    }
+  };
 
   const drawerInvoice = drawerInvoiceId
     ? invoices.find((i) => i.id === drawerInvoiceId)
@@ -198,21 +237,42 @@ export default function InvoicesPage() {
   const reviewIndex = drawerBillId ? reviewOrder.indexOf(drawerBillId) : -1;
 
   const invoiceNumberOf = (id: string) => getInvoice(id)?.number ?? id;
+  /** Layout E numbers bills the QuickBooks way (FG-00012-014); other layouts keep the invoice-based number. */
+  const layoutE = layoutChoice === 'e';
+  const franchiseOf = useCallback((id: string) => franchises.find((f) => f.id === id), [franchises]);
+  const qboNumberOf = useCallback(
+    (b: Pick<Bill, 'id' | 'franchiseId'>) => {
+      const f = franchiseOf(b.franchiseId);
+      return f ? qboBillNumber(b, f) : b.id;
+    },
+    [franchiseOf],
+  );
+  const dueDateOf = useCallback((b: Bill) => billDueDate(b, franchiseOf(b.franchiseId)), [franchiseOf]);
+  /** Downloads bills in QuickBooks' bill import format (layout E). */
+  const exportQbo = (list: Bill[]) => {
+    const { rows, billCount, skipped } = qboImportRows(list, franchiseOf, getInvoice, companyName);
+    if (!billCount) return setToast('Nothing to export');
+    downloadCsv(`quickbooks-bills-all-time-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([...QBO_IMPORT_HEADERS], rows));
+    setToast(`Exported ${billCount} bill${billCount === 1 ? '' : 's'} for QuickBooks${skipped ? ` · ${skipped} skipped` : ''}`);
+  };
+  const shownBillNumber = (b: Bill) => (layoutE ? qboNumberOf(b) : billNumber(b, invoiceNumberOf, 'compact'));
   const grossOf = useCallback((id: string) => {
     const inv = getInvoice(id);
     return inv ? invoiceGross(inv) : 0;
   }, [getInvoice]);
   // Layout C bill sheet lookups (stable so its line list only rebuilds when data changes).
-  const sheetInvoiceNumber = useCallback((id: string) => invoiceNumberCompact(getInvoice(id)?.number ?? id), [getInvoice]);
+  /** Invoice numbers on screen: US_232332 in layout E (as in QuickBooks), I232332 in layouts C and D. */
+  const shownInvoiceNumber = layoutChoice === 'e' ? invoiceNumberQbo : invoiceNumberCompact;
+  const sheetInvoiceNumber = useCallback((id: string) => shownInvoiceNumber(getInvoice(id)?.number ?? id), [getInvoice, shownInvoiceNumber]);
   // Layout C shows invoice numbers without the underscore (INV325123); the data keeps its own.
   const compactIds = variant === 'c';
-  const drawerInvoiceShown = drawerInvoice && compactIds ? { ...drawerInvoice, number: invoiceNumberCompact(drawerInvoice.number) } : drawerInvoice;
+  const drawerInvoiceShown = drawerInvoice && compactIds ? { ...drawerInvoice, number: shownInvoiceNumber(drawerInvoice.number) } : drawerInvoice;
   const getInvoiceShown = useCallback(
     (id: string) => {
       const inv = getInvoice(id);
-      return inv && compactIds ? { ...inv, number: invoiceNumberCompact(inv.number) } : inv;
+      return inv && compactIds ? { ...inv, number: shownInvoiceNumber(inv.number) } : inv;
     },
-    [getInvoice, compactIds],
+    [getInvoice, compactIds, shownInvoiceNumber],
   );
   const sheetInvoiceCompany = useCallback(
     (id: string) => {
@@ -300,6 +360,25 @@ export default function InvoicesPage() {
     );
   };
 
+  /**
+   * Layout E: the bulk bar's Create bill makes one bill from the selected invoices straight away and opens it.
+   * The Create a New Bill form is only for the header's "Create bill".
+   */
+  const createBillFromSelection = () => {
+    const { billIds, included, skipped } = processInvoicesCombined([...invoiceSelectedIds]);
+    setInvoiceSelectedIds(new Set());
+    if (!billIds.length) {
+      setToast(`Nothing to bill${skipped ? ` · ${skipped} skipped (unpaid or already billed)` : ''}`);
+      return;
+    }
+    setTab('bills');
+    setDrawerInvoiceId(null);
+    setDrawerBillId(billIds[0]);
+    setToast(
+      `Bill ${qboNumberOf({ id: billIds[0], franchiseId: selectedFranchiseId })} created from ${included} invoice${included === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped` : ''}`,
+    );
+  };
+
   const createBillInvoices = useMemo(
     () =>
       (createBillIds ?? [])
@@ -320,33 +399,71 @@ export default function InvoicesPage() {
     setToast('Marked as paid to the franchise');
   };
   const unpaidSelected = [...billSelectedIds].filter((id) => !bills.find((b) => b.id === id)?.paidOn);
-  const approvableSelected = [...billSelectedIds].filter((id) => !bills.find((b) => b.id === id)?.approvedOn);
+  // Layout D also leaves out bills already paid to the franchise; they are past approval.
+  const approvableSelected = [...billSelectedIds].filter((id) => {
+    const b = bills.find((x) => x.id === id);
+    return !!b && !b.approvedOn && !(isPolishedLayout(layoutChoice) && b.paidOn);
+  });
 
   const bulkCount =
     tab === 'invoices' ? invoiceSelectedIds.size : tab === 'bills' ? billSelectedIds.size : 0;
 
+  /** Header Export menu (layout E: just Invoices and Bills, Bills in QuickBooks' import columns). */
+  const exportMenu = (
+    <InvoicesPageActions
+      hideActions
+      toolbar={layoutE}
+      franchises={franchises}
+      invoices={invoices}
+      bills={bills}
+      franchiseName={franchiseName}
+      companyName={companyName}
+      onProcessAll={(ids) => setBulkConfirm({ type: 'process', ids })}
+      onSyncAll={(ids) => setBulkConfirm({ type: 'sync', ids })}
+      invoiceNumber={layoutE ? invoiceNumberQbo : undefined}
+      qboExport={
+        layoutE && selectedFranchise
+          ? {
+              // Export is always all time, every franchise, whatever the period filter shows.
+              count: bills.length,
+              onExport: () => exportQbo(bills),
+            }
+          : undefined
+      }
+    />
+  );
+
   return (
-    <AppShell crumbs={[{ label: 'Invoices' }]} topBarActions={<LayoutVariantToggle />}>
+    <AppShell crumbs={[{ label: 'FAS' }]} topBarActions={<LayoutVariantToggle />}>
       <WorkspaceShell>
         <WorkspaceHeader
-          title="Invoices"
+          title="FAS"
           subtitle={variant === 'c' ? undefined : 'Select a franchise, review invoices and bills, then process payables.'}
           gutter={variant === 'c' ? 4 : undefined}
           actions={
             <>
+            {/* Layout E: period, then Export just left of the franchise menu at the far right. */}
             {variant === 'c' && (
-              <StatPeriodSegments value={statPeriod} onChange={setStatPeriod} />
+              <StatPeriodSegments
+                value={statPeriod}
+                onChange={changeStatPeriod}
+                variantE={layoutE}
+                custom={layoutE ? customPeriod : null}
+                onCustomChange={layoutE ? changeCustomPeriod : undefined}
+              />
             )}
-            <InvoicesPageActions
-              hideActions
-              franchises={franchises}
-              invoices={invoices}
-              bills={bills}
-              franchiseName={franchiseName}
-              companyName={companyName}
-              onProcessAll={(ids) => setBulkConfirm({ type: 'process', ids })}
-              onSyncAll={(ids) => setBulkConfirm({ type: 'sync', ids })}
-            />
+            {exportMenu}
+            {franchiseInHeader && <FranchiseMenu franchises={franchises} value={selectedFranchiseId} onChange={selectFranchise} />}
+            {layoutE && selectedFranchise && (
+              <Button
+                variant="contained"
+                startIcon={<AddRounded />}
+                onClick={() => setNewBillInvoiceIds([...invoiceSelectedIds])}
+                sx={{ height: 36, px: 1.75, borderRadius: '8px', fontSize: 14, fontWeight: 500, textTransform: 'none', boxShadow: 'none', whiteSpace: 'nowrap' }}
+              >
+                Create bill
+              </Button>
+            )}
             </>
           }
         />
@@ -357,13 +474,16 @@ export default function InvoicesPage() {
               flex: 1,
               minHeight: 0,
               display: 'grid',
-              gridTemplateColumns: { xs: '1fr', md: `${franchiseColOpen ? 260 : 44}px minmax(0, 1fr)` },
+              gridTemplateColumns: franchiseInHeader
+                ? 'minmax(0, 1fr)'
+                : { xs: '1fr', md: `${franchiseColOpen ? 260 : 44}px minmax(0, 1fr)` },
               transition: 'grid-template-columns 220ms cubic-bezier(0.2, 0, 0, 1)',
-              gridTemplateRows: { xs: 'minmax(180px, 26vh) 1fr', md: '1fr' },
+              gridTemplateRows: franchiseInHeader ? '1fr' : { xs: 'minmax(180px, 26vh) 1fr', md: '1fr' },
               overflow: 'hidden',
               bgcolor: colors.paper,
             }}
           >
+            {!franchiseInHeader && (
             <Box
               sx={{
                 position: 'relative',
@@ -430,6 +550,7 @@ export default function InvoicesPage() {
                 {franchiseColOpen ? <FirstPageRounded sx={{ fontSize: 18 }} /> : <LastPageRounded sx={{ fontSize: 18 }} />}
               </ButtonBase>
             </Box>
+            )}
 
             <Box
               sx={{
@@ -443,7 +564,11 @@ export default function InvoicesPage() {
               {!selectedFranchise ? (
                 <EmptyState
                   title="Select a franchise"
-                  description="Pick a franchise from the left to view invoices, bills, and reports."
+                  description={
+                    franchiseInHeader
+                      ? 'Pick a franchise from the menu above to view invoices, bills, and reports.'
+                      : 'Pick a franchise from the left to view invoices, bills, and reports.'
+                  }
                 />
               ) : (
                 <>
@@ -456,13 +581,46 @@ export default function InvoicesPage() {
                     invoices={franchiseInvoices}
                     bills={franchiseBills}
                     showRates={ledger}
+                    legalLine={layoutE}
                     flushStats={variant === 'c'}
                     gutter={variant === 'c' ? 4 : undefined}
                     statsHeader={
                       variant === 'b' ? <StatPeriodMenu value={statPeriod} onChange={setStatPeriod} /> : undefined
                     }
                     statCells={
-                      ledger
+                      layoutE
+                        ? [
+                            // Layout E: the reconciliation sheet's figures. Pending bills is a count; the rest are dollars.
+                            <Kpi
+                              key="pending"
+                              dotColumn={colors.amber}
+                              info="Total number of bills waiting for approval."
+                              status="Pending bills"
+                              value={String(pendingBillCount)}
+                            />,
+                            <Kpi
+                              key="invoiceAmount"
+                              dotColumn={colors.blue}
+                              info="Total amount of all paid invoices."
+                              status="Invoice amount"
+                              value={formatMoney(weekKpis.receipts)}
+                            />,
+                            <Kpi
+                              key="payables"
+                              dotColumn={colors.purple}
+                              info="Total amount owed to the franchise after royalties."
+                              status="Payables"
+                              value={formatMoney(weekKpis.payable)}
+                            />,
+                            <Kpi
+                              key="royalties"
+                              dotColumn={colors.green}
+                              info="Total royalty and fees kept by the Home Office."
+                              status="Royalties"
+                              value={formatMoney(weekKpis.retained)}
+                            />,
+                          ]
+                        : ledger
                         ? [
                             <Kpi
                               key="receipts"
@@ -549,7 +707,7 @@ export default function InvoicesPage() {
                     >
                       <Tab value="invoices" label="Invoices" disableRipple />
                       <Tab value="bills" label="Bills" disableRipple />
-                      <Tab value="reports" label="Reports" disableRipple />
+                      {showReportsTab && <Tab value="reports" label="Reports" disableRipple />}
                     </Tabs>
                   </Box>
 
@@ -557,7 +715,10 @@ export default function InvoicesPage() {
                     {tab === 'invoices' && variant === 'c' && (
                       <InvoiceSheetTable
                         key={selectedFranchise.id}
-                        invoices={franchiseInvoices}
+                        invoices={sheetInvoices}
+                        layoutE={layoutE}
+                        onApprove={layoutE ? (id) => processIds([id]) : undefined}
+                        franchiseCode={layoutE ? vendorCode(selectedFranchise) : undefined}
                         bills={franchiseBills}
                         companyName={companyName}
                         selectedIds={invoiceSelectedIds}
@@ -599,7 +760,11 @@ export default function InvoicesPage() {
                     {tab === 'bills' && variant === 'c' && (
                       <BillSheetTable
                         key={selectedFranchise.id}
-                        bills={franchiseBills}
+                        bills={sheetBills}
+                        layoutE={layoutE}
+                        billNumberOf={layoutE ? qboNumberOf : undefined}
+                        dueDateOf={layoutE ? dueDateOf : undefined}
+                        countBills={franchiseBills}
                         invoiceNumber={sheetInvoiceNumber}
                         invoiceCompany={sheetInvoiceCompany}
                         invoiceGross={grossOf}
@@ -693,6 +858,7 @@ export default function InvoicesPage() {
           if (drawerInvoice) processIds([drawerInvoice.id]);
         }}
         onOpenBill={relatedBillForDrawer ? openRelatedBill : undefined}
+        layoutE={layoutE}
       />
 
       <InvoiceDetailDrawer
@@ -726,7 +892,8 @@ export default function InvoicesPage() {
 
       <BillReviewDrawer
         bill={variant === 'c' ? drawerBill : undefined}
-        displayId={drawerBill ? billNumber(drawerBill, invoiceNumberOf, 'compact') : ''}
+        displayId={drawerBill ? shownBillNumber(drawerBill) : ''}
+        franchise={drawerBill ? franchiseOf(drawerBill.franchiseId) : undefined}
         onClose={() => setDrawerBillId(null)}
         franchiseName={franchiseName}
         companyName={companyName}
@@ -740,6 +907,7 @@ export default function InvoicesPage() {
         onPrev={reviewIndex > 0 ? () => setDrawerBillId(reviewOrder[reviewIndex - 1]) : undefined}
         onNext={reviewIndex >= 0 && reviewIndex < reviewOrder.length - 1 ? () => setDrawerBillId(reviewOrder[reviewIndex + 1]) : undefined}
         position={reviewIndex >= 0 ? `${reviewIndex + 1} of ${reviewOrder.length}` : undefined}
+        layoutE={layoutChoice === 'e'}
       />
 
       <BillDetailDrawer
@@ -765,7 +933,7 @@ export default function InvoicesPage() {
 
       <ApproveBillDialog
         bill={approveBill}
-        displayId={approveBill ? billNumber(approveBill, invoiceNumberOf, 'compact') : ''}
+        displayId={approveBill ? shownBillNumber(approveBill) : ''}
         franchiseName={franchiseName}
         invoiceNumber={sheetInvoiceNumber}
         invoiceCompany={sheetInvoiceCompany}
@@ -773,13 +941,13 @@ export default function InvoicesPage() {
         onClose={() => setApproveBillId(null)}
         onConfirm={(b) => {
           approveBills([b.id]);
-          setToast(`Bill ${billNumber(b, invoiceNumberOf, 'compact')} approved`);
+          setToast(`Bill ${shownBillNumber(b)} approved`);
         }}
       />
 
       <ApproveBillsDialog
         bills={bulkApproveIds ? bulkApproveIds.map((id) => bills.find((b) => b.id === id)).filter((b): b is NonNullable<typeof b> => !!b) : null}
-        billNumber={(b) => billNumber(b, invoiceNumberOf, 'compact')}
+        billNumber={shownBillNumber}
         franchiseName={franchiseName}
         companyName={companyName}
         onClose={() => setBulkApproveIds(null)}
@@ -795,7 +963,7 @@ export default function InvoicesPage() {
         label={`${tab === 'bills' ? 'bill' : 'invoice'}${bulkCount === 1 ? '' : 's'} selected`}
         actions={
           tab === 'bills' && variant === 'c' ? (
-            <Button variant="contained" disabled={!approvableSelected.length} onClick={() => setBulkApproveIds([...billSelectedIds])}>
+            <Button variant="contained" disabled={!approvableSelected.length} onClick={() => setBulkApproveIds(isPolishedLayout(layoutChoice) ? approvableSelected : [...billSelectedIds])}>
               Approve
             </Button>
           ) : tab === 'bills' && ledger ? (
@@ -833,7 +1001,7 @@ export default function InvoicesPage() {
                   <Button
                     variant="contained"
                     disabled={!invoiceSelectedIds.size}
-                    onClick={() => setCreateBillIds([...invoiceSelectedIds])}
+                    onClick={() => (layoutE ? createBillFromSelection() : setCreateBillIds([...invoiceSelectedIds]))}
                   >
                     Create bill
                   </Button>
@@ -870,7 +1038,11 @@ export default function InvoicesPage() {
           >
             <Box sx={{ minWidth: 0 }}>
               <Typography sx={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' }}>
-                {selectedFranchise ? nextBillId(bills, selectedFranchise.id, selectedFranchise.name) : 'Bill'}
+                {selectedFranchise
+                  ? layoutE
+                    ? qboBillNumber({ id: nextBillId(bills, selectedFranchise.id, selectedFranchise.name) }, selectedFranchise)
+                    : nextBillId(bills, selectedFranchise.id, selectedFranchise.name)
+                  : 'Bill'}
               </Typography>
             </Box>
             <Tooltip title="Close">
@@ -897,7 +1069,10 @@ export default function InvoicesPage() {
             >
               Itemized invoices
             </Typography>
-            <BillInvoiceItems invoices={createBillInvoices} companyName={companyName} />
+            <BillInvoiceItems
+              invoices={layoutE ? createBillInvoices.map((i) => ({ ...i, number: invoiceNumberQbo(i.number) })) : createBillInvoices}
+              companyName={companyName}
+            />
 
             <Box sx={{ mt: 3, pt: 2, borderTop: `1px solid ${colors.line}`, display: 'grid', gap: 0.75, maxWidth: 360, ml: 'auto' }}>
               {[
@@ -931,7 +1106,7 @@ export default function InvoicesPage() {
                   setTab('bills');
                   setDrawerInvoiceId(null);
                   setDrawerBillId(billIds[0]);
-                  setToast(`Created ${billIds[0]} from ${included} invoice${included === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped` : ''}`);
+                  setToast(`Created ${layoutE ? qboNumberOf({ id: billIds[0], franchiseId: selectedFranchiseId }) : billIds[0]} from ${included} invoice${included === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped` : ''}`);
                 }
               }}
             >
@@ -940,6 +1115,30 @@ export default function InvoicesPage() {
           </DrawerFooter>
         </Box>
       </Drawer>
+
+      {selectedFranchise && (
+        <CreateBillPanel
+          open={!!newBillInvoiceIds}
+          onClose={() => setNewBillInvoiceIds(null)}
+          franchise={selectedFranchise}
+          invoices={franchiseInvoices}
+          customers={companies.filter((c) => c.franchiseId === selectedFranchise.id).map((c) => ({ id: c.id, name: c.name }))}
+          billNumber={qboBillNumber({ id: nextBillId(bills, selectedFranchise.id, selectedFranchise.name) }, selectedFranchise)}
+          initialInvoiceIds={newBillInvoiceIds ?? []}
+          invoiceNumber={(inv) => invoiceNumberQbo(inv.number)}
+          onCreate={({ invoiceIds, billDate, qbo }) => {
+            const { billId, skipped } = createBill({ franchiseId: selectedFranchise.id, invoiceIds, billDate, qbo });
+            setNewBillInvoiceIds(null);
+            setInvoiceSelectedIds(new Set());
+            if (billId) {
+              setTab('bills');
+              setDrawerInvoiceId(null);
+              setDrawerBillId(billId);
+              setToast(`Bill ${qboNumberOf({ id: billId, franchiseId: selectedFranchise.id })} created${skipped ? ` · ${skipped} invoice${skipped === 1 ? '' : 's'} skipped` : ''}`);
+            }
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={bulkConfirm?.type === 'process'}
@@ -1008,51 +1207,6 @@ export default function InvoicesPage() {
   );
 }
 
-/** Layout C: segmented period switch beside Export; the selected segment takes the accent green. */
-function StatPeriodSegments({ value, onChange }: { value: StatPeriod; onChange: (p: StatPeriod) => void }) {
-  return (
-    <Box
-      role="radiogroup"
-      aria-label="Period"
-      sx={{
-        display: 'flex',
-        height: 36,
-        p: '3px',
-        gap: '2px',
-        borderRadius: `${radius.md}px`,
-        border: `1px solid ${colors.line}`,
-        bgcolor: colors.paper,
-      }}
-    >
-      {(Object.keys(STAT_PERIOD_LABEL) as StatPeriod[]).map((p) => {
-        const on = p === value;
-        return (
-          <ButtonBase
-            key={p}
-            role="radio"
-            aria-checked={on}
-            onClick={() => onChange(p)}
-            sx={{
-              px: 1.5,
-              borderRadius: `${radius.sm}px`,
-              fontSize: 13,
-              fontWeight: 600,
-              fontFamily: 'inherit',
-              whiteSpace: 'nowrap',
-              color: on ? colors.paper : colors.ink600,
-              bgcolor: on ? colors.green : 'transparent',
-              transition: 'background-color 120ms ease, color 120ms ease',
-              '&:hover': { color: on ? colors.paper : colors.ink, bgcolor: on ? colors.green : colors.surface },
-            }}
-          >
-            {STAT_PERIOD_LABEL[p]}
-          </ButtonBase>
-        );
-      })}
-    </Box>
-  );
-}
-
 /** Plain-text period switch above the layout B stat cards. */
 function StatPeriodMenu({ value, onChange }: { value: StatPeriod; onChange: (p: StatPeriod) => void }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -1067,7 +1221,7 @@ function StatPeriodMenu({ value, onChange }: { value: StatPeriod; onChange: (p: 
         <KeyboardArrowDownRounded sx={{ fontSize: 18, color: colors.ink600 }} />
       </ButtonBase>
       <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
-        {(Object.keys(STAT_PERIOD_LABEL) as StatPeriod[]).map((p) => (
+        {STAT_PERIODS.map((p) => (
           <MenuItem
             key={p}
             selected={p === value}

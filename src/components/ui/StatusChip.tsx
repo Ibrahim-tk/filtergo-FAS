@@ -2,6 +2,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { colors, radius } from '../../theme/tokens';
+import { polish, usePolish } from '../../theme/polish';
 
 export type StatusTone = 'success' | 'warning' | 'error' | 'info' | 'neutral' | 'brand';
 
@@ -26,6 +27,8 @@ type Props = {
 /** Soft filled status tag — colored text + background, no status dot. */
 export function StatusChip({ tone = 'neutral', label, icon, sx }: Props) {
   const t = tones[tone];
+  // Layout D: the shared pill spec, 22px · 2px 8px · radius 16 · 12/500/18 (SoT §7).
+  const polished = usePolish();
   return (
     <Box
       component="span"
@@ -34,9 +37,9 @@ export function StatusChip({ tone = 'neutral', label, icon, sx }: Props) {
           display: 'inline-flex',
           alignItems: 'center',
           gap: '4px',
-          height: 24,
+          height: polished ? 22 : 24,
           px: 1,
-          borderRadius: `${radius.sm}px`,
+          borderRadius: `${polished ? polish.radius.pill : radius.sm}px`,
           bgcolor: t.bg,
           color: t.fg,
           lineHeight: 1,
@@ -53,7 +56,7 @@ export function StatusChip({ tone = 'neutral', label, icon, sx }: Props) {
           fontSize: 12,
           fontWeight: 500,
           color: 'inherit',
-          lineHeight: 1.2,
+          lineHeight: polished ? '18px' : 1.2,
         }}
       >
         {label}

@@ -1,0 +1,346 @@
+import type { Bill, Franchise, Invoice, QboBillLine } from '../types/fas';
+import { billInvoiceIds } from './bills';
+import { invoiceGross, round2 } from './payable';
+
+/**
+ * A bill in QuickBooks' bill import shape (layout E): FG-XXXXX-NNN numbers, the franchise as the vendor,
+ * Net terms with a due date, a memo listing the invoices, and per-invoice account lines.
+ */
+
+/** Default payment terms when a franchise has none of its own. */
+export const DEFAULT_TERMS_DAYS = 10;
+
+/** "FA0012" → "00012": the franchise's number, padded to five digits. */
+export function franchiseDigits(f: Pick<Franchise, 'id' | 'name'>): string {
+  const digits = /(\d+)\s*$/.exec(f.name)?.[1] ?? /(\d+)\s*$/.exec(f.id)?.[1] ?? '0';
+  return digits.slice(-5).padStart(5, '0');
+}
+
+/** Vendor code in QuickBooks: FG-00012. */
+export function vendorCode(f: Pick<Franchise, 'id' | 'name'>): string {
+  return `FG-${franchiseDigits(f)}`;
+}
+
+/** Vendor as QuickBooks lists it: "FG-00012 Unless He Builds LLC" (just the code when no legal name is on file). */
+export function vendorName(f: Franchise): string {
+  return f.vendorName ? `${vendorCode(f)} ${f.vendorName}` : vendorCode(f);
+}
+
+/** The bill's running number for its franchise, from its ID (BILL_FA0012_14 → 14). */
+function billSeq(b: Pick<Bill, 'id'>): number {
+  return Number(/(\d+)$/.exec(b.id)?.[1] ?? 0);
+}
+
+/** QuickBooks bill number: FG-00012-014 (franchise number, then the franchise's bill count). */
+export function qboBillNumber(b: Pick<Bill, 'id'>, f: Pick<Franchise, 'id' | 'name'>): string {
+  return `${vendorCode(f)}-${String(billSeq(b)).padStart(3, '0')}`;
+}
+
+export function termsDays(f?: Pick<Franchise, 'termsDays'>): number {
+  return f?.termsDays ?? DEFAULT_TERMS_DAYS;
+}
+
+/** "Net 10". */
+export function termsLabel(f?: Pick<Franchise, 'termsDays'>): string {
+  return `Net ${termsDays(f)}`;
+}
+
+/** ISO date plus a number of days. */
+export function addDaysIso(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** The due date set in Create bill, else the bill date plus the franchise's terms. */
+export function billDueDate(b: Pick<Bill, 'billDate'> & Partial<Pick<Bill, 'qbo'>>, f?: Pick<Franchise, 'termsDays'>): string {
+  return b.qbo?.dueDate ?? addDaysIso(b.billDate, termsDays(f));
+}
+
+/** "Net 10": the bill's own terms when set in Create bill, else the franchise's. */
+export function billTermsLabel(b: Partial<Pick<Bill, 'qbo'>>, f?: Pick<Franchise, 'termsDays'>): string {
+  return b.qbo ? termsLabelFor(b.qbo.termsDays) : termsLabel(f);
+}
+
+/** Terms offered in Create bill. */
+export const TERMS_OPTIONS = [0, 10, 15, 30, 45, 60];
+export const termsLabelFor = (days: number) => (days === 0 ? 'Due on receipt' : `Net ${days}`);
+/** The same terms in plain words for the screen ("10 days"); QuickBooks still gets "Net 10". */
+export const payWithinLabel = (days: number) => (days === 0 ? 'Right away' : `${days} days`);
+/** Plain-words terms for a bill: its own, else the franchise's. */
+export function billPayWithin(b: Partial<Pick<Bill, 'qbo'>>, f?: Pick<Franchise, 'termsDays'>): string {
+  return payWithinLabel(b.qbo ? b.qbo.termsDays : termsDays(f));
+}
+
+/** "INV_231640" / "I231640" → "231640". */
+export function invoiceDigits(number: string): string {
+  return number.replace(/^[A-Za-z]+_?/, '');
+}
+
+/** "Invoices 229895, 229864", or "Invoice 231640" for a single invoice. */
+export function billMemo(b: Pick<Bill, 'invoiceId' | 'invoiceIds'> & Partial<Pick<Bill, 'qbo'>>, invoiceNumber: (id: string) => string): string {
+  return b.qbo?.memo ?? memoFor(billInvoiceIds(b).map(invoiceNumber));
+}
+
+/** Memo for a set of invoice numbers: "Invoice 231640" for one, "Invoices 229895, 229864, 230191" for several. */
+export function memoFor(invoiceNumbers: string[]): string {
+  if (!invoiceNumbers.length) return '';
+  const digits = invoiceNumbers.map(invoiceDigits);
+  return digits.length === 1 ? `Invoice ${digits[0]}` : `Invoices ${digits.join(', ')}`;
+}
+
+export type QboAccount = { code: string; name: string; short: string };
+
+export const ACCOUNTS = {
+  clearing: { code: '28000', name: 'Franchisees Sales Clearing', short: 'Sales clearing' },
+  royalties: { code: '450200', name: 'Franchise Revenue:Royalties & Fees', short: 'Royalties & fees' },
+} satisfies Record<string, QboAccount>;
+
+export function territoryNoteAccount(f: Pick<Franchise, 'id' | 'name'>): QboAccount {
+  return { code: '170012', name: `Territory Note Receivable - LT:Note - ${franchiseDigits(f)}`, short: 'Territory note' };
+}
+
+/** The accounts a franchise bill can post to, for the Create bill dropdowns. */
+export function accountOptions(f: Pick<Franchise, 'id' | 'name'>): QboAccount[] {
+  return [ACCOUNTS.clearing, ACCOUNTS.royalties, territoryNoteAccount(f)];
+}
+
+export function accountByCode(code: string, f: Pick<Franchise, 'id' | 'name'>): QboAccount {
+  return accountOptions(f).find((a) => a.code === code) ?? { code, name: code, short: code };
+}
+
+/** Plain-language label for a stored line, from its account and sign. */
+function kindOf(l: Pick<QboBillLine, 'account' | 'amount' | 'description'>): BillLineKind {
+  if (l.account === '170012') return 'territoryNote';
+  if (l.account === '450200') return 'royaltyIncome';
+  return /payment/i.test(l.description) ? 'payment' : 'retained';
+}
+const KIND_LABEL: Record<BillLineKind, string> = {
+  payment: 'Payment to franchise',
+  retained: 'Royalty & fees collected',
+  royaltyIncome: 'Royalty income',
+  territoryNote: 'Territory note',
+};
+
+export type BillLineKind = 'payment' | 'retained' | 'royaltyIncome' | 'territoryNote';
+
+export type BillLine = {
+  kind: BillLineKind;
+  /** Plain-language description (the QuickBooks one is "231640 Royalty/Service Fee"). */
+  label: string;
+  /** QuickBooks description, for the import file. */
+  qboDescription: string;
+  account: QboAccount;
+  amount: number;
+};
+
+export type BillLineGroup = {
+  invoice: Invoice;
+  /** This invoice's slice of the bill's gross. */
+  gross: number;
+  lines: BillLine[];
+};
+
+export type BillLines = {
+  groups: BillLineGroup[];
+  totals: { gross: number; retained: number; royaltyIncome: number; territoryNote: number; payable: number };
+};
+
+/**
+ * The bill's account lines, per invoice:
+ *   28000  Payment to franchise        +payable
+ *   28000  Royalty & fees collected    +royalty + fees + service
+ *   450200 Royalty income             −(royalty + service)
+ *   170012 Territory note             −territory fee (only when there is one)
+ * so each invoice's lines add up to its payout, and the bill's to the bill total.
+ * A combined bill's amounts are shared out by invoice gross; rounding lands on the last invoice.
+ */
+export function billLines(b: Bill, invoices: Invoice[], f: Pick<Franchise, 'id' | 'name'>): BillLines {
+  if (b.qbo?.lines.length && invoices.length) return storedLines(b.qbo.lines, invoices, f);
+  const grossOf = invoices.map(invoiceGross);
+  const grossSum = grossOf.reduce((s, g) => s + g, 0);
+  const service = b.service ?? 0;
+  const parts = { gross: b.gross, royalty: b.royalty, fees: b.fees, service, payable: b.amount };
+  const used = { gross: 0, royalty: 0, fees: 0, service: 0, payable: 0 };
+  const note = territoryNoteAccount(f);
+
+  const groups = invoices.map((invoice, i) => {
+    const last = i === invoices.length - 1;
+    const share = invoices.length > 1 && grossSum > 0 ? grossOf[i] / grossSum : 1;
+    const slice = (k: keyof typeof parts) => {
+      const v = last ? round2(parts[k] - used[k]) : round2(parts[k] * share);
+      used[k] = round2(used[k] + v);
+      return v;
+    };
+    const gross = slice('gross');
+    const royalty = slice('royalty');
+    const fees = slice('fees');
+    const svc = slice('service');
+    const payable = slice('payable');
+    const no = invoiceDigits(invoice.number);
+    const lines: BillLine[] = [
+      { kind: 'payment', label: 'Payment to franchise', qboDescription: `${no} Payment`, account: ACCOUNTS.clearing, amount: payable },
+      { kind: 'retained', label: 'Royalty & fees collected', qboDescription: `${no} Royalty/Service Fee`, account: ACCOUNTS.clearing, amount: round2(royalty + fees + svc) },
+      { kind: 'royaltyIncome', label: 'Royalty income', qboDescription: `${no} Royalty/Service Fee`, account: ACCOUNTS.royalties, amount: -round2(royalty + svc) },
+    ];
+    if (fees > 0) lines.push({ kind: 'territoryNote', label: 'Territory note', qboDescription: `Invoice ${no} Territory Sales`, account: note, amount: -fees });
+    return { invoice, gross, lines };
+  });
+
+  const sum = (kind: BillLineKind) => round2(groups.reduce((s, g) => s + g.lines.filter((l) => l.kind === kind).reduce((t, l) => t + l.amount, 0), 0));
+  return {
+    groups,
+    totals: {
+      gross: round2(groups.reduce((s, g) => s + g.gross, 0)),
+      retained: sum('retained'),
+      royaltyIncome: sum('royaltyIncome'),
+      territoryNote: sum('territoryNote'),
+      payable: sum('payment'),
+    },
+  };
+}
+
+/** Lines entered in Create bill, grouped under their invoice (hand-added lines go under the first). */
+function storedLines(lines: QboBillLine[], invoices: Invoice[], f: Pick<Franchise, 'id' | 'name'>): BillLines {
+  const groups: BillLineGroup[] = invoices.map((invoice) => ({ invoice, gross: round2(invoiceGross(invoice)), lines: [] }));
+  for (const l of lines) {
+    const g = groups.find((x) => x.invoice.id === l.invoiceId) ?? groups[0];
+    const kind = kindOf(l);
+    g.lines.push({ kind, label: l.invoiceId ? KIND_LABEL[kind] : l.description || KIND_LABEL[kind], qboDescription: l.description, account: accountByCode(l.account, f), amount: round2(l.amount) });
+  }
+  const all = groups.flatMap((g) => g.lines);
+  const sum = (kind: BillLineKind) => round2(all.filter((l) => l.kind === kind).reduce((t, l) => t + l.amount, 0));
+  return {
+    groups,
+    totals: {
+      gross: round2(groups.reduce((s, g) => s + g.gross, 0)),
+      retained: sum('retained'),
+      royaltyIncome: sum('royaltyIncome'),
+      territoryNote: sum('territoryNote'),
+      // A hand-entered bill totals every line.
+      payable: round2(all.reduce((t, l) => t + l.amount, 0)),
+    },
+  };
+}
+
+/** A bill line with exactly the QuickBooks bill fields (Category/Account through Customer/Project). */
+export type QboLineView = {
+  account: QboAccount;
+  productService?: string;
+  quantity?: number;
+  rate?: number;
+  description: string;
+  amount: number;
+  billable?: boolean;
+  customerId?: string;
+};
+
+/**
+ * The bill's lines as QuickBooks holds them: the lines entered in Create bill when there are any, otherwise
+ * the generated account lines, with each invoice's customer as Customer/Project. Nothing beyond those fields.
+ */
+export function qboLines(b: Bill, invoices: Invoice[], f: Pick<Franchise, 'id' | 'name'>): QboLineView[] {
+  if (b.qbo?.lines.length)
+    return b.qbo.lines.map((l) => ({
+      account: accountByCode(l.account, f),
+      productService: l.productService,
+      quantity: l.quantity,
+      rate: l.rate,
+      description: l.description,
+      amount: l.amount,
+      billable: l.billable,
+      customerId: l.customerId,
+    }));
+  return billLines(b, invoices, f).groups.flatMap((g) =>
+    g.lines.map((l) => ({ account: l.account, description: l.qboDescription, amount: l.amount, customerId: g.invoice.companyId })),
+  );
+}
+
+/* ---------- QuickBooks bill import file ---------- */
+
+/** QuickBooks Online's bill import template, column for column (* = required). */
+export const QBO_IMPORT_HEADERS = [
+  '*Bill Number',
+  '*Vendor',
+  'Mailing Address',
+  'Terms',
+  '*Bill Date',
+  'Due Date',
+  'Location',
+  'Memo',
+  '*Type',
+  'Category/Account',
+  'Product/Service',
+  'Quantity',
+  'Rate',
+  'Description',
+  'Amount',
+  'Billable',
+  'Customer/Project',
+  'Tax Rate',
+  'Class',
+] as const;
+
+/** "2026-11-25" → "11/25/2026", the date format QuickBooks imports. */
+function qboDate(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return `${m}/${d}/${y}`;
+}
+
+/**
+ * One row per account line. The first row of a bill carries the header fields (vendor, terms, dates, memo);
+ * later rows repeat only the bill number, as in QuickBooks' own template. Bills whose franchise or
+ * invoices can't be found are left out and counted in `skipped`.
+ */
+export function qboImportRows(
+  bills: Bill[],
+  franchiseOf: (id: string) => Franchise | undefined,
+  getInvoice: (id: string) => Invoice | undefined,
+  companyName: (id: string) => string = () => '',
+): { rows: (string | number)[][]; billCount: number; skipped: number } {
+  const rows: (string | number)[][] = [];
+  let billCount = 0;
+  let skipped = 0;
+  const ordered = [...bills].sort((a, b) => a.franchiseId.localeCompare(b.franchiseId) || a.id.localeCompare(b.id, undefined, { numeric: true }));
+  for (const bill of ordered) {
+    const f = franchiseOf(bill.franchiseId);
+    const invoices = billInvoiceIds(bill).map(getInvoice);
+    if (!f || invoices.some((i) => !i)) {
+      skipped += 1;
+      continue;
+    }
+    const invs = invoices as Invoice[];
+    const number = qboBillNumber(bill, f);
+    // Lines from Create bill carry their own product, quantity, rate, billable and customer.
+    const stored = bill.qbo?.lines ?? [];
+    const lines = stored.length
+      ? stored.map((l) => ({ account: accountByCode(l.account, f), qboDescription: l.description, amount: l.amount, extra: l }))
+      : billLines(bill, invs, f).groups.flatMap((g) => g.lines.map((l) => ({ ...l, extra: undefined as QboBillLine | undefined })));
+    lines.forEach((l, i) => {
+      const first = i === 0;
+      const x = l.extra;
+      rows.push([
+        number,
+        first ? vendorName(f) : '',
+        first ? (bill.qbo?.mailingAddress ?? '') : '',
+        first ? billTermsLabel(bill, f) : '',
+        first ? qboDate(bill.billDate) : '',
+        first ? qboDate(billDueDate(bill, f)) : '',
+        first ? (bill.qbo?.location ?? '') : '',
+        first ? billMemo(bill, (id) => invs.find((y) => y.id === id)?.number ?? id) : '',
+        'Category Details',
+        `${l.account.code} ${l.account.name}`,
+        x?.productService ?? '',
+        x?.quantity ?? '',
+        x?.rate ?? '',
+        l.qboDescription,
+        l.amount.toFixed(2),
+        x?.billable ? 'Yes' : '',
+        x?.customerId ? companyName(x.customerId) : '',
+        '',
+        '',
+      ]);
+    });
+    billCount += 1;
+  }
+  return { rows, billCount, skipped };
+}

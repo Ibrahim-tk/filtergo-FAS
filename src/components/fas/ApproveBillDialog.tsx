@@ -10,7 +10,7 @@ import type { Bill } from '../../types/fas';
 import { billInvoiceIds } from '../../utils/bills';
 import { formatMoney } from '../../utils/payable';
 import { billBreakdown } from './BillSources';
-import { actionBtnSx, cancelBtnSx } from './DrawerFooter';
+import { useActionButtonSx } from './DrawerFooter';
 import { colors, radius } from '../../theme/tokens';
 
 type Props = {
@@ -41,6 +41,7 @@ function Item({ label, value, total }: { label: string; value: string; total?: b
 
 /** Confirms a bill approval with an invoice-style summary of the payment. */
 export function ApproveBillDialog({ bill, displayId, franchiseName, invoiceNumber, invoiceCompany, invoiceGross, onConfirm, onClose }: Props) {
+  const btn = useActionButtonSx();
   const calc = bill ? billBreakdown(bill) : null;
   const ids = bill ? billInvoiceIds(bill) : [];
   const customers = [...new Set(ids.map(invoiceCompany))];
@@ -113,12 +114,12 @@ export function ApproveBillDialog({ bill, displayId, franchiseName, invoiceNumbe
             </Box>
           </DialogContent>
           <DialogActions>
-            <Button variant="outlined" color="secondary" onClick={onClose} sx={{ ...actionBtnSx, ...cancelBtnSx }}>
+            <Button variant="outlined" color="secondary" onClick={onClose} sx={{ ...btn.action, ...btn.cancel }}>
               Cancel
             </Button>
             <Button
               variant="contained"
-              sx={actionBtnSx}
+              sx={btn.action}
               onClick={() => {
                 onConfirm(bill);
                 onClose();

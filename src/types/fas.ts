@@ -28,6 +28,8 @@ export type Invoice = {
   /** Service fee %, deducted from the payable alongside royalty and territory fee. */
   serviceFeePct?: number;
   territory?: string;
+  /** Sales tax rate QuickBooks applied (tax-inclusive amounts); shown beside the invoice's sales tax. */
+  salesTaxPct?: number;
 };
 
 export type Company = {
@@ -43,6 +45,10 @@ export type Franchise = {
   royaltyPct?: number;
   feePct?: number;
   serviceFeePct?: number;
+  /** Legal name on the QuickBooks vendor ("Unless He Builds LLC"); the vendor shows just FG-XXXXX without it. */
+  vendorName?: string;
+  /** Payment terms in days (Net 10 when absent). */
+  termsDays?: number;
 };
 
 export type Bill = {
@@ -73,6 +79,35 @@ export type Bill = {
   approvedOn?: string;
   /** Set when the invoice is paid out over several bills (installment plan). */
   installment?: BillInstallment;
+  /** QuickBooks bill fields from Create bill; when set they replace the generated terms, memo and lines. */
+  qbo?: QboBillMeta;
+};
+
+/** One account line of a bill as entered in Create bill (QuickBooks "Category Details"). */
+export type QboBillLine = {
+  id: string;
+  /** Invoice the line comes from; empty for a line added by hand. */
+  invoiceId?: string;
+  /** Account code (28000, 450200, 170012). */
+  account: string;
+  productService?: string;
+  quantity?: number;
+  rate?: number;
+  description: string;
+  amount: number;
+  billable?: boolean;
+  /** Customer (company) the line is for. */
+  customerId?: string;
+};
+
+/** The QuickBooks bill fields set in Create bill (layout E); absent on bills made by processing invoices. */
+export type QboBillMeta = {
+  termsDays: number;
+  dueDate: string;
+  memo: string;
+  location?: string;
+  mailingAddress?: string;
+  lines: QboBillLine[];
 };
 
 export type BillInstallment = {

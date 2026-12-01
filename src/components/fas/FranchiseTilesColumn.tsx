@@ -13,6 +13,7 @@ import FilterListRounded from '@mui/icons-material/FilterListRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import type { Bill, Franchise, Invoice } from '../../types/fas';
 import { colors, radius, shadows } from '../../theme/tokens';
+import { polish, usePolish } from '../../theme/polish';
 import { billInvoiceIds } from '../../utils/bills';
 import { computePayable, formatMoney, invoiceGross, round2 } from '../../utils/payable';
 
@@ -137,14 +138,14 @@ function toggle<T>(list: T[], value: T) {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
 
-const iconBtnSx = (active: boolean) => ({
+const iconBtnSx = (active: boolean, polished = false) => ({
   width: BTN,
   height: BTN,
-  borderRadius: `${radius.sm}px`,
+  borderRadius: `${polished ? polish.radius.md : radius.sm}px`,
   border: `1px solid ${active ? colors.green : colors.line}`,
   bgcolor: active ? colors.greenSoft : colors.paper,
   color: active ? colors.ink : colors.ink700,
-  '&:hover': { borderColor: active ? colors.green : colors.ink400, bgcolor: active ? colors.greenSoft : colors.surfaceAlt },
+  '&:hover': { borderColor: active ? colors.green : colors.ink400, bgcolor: active ? colors.greenSoft : polished ? polish.hover : colors.surfaceAlt },
 });
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
@@ -190,6 +191,8 @@ export function FranchiseTilesColumn({ franchises, invoices, bills, selectedId, 
   // Layout C: #FAFAFA column with 32px side gutters.
   const tinted = variant === 'c';
   const colBg = tinted ? colors.rowHover : colors.paper;
+  // Layout D: 8px-radius icon buttons; rows keep the 32px gutter and draw the active bar inset (SoT §1).
+  const polished = usePolish();
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -438,7 +441,7 @@ export function FranchiseTilesColumn({ franchises, invoices, bills, selectedId, 
                 setDraft(filters);
                 setFilterAnchor(e.currentTarget);
               }}
-              sx={{ ...iconBtnSx(activeCount > 0 || Boolean(filterAnchor)), position: 'absolute', top: 0, right: 0 }}
+              sx={{ ...iconBtnSx(activeCount > 0 || Boolean(filterAnchor), polished), position: 'absolute', top: 0, right: 0 }}
             >
               <Badge
                 badgeContent={activeCount}
@@ -600,7 +603,7 @@ export function FranchiseTilesColumn({ franchises, invoices, bills, selectedId, 
                     }
                   }}
                   sx={{
-                    pl: tinted ? '29px' : 1.75,
+                    pl: polished ? 4 : tinted ? '29px' : 1.75,
                     pr: tinted ? 4 : 1.75,
                     height: 48,
                     cursor: 'pointer',
@@ -609,7 +612,9 @@ export function FranchiseTilesColumn({ franchises, invoices, bills, selectedId, 
                     justifyContent: tinted ? 'flex-start' : 'space-between',
                     gap: 1,
                     borderBottom: `1px solid ${colors.line}`,
-                    borderLeft: selected ? `3px solid ${colors.green}` : '3px solid transparent',
+                    ...(polished
+                      ? { boxShadow: selected ? `inset 3px 0 0 ${colors.green}` : 'none' }
+                      : { borderLeft: selected ? `3px solid ${colors.green}` : '3px solid transparent' }),
                     bgcolor: selected ? colors.greenSoft : colBg,
                     transition: 'background-color 120ms ease',
                     '&:hover': { bgcolor: selected ? colors.greenSoft : tinted ? colors.surface : colors.rowHover },

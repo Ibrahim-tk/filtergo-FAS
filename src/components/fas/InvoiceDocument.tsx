@@ -49,15 +49,44 @@ function SumRow({ label, value, strong, big }: { label: string; value: string; s
 }
 
 /** An invoice as Filtergo prints it for the customer. */
-export function InvoiceDocument({ invoice, from, billTo }: { invoice: Invoice; from: string; billTo: string }) {
+export function InvoiceDocument({
+  invoice,
+  from,
+  billTo,
+  bare = false,
+  showTax = false,
+}: {
+  invoice: Invoice;
+  from: string;
+  billTo: string;
+  /** Layout E: the page fills its pane edge to edge (no border or shadow), like an embedded document. */
+  bare?: boolean;
+  /** Layout E: a Tax column per line, and the sales tax rate beside its total. */
+  showTax?: boolean;
+}) {
   const total = invoiceGross(invoice);
   const subtotal = invoice.lineItems.reduce((s, li) => s + li.quantity * li.unitPrice, 0);
   const tax = total - subtotal;
+  // Rate on the taxable lines (lines that carry tax); 0% when nothing is taxed.
+  const taxable = invoice.lineItems.filter((li) => li.tax > 0).reduce((s, li) => s + li.quantity * li.unitPrice, 0);
+  // The rate QuickBooks applied when known; otherwise worked out from the amounts.
+  const taxPct = invoice.salesTaxPct ?? (taxable > 0 ? Math.round((tax / taxable) * 10000) / 100 : 0);
   const paid = invoice.paidStatus === 'paid';
   const th = { py: 1.25, px: 1, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}` } as const;
   const td = { py: 1.5, px: 1, fontSize: 12.5, color: colors.ink800, borderBottom: `1px solid ${colors.line}`, fontVariantNumeric: 'tabular-nums', verticalAlign: 'top' } as const;
   return (
-    <Box sx={{ width: PAGE_W, minHeight: 980, mx: 'auto', bgcolor: colors.paper, boxShadow: shadows.menu, border: `1px solid ${colors.line}`, color: colors.ink, fontSize: 12.5 }}>
+    <Box
+      sx={{
+        width: PAGE_W,
+        minHeight: 980,
+        mx: 'auto',
+        bgcolor: colors.paper,
+        boxShadow: bare ? 'none' : shadows.menu,
+        border: bare ? 'none' : `1px solid ${colors.line}`,
+        color: colors.ink,
+        fontSize: 12.5,
+      }}
+    >
       {/* Issuer */}
       <Box sx={{ display: 'grid', gridTemplateColumns: '1.1fr 1fr 1.6fr', alignItems: 'start', gap: 3, px: 5, pt: 5, pb: 4 }}>
         <Box sx={{ lineHeight: '19px', color: colors.ink800 }}>
@@ -120,6 +149,7 @@ export function InvoiceDocument({ invoice, from, billTo }: { invoice: Invoice; f
               <Box component="th" sx={{ ...th, textAlign: 'right', width: 50 }}>Qty</Box>
               <Box component="th" sx={{ ...th, textAlign: 'right', width: 90 }}>Rate</Box>
               <Box component="th" sx={{ ...th, textAlign: 'right', width: 90 }}>Amount</Box>
+              {showTax && <Box component="th" sx={{ ...th, textAlign: 'right', width: 80 }}>Tax</Box>}
             </tr>
           </thead>
           <tbody>
@@ -131,6 +161,7 @@ export function InvoiceDocument({ invoice, from, billTo }: { invoice: Invoice; f
                 <Box component="td" sx={{ ...td, textAlign: 'right' }}>{li.quantity}</Box>
                 <Box component="td" sx={{ ...td, textAlign: 'right' }}>{formatMoney(li.unitPrice)}</Box>
                 <Box component="td" sx={{ ...td, textAlign: 'right' }}>{formatMoney(li.quantity * li.unitPrice)}</Box>
+                {showTax && <Box component="td" sx={{ ...td, textAlign: 'right' }}>{formatMoney(li.tax)}</Box>}
               </tr>
             ))}
           </tbody>
@@ -154,7 +185,8 @@ export function InvoiceDocument({ invoice, from, billTo }: { invoice: Invoice; f
           </Box>
           <Box>
             <SumRow label="Subtotal" value={formatMoney(subtotal)} />
-            <SumRow label="Sales tax" value={formatMoney(tax)} />
+            {showTax && <SumRow label="Taxable amount" value={formatMoney(taxable)} />}
+            <SumRow label={showTax ? `Sales tax (${taxPct}%)` : 'Sales tax'} value={formatMoney(tax)} />
             <Box sx={{ borderTop: `1px solid ${colors.line}` }} />
             <SumRow label="Total" value={formatMoney(total)} strong big />
             <SumRow label="Payment" value={paid ? `-${formatMoney(total)}` : formatMoney(0)} />
@@ -174,17 +206,19 @@ export function InvoiceDocument({ invoice, from, billTo }: { invoice: Invoice; f
  * Grey document pane that scales its fixed-width pages down to the pane's width,
  * so they never scroll sideways. Scrolls vertically.
  */
-export function FittedPages({ children, scrollRef }: { children: ReactNode; scrollRef: RefObject<HTMLDivElement | null> }) {
+export function FittedPages({ children, scrollRef, bare = false }: { children: ReactNode; scrollRef: RefObject<HTMLDivElement | null>; bare?: boolean }) {
   const [fit, setFit] = useState(1);
+  // Layout E (`bare`): no grey margin; the page fills the pane like an embedded document.
+  const pad = bare ? 0 : DOC_PAD;
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setFit(Math.min(1, (el.clientWidth - DOC_PAD * 2) / PAGE_W)));
+    const ro = new ResizeObserver(() => setFit(Math.min(1, (el.clientWidth - pad * 2) / PAGE_W)));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [scrollRef]);
+  }, [scrollRef, pad]);
   return (
-    <Box ref={scrollRef} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', bgcolor: colors.surface, p: `${DOC_PAD}px` }}>
+    <Box ref={scrollRef} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', bgcolor: bare ? colors.paper : colors.surface, p: `${pad}px` }}>
       <Box sx={{ display: 'grid', gap: 3, zoom: fit }}>{children}</Box>
     </Box>
   );

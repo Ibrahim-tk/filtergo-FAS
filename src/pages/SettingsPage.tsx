@@ -21,23 +21,24 @@ import { AppShell } from '../components/layout/AppShell';
 import { WorkspaceBody, WorkspaceShell } from '../components/ui/WorkspaceShell';
 import { AuditLogList, DataTable, type DataColumn } from '../components/fas';
 import { filterSelectProps } from '../components/fas/filterSelect';
-import { deleteBtnSx, syncBtnSx } from '../components/fas/rowActions';
+import { rowActionSx } from '../components/fas/rowActions';
 import { DrawerFooter } from '../components/fas/DrawerFooter';
 import { useFas } from '../state/fasStore';
 import type { FeeOverride } from '../types/fas';
 import { colors, radius, shadows } from '../theme/tokens';
+import { polish } from '../theme/polish';
 
-// Same tab metrics as the Invoices page.
+// Same tab metrics as the Invoices page; 2px underline (SoT, all reference repos).
 const tabsSx = {
   minHeight: 0,
   borderBottom: 'none',
   '& .MuiTabs-flexContainer': { gap: 0.5 },
-  '& .MuiTabs-indicator': { height: 2.5, borderRadius: 0, bgcolor: colors.green },
+  '& .MuiTabs-indicator': { height: 2, borderRadius: 0, bgcolor: colors.green },
   '& .MuiTab-root': {
     minHeight: 0,
     minWidth: 0,
     px: 1.5,
-    '&:first-of-type': { pl: 0.5 },
+    '&:first-of-type': { pl: 0 },
     pt: 1.75,
     pb: 1.5,
     fontSize: 14,
@@ -53,42 +54,52 @@ function clampPct(n: number) {
   return Math.min(100, Math.max(0, Math.round(n * 10) / 10));
 }
 
-/** Uppercase section label + content, separated by a full-width divider (like the invoice drawer). */
+/** Uppercase group label + content, separated by a full-width divider; 24px drawer gutter (SoT §8). */
 function Section({ title, description, children, last }: { title: string; description?: string; children: ReactNode; last?: boolean }) {
   return (
-    <Box sx={{ px: 2.5, py: 2.5, borderBottom: last ? 'none' : `1px solid ${colors.line}` }}>
+    <Box sx={{ px: 3, py: 3, borderBottom: last ? 'none' : `1px solid ${colors.line}` }}>
       <Typography
-        sx={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: colors.ink600 }}
+        sx={{ fontSize: 12, fontWeight: 600, lineHeight: '18px', letterSpacing: '0.04em', textTransform: 'uppercase', color: polish.headText }}
       >
         {title}
       </Typography>
       {description && <Typography sx={{ fontSize: 13, color: colors.ink600, mt: 0.5 }}>{description}</Typography>}
-      <Box sx={{ mt: 1.5 }}>{children}</Box>
+      <Box sx={{ mt: 1 }}>{children}</Box>
     </Box>
   );
 }
 
-/** Label (160px, grey) on the left, control on the right. */
-function Row({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+/**
+ * Settings row: label with an optional description on the left, control on the right, a hairline under
+ * every row but the last (Edge Harmonization rows, SoT §3).
+ */
+function Row({ label, children, hint, labelWidth = 220 }: { label: string; children: ReactNode; hint?: string; labelWidth?: number }) {
   return (
     <Box
       sx={{
         display: 'grid',
-        gridTemplateColumns: { xs: '1fr', sm: '160px minmax(0, 1fr)' },
+        gridTemplateColumns: { xs: '1fr', sm: `${labelWidth}px minmax(0, 1fr)` },
         alignItems: 'center',
-        columnGap: 2,
-        rowGap: 0.5,
-        py: 1,
+        columnGap: 4,
+        rowGap: 1,
+        py: 2,
+        minHeight: 64,
+        boxSizing: 'border-box',
+        borderBottom: `1px solid ${colors.line}`,
+        '&:last-of-type': { borderBottom: 'none' },
       }}
     >
-      <Typography sx={{ fontSize: 13, color: colors.ink600 }}>{label}</Typography>
       <Box sx={{ minWidth: 0 }}>
-        {children}
-        {hint && <Typography sx={{ fontSize: 12, color: colors.ink500, mt: 0.5 }}>{hint}</Typography>}
+        <Typography sx={{ fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink800 }}>{label}</Typography>
+        {hint && <Typography sx={{ fontSize: 13, lineHeight: '18px', color: colors.ink600, mt: 0.5 }}>{hint}</Typography>}
       </Box>
+      <Box sx={{ minWidth: 0 }}>{children}</Box>
     </Box>
   );
 }
+
+/** 36px compact control height for settings (Edge preference pages, SoT §6). */
+const fieldRootSx = { height: polish.control.md, fontSize: 14 };
 
 function PctInput({
   value,
@@ -112,12 +123,12 @@ function PctInput({
         htmlInput: { min: 0, max: 100, step: 0.1, 'aria-label': ariaLabel },
         input: { endAdornment: <InputAdornment position="end">%</InputAdornment> },
       }}
-      sx={{ width: 120, '& .MuiOutlinedInput-root': { fontSize: 13 } }}
+      sx={{ width: 120, '& .MuiOutlinedInput-root': fieldRootSx }}
     />
   );
 }
 
-const textFieldSx = { width: '100%', maxWidth: 360, '& .MuiOutlinedInput-root': { fontSize: 13 } };
+const textFieldSx = { width: '100%', maxWidth: 360, '& .MuiOutlinedInput-root': fieldRootSx };
 
 type SectionKey = 'overrides' | 'defaults' | 'profile' | 'access' | 'audit';
 
@@ -178,6 +189,8 @@ export default function SettingsPage() {
   const [drawer, setDrawer] = useState<OverrideDraft | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const readOnly = settingsAccess === 'read';
+  // Settings always renders under the design-audit theme (AppShell), but this component sits above the provider.
+  const rowAction = rowActionSx(true);
 
   const franchiseName = (id: string) => franchises.find((f) => f.id === id)?.name ?? id;
   const overriddenIds = new Set(feeOverrides.map((o) => o.franchiseId));
@@ -217,7 +230,7 @@ export default function SettingsPage() {
             render: (o: FeeOverride) => (
               <Box sx={{ display: 'flex', gap: 0.75, justifyContent: 'flex-end' }} onClick={(e) => e.stopPropagation()}>
                 <Tooltip title="Edit override">
-                  <IconButton size="small" aria-label={`Edit ${franchiseName(o.franchiseId)} override`} sx={syncBtnSx} onClick={() => setDrawer({ ...o })}>
+                  <IconButton size="small" aria-label={`Edit ${franchiseName(o.franchiseId)} override`} sx={rowAction.sync} onClick={() => setDrawer({ ...o })}>
                     <EditOutlined sx={{ fontSize: 16 }} />
                   </IconButton>
                 </Tooltip>
@@ -225,7 +238,7 @@ export default function SettingsPage() {
                   <IconButton
                     size="small"
                     aria-label={`Remove ${franchiseName(o.franchiseId)} override`}
-                    sx={deleteBtnSx}
+                    sx={rowAction.del}
                     onClick={() => {
                       removeFeeOverride(o.id);
                       setToast(`Removed override for ${franchiseName(o.franchiseId)}`);
@@ -248,6 +261,46 @@ export default function SettingsPage() {
 
   const group = NAV[tab];
   const activeItem = group.items.find((i) => i.key === section) ?? group.items[0];
+
+  // Save lives in the section header; Reset/Cancel only appear once something has changed.
+  const headerActions: ReactNode =
+    activeItem.key === 'defaults' && !readOnly ? (
+      <>
+        {defaultsDirty && (
+          <Button variant="outlined" color="secondary" onClick={() => setDefaults(feeDefaults)}>
+            Reset
+          </Button>
+        )}
+        <Button
+          variant="contained"
+          disabled={!defaultsDirty}
+          onClick={() => {
+            setFeeDefaults(defaults);
+            setToast('Brand-wide defaults saved');
+          }}
+        >
+          Save defaults
+        </Button>
+      </>
+    ) : activeItem.key === 'profile' ? (
+      <>
+        {profileDirty && (
+          <Button variant="outlined" color="secondary" onClick={() => setProfileDraft(profile)}>
+            Cancel
+          </Button>
+        )}
+        <Button
+          variant="contained"
+          disabled={!profileDirty}
+          onClick={() => {
+            setProfile(profileDraft);
+            setToast('Profile saved');
+          }}
+        >
+          Save profile
+        </Button>
+      </>
+    ) : null;
 
   return (
     <AppShell crumbs={[{ label: 'Settings' }]}>
@@ -274,7 +327,8 @@ export default function SettingsPage() {
             sx={{
               display: 'grid',
               gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '220px minmax(0, 1fr)' },
-              columnGap: 5,
+              // 220px nav, 32px gap; content runs to the page edge (32px gutter) so tables use the full width.
+              columnGap: 4,
               rowGap: 2,
               px: { xs: 2, md: 4 },
               py: 3,
@@ -308,12 +362,16 @@ export default function SettingsPage() {
                       boxSizing: 'border-box',
                       cursor: 'pointer',
                       flexShrink: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      minHeight: 40,
                       px: 1.75,
-                      py: 1.1,
+                      py: 1,
                       borderRadius: `${radius.md}px`,
                       fontSize: 14,
+                      lineHeight: '20px',
                       fontWeight: active ? 600 : 500,
-                      color: active ? colors.green : colors.ink700,
+                      color: active ? colors.green : polish.headText,
                       bgcolor: active ? colors.greenSoft : 'transparent',
                       whiteSpace: 'nowrap',
                       transition: 'background-color 120ms, color 120ms',
@@ -329,15 +387,28 @@ export default function SettingsPage() {
 
             {/* Section content */}
             <Box sx={{ minWidth: 0 }}>
-              <Box sx={{ pb: 2.5, borderBottom: `1px solid ${colors.line}` }}>
-                <Typography component="h2" sx={{ fontSize: 18, fontWeight: 600, letterSpacing: '-0.01em', color: colors.ink }}>
-                  {activeItem.label}
-                </Typography>
-                <Typography sx={{ fontSize: 14, color: colors.ink600, mt: 0.5 }}>
-                  {activeItem.key === 'overrides'
-                    ? `Custom royalty and territory fee rates per franchise. ${onDefaults} of ${franchises.length} franchises use the brand-wide defaults.`
-                    : activeItem.description}
-                </Typography>
+              {/* Section header: 16/700 title, description, actions on the right (payment-portal). */}
+              <Box
+                sx={{
+                  pb: 2.5,
+                  borderBottom: `1px solid ${colors.line}`,
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  justifyContent: 'space-between',
+                  gap: 3,
+                }}
+              >
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography component="h2" sx={{ fontSize: 16, fontWeight: 700, lineHeight: '24px', color: colors.ink }}>
+                    {activeItem.label}
+                  </Typography>
+                  <Typography sx={{ fontSize: 14, lineHeight: '20px', color: colors.ink600, mt: 0.5 }}>
+                    {activeItem.key === 'overrides'
+                      ? `Custom royalty and territory fee rates per franchise. ${onDefaults} of ${franchises.length} franchises use the brand-wide defaults.`
+                      : activeItem.description}
+                  </Typography>
+                </Box>
+                {headerActions && <Box sx={{ display: 'flex', gap: 1.5, flexShrink: 0 }}>{headerActions}</Box>}
               </Box>
 
               {activeItem.key === 'overrides' && (
@@ -363,7 +434,7 @@ export default function SettingsPage() {
                         size="small"
                         value={franchiseFilter}
                         onChange={(e) => setFranchiseFilter(e.target.value)}
-                        {...filterSelectProps('Franchise', franchiseFilter, franchiseOptions, 220)}
+                        {...filterSelectProps('Franchise', franchiseFilter, franchiseOptions, 220, polish.control.md)}
                       >
                         {Object.entries(franchiseOptions).map(([v, l]) => (
                           <MenuItem key={v} value={v}>
@@ -390,7 +461,7 @@ export default function SettingsPage() {
               )}
 
               {activeItem.key === 'defaults' && (
-                <Box sx={{ pt: 2 }}>
+                <Box sx={{ pt: 1 }}>
                   {readOnly && <ReadOnlyNote />}
                   <Row label="Royalty">
                     <PctInput
@@ -408,30 +479,11 @@ export default function SettingsPage() {
                       onChange={(feePct) => setDefaults((d) => ({ ...d, feePct }))}
                     />
                   </Row>
-                  {!readOnly && (
-                    <Box sx={{ display: 'flex', gap: 1, mt: 2, pl: { sm: '176px' } }}>
-                      <Button
-                        variant="contained"
-                        disabled={!defaultsDirty}
-                        onClick={() => {
-                          setFeeDefaults(defaults);
-                          setToast('Brand-wide defaults saved');
-                        }}
-                      >
-                        Save defaults
-                      </Button>
-                      {defaultsDirty && (
-                        <Button variant="outlined" color="secondary" onClick={() => setDefaults(feeDefaults)}>
-                          Reset
-                        </Button>
-                      )}
-                    </Box>
-                  )}
                 </Box>
               )}
 
               {activeItem.key === 'profile' && (
-                <Box sx={{ pt: 2 }}>
+                <Box sx={{ pt: 1 }}>
                   <Row label="Name">
                     <TextField
                       size="small"
@@ -451,30 +503,13 @@ export default function SettingsPage() {
                     />
                   </Row>
                   <Row label="Role" hint="Set by your organization.">
-                    <Typography sx={{ fontSize: 13, color: colors.ink, fontWeight: 500 }}>{profileDraft.role}</Typography>
+                    <Typography sx={{ fontSize: 14, color: colors.ink, fontWeight: 500 }}>{profileDraft.role}</Typography>
                   </Row>
-                  <Box sx={{ display: 'flex', gap: 1, mt: 2, pl: { sm: '176px' } }}>
-                    <Button
-                      variant="contained"
-                      disabled={!profileDirty}
-                      onClick={() => {
-                        setProfile(profileDraft);
-                        setToast('Profile saved');
-                      }}
-                    >
-                      Save profile
-                    </Button>
-                    {profileDirty && (
-                      <Button variant="outlined" color="secondary" onClick={() => setProfileDraft(profile)}>
-                        Cancel
-                      </Button>
-                    )}
-                  </Box>
                 </Box>
               )}
 
               {activeItem.key === 'access' && (
-                <Box sx={{ pt: 2 }}>
+                <Box sx={{ pt: 1 }}>
                   {!isAdmin && (
                     <Alert severity="warning" sx={{ mb: 2 }}>
                       Only admins can change access levels. Turn on Admin below to simulate admin privileges in this
@@ -504,7 +539,7 @@ export default function SettingsPage() {
                         setToast('Access updated');
                       }}
                       slotProps={{ htmlInput: { 'aria-label': 'Fee settings access' } }}
-                      sx={{ width: 200, '& .MuiOutlinedInput-root': { fontSize: 13 } }}
+                      sx={{ width: 200, '& .MuiOutlinedInput-root': fieldRootSx }}
                     >
                       <MenuItem value="write">Write</MenuItem>
                       <MenuItem value="read">Read-only</MenuItem>
@@ -535,8 +570,8 @@ export default function SettingsPage() {
           <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
             <Box
               sx={{
-                px: 2.5,
-                py: 2,
+                px: 3,
+                py: 2.5,
                 borderBottom: `1px solid ${colors.line}`,
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -557,7 +592,7 @@ export default function SettingsPage() {
                   onClick={() => setDrawer(null)}
                   aria-label="Close"
                   size="small"
-                  sx={{ width: 32, height: 32, border: `1px solid ${colors.line}`, borderRadius: '6px' }}
+                  sx={{ width: 32, height: 32, border: `1px solid ${colors.line}`, borderRadius: `${polish.radius.md}px` }}
                 >
                   <CloseRounded fontSize="small" />
                 </IconButton>

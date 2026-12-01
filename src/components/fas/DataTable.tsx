@@ -20,6 +20,7 @@ import ViewColumnOutlined from '@mui/icons-material/ViewColumnOutlined';
 import { ColumnCustomizationDialog } from './ColumnCustomizationDialog';
 import { downloadCsv, toCsv } from '../../utils/payable';
 import { colors, radius } from '../../theme/tokens';
+import { polish, usePolish } from '../../theme/polish';
 
 export type DataColumn<T> = {
   key: string;
@@ -59,7 +60,7 @@ type Props<T> = {
 };
 
 // Same head/cell metrics as the Invoices and Bills tables.
-const headSx = {
+const baseHeadSx = {
   bgcolor: colors.surfaceAlt,
   color: colors.ink600,
   fontWeight: 500,
@@ -72,7 +73,7 @@ const headSx = {
   userSelect: 'none' as const,
 };
 
-const cellSx = {
+const baseCellSx = {
   py: 1.25,
   px: 1.5,
   fontSize: 13,
@@ -82,7 +83,15 @@ const cellSx = {
   '& .MuiTypography-root': { whiteSpace: 'nowrap' },
 };
 
-const pagerBtnSx = { border: `1px solid ${colors.line}`, borderRadius: '50%', width: 32, height: 32 };
+const basePagerBtnSx = { border: `1px solid ${colors.line}`, borderRadius: '50%', width: 32, height: 32 };
+
+/**
+ * Design-audit metrics (SoT §9): 24px gutters between columns, the outer edges flush with the toolbar,
+ * 12/500 #5B5B5F header text.
+ */
+const edgeFlush = { '&:first-of-type': { pl: 0 }, '&:last-of-type': { pr: 0 } };
+const polishedHeadSx = { ...baseHeadSx, bgcolor: colors.paper, color: polish.headText, px: polish.cellPx, ...edgeFlush };
+const polishedCellSx = { ...baseCellSx, px: polish.cellPx, ...edgeFlush };
 
 /** Report table that mirrors the Invoices/Bills tables: toolbar, sortable headers, customize, export, pager. */
 export function DataTable<T>({
@@ -105,6 +114,10 @@ export function DataTable<T>({
   hideCustomize,
   hideExport,
 }: Props<T>) {
+  const polished = usePolish();
+  const headSx = polished ? polishedHeadSx : baseHeadSx;
+  const cellSx = polished ? polishedCellSx : baseCellSx;
+  const pagerBtnSx = polished ? { ...basePagerBtnSx, borderColor: polish.strokeStrong } : basePagerBtnSx;
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState(defaultSort?.key ?? columns[0]?.key);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>(defaultSort?.dir ?? 'asc');
@@ -190,7 +203,9 @@ export function DataTable<T>({
           }}
           sx={{
             width: 220,
-            '& .MuiOutlinedInput-root': { borderRadius: `${radius.pill}px`, fontSize: 13, bgcolor: colors.paper },
+            '& .MuiOutlinedInput-root': polished
+              ? { borderRadius: `${radius.md}px`, height: polish.control.md, fontSize: 14, bgcolor: colors.paper }
+              : { borderRadius: `${radius.pill}px`, fontSize: 13, bgcolor: colors.paper },
           }}
           slotProps={{
             input: {

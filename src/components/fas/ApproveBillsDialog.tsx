@@ -9,7 +9,7 @@ import ReceiptLongRounded from '@mui/icons-material/ReceiptLongRounded';
 import type { Bill } from '../../types/fas';
 import { billCompanyLabel } from '../../utils/bills';
 import { formatMoney, round2 } from '../../utils/payable';
-import { actionBtnSx, cancelBtnSx } from './DrawerFooter';
+import { useActionButtonSx } from './DrawerFooter';
 import { colors, radius } from '../../theme/tokens';
 
 type Props = {
@@ -37,6 +37,7 @@ function Item({ label, value, total }: { label: string; value: string; total?: b
 
 /** Confirms approving several bills at once with a summary of each bill and the combined payout. */
 export function ApproveBillsDialog({ bills, billNumber, franchiseName, companyName, onConfirm, onClose }: Props) {
+  const btn = useActionButtonSx();
   const pending = (bills ?? []).filter((b) => !b.approvedOn);
   const skipped = (bills?.length ?? 0) - pending.length;
   const sum = (k: 'gross' | 'royalty' | 'fees' | 'service' | 'amount') => round2(pending.reduce((s, b) => s + (b[k] ?? 0), 0));
@@ -104,13 +105,13 @@ export function ApproveBillsDialog({ bills, billNumber, franchiseName, companyNa
             </Box>
           </DialogContent>
           <DialogActions>
-            <Button variant="outlined" color="secondary" onClick={onClose} sx={{ ...actionBtnSx, ...cancelBtnSx }}>
+            <Button variant="outlined" color="secondary" onClick={onClose} sx={{ ...btn.action, ...btn.cancel }}>
               Cancel
             </Button>
             <Button
               variant="contained"
               disabled={!pending.length}
-              sx={actionBtnSx}
+              sx={btn.action}
               onClick={() => {
                 onConfirm(pending.map((b) => b.id));
                 onClose();

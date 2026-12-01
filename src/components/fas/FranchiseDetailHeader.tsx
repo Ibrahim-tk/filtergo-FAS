@@ -9,11 +9,13 @@ import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
+import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import type { Bill, Franchise, Invoice } from '../../types/fas';
 import { FranchiseInfoButton } from './FranchiseInfoButton';
 import { StatusChip } from '../ui/StatusChip';
 import { formatMoney } from '../../utils/payable';
 import { colors, radius, shadows } from '../../theme/tokens';
+import { polish, usePolish } from '../../theme/polish';
 
 export type FranchiseKpis = {
   paidCount: number;
@@ -46,6 +48,8 @@ type Props = {
   statsHeader?: ReactNode;
   /** Shows the franchise's royalty and territory fee as tags beside the territory (layout B). */
   showRates?: boolean;
+  /** Layout E: under the number, "Legal name · area"; no company-count tag. */
+  legalLine?: boolean;
 };
 
 function clampPct(n: number) {
@@ -54,6 +58,31 @@ function clampPct(n: number) {
 }
 
 /** One of the 4 equal stat columns: status label, big number, small caption. */
+/** Small grey info icon; hovering or focusing it shows a one-line explanation. */
+function InfoTip({ text, label }: { text: string; label: string }) {
+  return (
+    <Tooltip title={text} placement="bottom" arrow>
+      <Box
+        component="span"
+        tabIndex={0}
+        role="img"
+        aria-label={`About ${label}: ${text}`}
+        sx={{
+          display: 'inline-flex',
+          flexShrink: 0,
+          color: colors.ink500,
+          cursor: 'help',
+          borderRadius: '50%',
+          '&:hover, &:focus-visible': { color: colors.ink700 },
+          '&:focus-visible': { outline: `2px solid ${colors.green}`, outlineOffset: 1 },
+        }}
+      >
+        <InfoOutlined sx={{ fontSize: 14 }} />
+      </Box>
+    </Tooltip>
+  );
+}
+
 export function Kpi({
   status,
   value,
@@ -62,6 +91,7 @@ export function Kpi({
   icon,
   to,
   hint,
+  info,
   card,
   dotColumn,
 }: {
@@ -80,6 +110,8 @@ export function Kpi({
   to?: string;
   /** Tooltip explaining the metric. */
   hint?: string;
+  /** Plain-English line shown from a small info icon beside the label (layout E). */
+  info?: string;
 }) {
   const link = to
     ? {
@@ -113,8 +145,9 @@ export function Kpi({
         <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: dotColumn, boxShadow: `0 0 0 5px ${dotColumn}1F` }} />
       </Box>
       <Box sx={{ minWidth: 0, pr: 1.5 }}>
-        <Typography sx={{ fontSize: 12, fontWeight: 500, color: colors.ink600, lineHeight: 1.3 }} noWrap>
+        <Typography sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontSize: 12, fontWeight: 500, color: colors.ink600, lineHeight: 1.3 }} noWrap>
           {status}
+          {info && <InfoTip text={info} label={status} />}
         </Typography>
         <Typography
           sx={{ fontSize: 20, fontWeight: 700, color: colors.ink, fontVariantNumeric: 'tabular-nums', lineHeight: 1.25, letterSpacing: '-0.02em', mt: 0.35 }}
@@ -162,6 +195,7 @@ export function Kpi({
           <Box component="span" aria-hidden sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: dot, flexShrink: 0 }} />
         )}
         {status}
+        {info && <InfoTip text={info} label={status} />}
       </Typography>
       <Typography
         className="kpi-value"
@@ -231,6 +265,8 @@ function ServiceChargesDropdown({
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [draft, setDraft] = useState<ServiceCharges>(charges);
+  // Layout D: a 36px control with an 8px radius (SoT §5); other layouts keep 34px / 6px.
+  const polished = usePolish();
   const open = Boolean(anchor);
 
   return (
@@ -249,10 +285,10 @@ function ServiceChargesDropdown({
           flexShrink: 0,
           alignItems: 'center',
           gap: 0.5,
-          height: 34,
+          height: polished ? polish.control.md : 34,
           pl: 1.5,
           pr: 1,
-          borderRadius: `${radius.sm}px`,
+          borderRadius: `${polished ? polish.radius.md : radius.sm}px`,
           border: `1px solid ${open ? colors.green : colors.line}`,
           bgcolor: colors.paper,
           fontSize: 13,
@@ -336,6 +372,7 @@ export function FranchiseDetailHeader({
   showRates,
   flushStats,
   gutter = 2.5,
+  legalLine = false,
 }: Props) {
   const [charges, setCharges] = useState<ServiceCharges>({
     royaltyPct: franchise.royaltyPct ?? 0,
@@ -343,8 +380,13 @@ export function FranchiseDetailHeader({
     serviceFeePct: franchise.serviceFeePct ?? 0,
   });
 
-  const tagSx = { fontSize: 11, lineHeight: '18px', px: 0.75, borderRadius: `${radius.sm}px`, bgcolor: colors.surface, color: colors.ink700, whiteSpace: 'nowrap' as const, flexShrink: 0 };
-  const pillSx = { display: 'inline-flex', alignItems: 'center', height: 22, px: 1.25, borderRadius: `${radius.pill}px`, fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap' as const, flexShrink: 0 };
+  // Layout D: both use the shared pill spec, 22px · 2px 8px · radius 16 · 12/500/18 (SoT §7).
+  const polished = usePolish();
+  const dPill = { display: 'inline-flex', alignItems: 'center', height: 22, px: 1, borderRadius: `${polish.radius.pill}px`, fontSize: 12, fontWeight: 500, lineHeight: '18px' };
+  const baseTagSx = { fontSize: 11, lineHeight: '18px', px: 0.75, borderRadius: `${radius.sm}px`, bgcolor: colors.surface, color: colors.ink700, whiteSpace: 'nowrap' as const, flexShrink: 0 };
+  const tagSx = polished ? { ...baseTagSx, ...dPill } : baseTagSx;
+  const basePillSx = { display: 'inline-flex', alignItems: 'center', height: 22, px: 1.25, borderRadius: `${radius.pill}px`, fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap' as const, flexShrink: 0 };
+  const pillSx = polished ? { ...basePillSx, ...dPill } : basePillSx;
 
   // Layout A keeps the blue pill beside the name; layout B shows it as a quiet grey tag by the territory.
   const companiesChip = showRates ? (
@@ -427,10 +469,24 @@ export function FranchiseDetailHeader({
             {showRates ? rateTags : companiesChip}
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.75, minWidth: 0 }}>
-            <Typography sx={{ fontSize: 13, color: colors.ink600, lineHeight: 1.4 }} noWrap>
-              {franchise.territory}
-            </Typography>
-            {showRates && companiesChip}
+            {legalLine ? (
+              <Tooltip title={[franchise.vendorName, franchise.territory].filter(Boolean).join(' · ')} placement="bottom">
+                <Typography sx={{ fontSize: 13, color: colors.ink600, lineHeight: 1.4, minWidth: 0 }} noWrap>
+                  {franchise.vendorName && (
+                    <Box component="span" sx={{ color: colors.ink700, fontWeight: 500 }}>
+                      {franchise.vendorName}
+                    </Box>
+                  )}
+                  {franchise.vendorName && franchise.territory ? ' · ' : ''}
+                  {franchise.territory}
+                </Typography>
+              </Tooltip>
+            ) : (
+              <Typography sx={{ fontSize: 13, color: colors.ink600, lineHeight: 1.4 }} noWrap>
+                {franchise.territory}
+              </Typography>
+            )}
+            {showRates && !legalLine && companiesChip}
           </Box>
         </Box>
 

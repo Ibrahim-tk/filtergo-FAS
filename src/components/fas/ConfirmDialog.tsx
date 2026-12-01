@@ -5,7 +5,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import type { ReactNode } from 'react';
-import { actionBtnSx, cancelBtnSx } from './DrawerFooter';
+import { useActionButtonSx } from './DrawerFooter';
 
 type Props = {
   open: boolean;
@@ -28,6 +28,7 @@ export function ConfirmDialog({
   onConfirm,
   onClose,
 }: Props) {
+  const btn = useActionButtonSx();
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
       <DialogTitle>{title}</DialogTitle>
@@ -37,13 +38,13 @@ export function ConfirmDialog({
         </DialogContent>
       )}
       <DialogActions>
-        <Button variant="outlined" color="secondary" onClick={onClose} sx={{ ...actionBtnSx, ...cancelBtnSx }}>
+        <Button variant="outlined" color="secondary" onClick={onClose} sx={{ ...btn.action, ...btn.cancel }}>
           {cancelLabel}
         </Button>
         <Button
           variant="contained"
           color={destructive ? 'error' : 'primary'}
-          sx={actionBtnSx}
+          sx={btn.action}
           onClick={() => {
             onConfirm();
             onClose();

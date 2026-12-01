@@ -1,16 +1,26 @@
 import Checkbox, { type CheckboxProps } from '@mui/material/Checkbox';
 import Box from '@mui/material/Box';
 import { colors, radius } from '../../theme/tokens';
+import { polish, usePolish } from '../../theme/polish';
+
+/** Layout D: 1px border and 4px radius (SoT §2 xs, §3); other layouts keep 1.5px / 6px. */
+function useBoxShape() {
+  const polished = usePolish();
+  return polished
+    ? { radius: `${polish.radius.xs}px`, border: '1px' }
+    : { radius: `${radius.sm}px`, border: '1.5px' };
+}
 
 function UncheckedIcon() {
+  const shape = useBoxShape();
   return (
     <Box
       component="span"
       sx={{
         width: 18,
         height: 18,
-        borderRadius: `${radius.sm}px`,
-        border: `1.5px solid ${colors.ink400}`,
+        borderRadius: shape.radius,
+        border: `${shape.border} solid ${colors.ink400}`,
         bgcolor: colors.paper,
         boxSizing: 'border-box',
         display: 'block',
@@ -20,15 +30,16 @@ function UncheckedIcon() {
 }
 
 function CheckedIcon() {
+  const shape = useBoxShape();
   return (
     <Box
       component="span"
       sx={{
         width: 18,
         height: 18,
-        borderRadius: `${radius.sm}px`,
+        borderRadius: shape.radius,
         bgcolor: colors.green,
-        border: `1.5px solid ${colors.green}`,
+        border: `${shape.border} solid ${colors.green}`,
         boxSizing: 'border-box',
         display: 'grid',
         placeItems: 'center',
@@ -54,15 +65,16 @@ function CheckedIcon() {
 }
 
 function IndeterminateIcon() {
+  const shape = useBoxShape();
   return (
     <Box
       component="span"
       sx={{
         width: 18,
         height: 18,
-        borderRadius: `${radius.sm}px`,
+        borderRadius: shape.radius,
         bgcolor: colors.green,
-        border: `1.5px solid ${colors.green}`,
+        border: `${shape.border} solid ${colors.green}`,
         boxSizing: 'border-box',
         display: 'grid',
         placeItems: 'center',

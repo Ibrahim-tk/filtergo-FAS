@@ -18,8 +18,11 @@ import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import ViewColumnOutlined from '@mui/icons-material/ViewColumnOutlined';
 import { TableCheckbox } from '../ui/TableCheckbox';
 import { downloadCsv, formatMoney, round2, toCsv } from '../../utils/payable';
+import { polish, usePolish } from '../../theme/polish';
 import { colors, layout } from '../../theme/tokens';
 import { ColumnCustomizationDialog } from './ColumnCustomizationDialog';
+import { outlineButtonE } from './buttonStyles';
+import GridViewOutlined from '@mui/icons-material/GridViewOutlined';
 
 export type SheetColumn<T> = {
   id: string;
@@ -65,11 +68,17 @@ type Props<T> = {
   continues?: (row: T) => boolean;
   noun: [string, string];
   exportName: string;
+  /** Hides the toolbar's Export button (layout E bills export from the page header instead). */
+  hideExport?: boolean;
+  /** Extra toolbar controls after Customize (layout E puts its Export menu here). */
+  toolbarEnd?: ReactNode;
+  /** `drawer` (layout E): Customize opens as a right sidebar instead of the centred dialog. */
+  customizeAs?: 'dialog' | 'drawer';
   emptyText: string;
 };
 
 const CHECK_W = 48;
-const headSx = {
+const baseHeadSx = {
   bgcolor: colors.surfaceAlt,
   color: colors.ink600,
   fontWeight: 500,
@@ -79,7 +88,7 @@ const headSx = {
   borderBottom: `1px solid ${colors.line}`,
   whiteSpace: 'nowrap' as const,
 };
-const cellSx = {
+const baseCellSx = {
   py: 1.5,
   px: 2,
   fontSize: 13,
@@ -113,8 +122,19 @@ export function SheetTable<T>({
   continues,
   noun,
   exportName,
+  hideExport = false,
+  toolbarEnd,
+  customizeAs = 'dialog',
   emptyText,
 }: Props<T>) {
+  // Layout D: 24px cell gutters, one #E6E6E7 row stroke and a single header style (SoT §9).
+  const polished = usePolish();
+  const headSx = polished
+    ? { ...baseHeadSx, bgcolor: colors.paper, color: polish.headText, fontSize: 12, lineHeight: '18px', py: 1.75, px: polish.cellPx }
+    : baseHeadSx;
+  const cellSx = polished ? { ...baseCellSx, px: polish.cellPx, borderBottom: `1px solid ${colors.line}` } : baseCellSx;
+  const headBg = polished ? colors.paper : colors.surfaceAlt;
+  const pagerSx = { border: `1px solid ${polished ? polish.strokeStrong : colors.line}`, borderRadius: '50%', width: 32, height: 32 };
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [visibleIds, setVisibleIds] = useState(() => columns.filter((c) => c.defaultVisible !== false).map((c) => c.id));
   const [order, setOrder] = useState(() => columns.map((c) => c.id));
@@ -123,8 +143,19 @@ export function SheetTable<T>({
   const [scrolled, setScrolled] = useState(false);
 
   const byId = useMemo(() => new Map(columns.map((c) => [c.id, c])), [columns]);
-  // Columns that appear later (e.g. a fee that becomes non-zero) join at the end.
-  const fullOrder = [...order.filter((id) => byId.has(id)), ...columns.map((c) => c.id).filter((id) => !order.includes(id))];
+  // Columns that appear later (e.g. a fee that becomes non-zero) join at the end. Under the design-audit
+  // theme (layouts D/E, where the period filter can start the table empty) they slot in at their natural place.
+  const fullOrder = polished
+    ? columns.reduce<string[]>(
+        (acc, c, i) => {
+          if (acc.includes(c.id)) return acc;
+          const prev = columns.slice(0, i).reverse().find((p) => acc.includes(p.id));
+          const at = prev ? acc.indexOf(prev.id) + 1 : 0;
+          return [...acc.slice(0, at), c.id, ...acc.slice(at)];
+        },
+        order.filter((id) => byId.has(id)),
+      )
+    : [...order.filter((id) => byId.has(id)), ...columns.map((c) => c.id).filter((id) => !order.includes(id))];
   const shown = fullOrder.filter((id) => visibleIds.includes(id) || !order.includes(id)).map((id) => byId.get(id)!);
 
   const pageCount = Math.max(1, Math.ceil(rows.length / rowsPerPage));
@@ -187,7 +218,7 @@ export function SheetTable<T>({
     position: 'sticky' as const,
     left: i < 0 ? 0 : lefts[i],
     zIndex: layer === 'body' ? 1 : 3,
-    bgcolor: layer === 'head' ? colors.surfaceAlt : colors.paper,
+    bgcolor: layer === 'head' ? headBg : colors.paper,
     ...(i >= 0 && { width: pinned[i].width ?? 140, minWidth: pinned[i].width ?? 140, maxWidth: pinned[i].width ?? 140 }),
     ...(i === pinned.length - 1 && {
       borderRight: `1px solid ${colors.line}`,
@@ -219,15 +250,25 @@ export function SheetTable<T>({
         {filters}
         <Box sx={{ flex: 1 }} />
         <Tooltip title="Columns">
-          <Button variant="outlined" color="secondary" size="small" startIcon={<ViewColumnOutlined />} onClick={() => setCustomizeOpen(true)}>
-            Customize
-          </Button>
+          {customizeAs === 'drawer' ? (
+            // Layout E: the Signal prototypes' Customize button (2×2 grid icon, white outlined).
+            <Button variant="outlined" startIcon={<GridViewOutlined />} onClick={() => setCustomizeOpen(true)} sx={outlineButtonE}>
+              Customize
+            </Button>
+          ) : (
+            <Button variant="outlined" color="secondary" size="small" startIcon={<ViewColumnOutlined />} onClick={() => setCustomizeOpen(true)}>
+              Customize
+            </Button>
+          )}
         </Tooltip>
-        <Tooltip title="Export CSV">
-          <Button variant="outlined" color="secondary" size="small" startIcon={<FileDownloadOutlined />} onClick={exportCsv}>
-            Export
-          </Button>
-        </Tooltip>
+        {toolbarEnd}
+        {!hideExport && (
+          <Tooltip title="Export CSV">
+            <Button variant="outlined" color="secondary" size="small" startIcon={<FileDownloadOutlined />} onClick={exportCsv}>
+              Export
+            </Button>
+          </Tooltip>
+        )}
       </Box>
 
       {/* The table scrolls vertically here; sideways scrolling is driven by the bar below the
@@ -249,7 +290,9 @@ export function SheetTable<T>({
         {rows.length === 0 ? (
           <Typography sx={{ py: 3, color: colors.ink600, fontSize: 13 }}>{emptyText}</Typography>
         ) : (
-          <Table stickyHeader size="small" sx={{ width: 'max-content', minWidth: '100%', borderCollapse: 'separate' }}>
+          // Fills the scroll area (height acts as a minimum on tables), so the totals row sits at the bottom
+          // even with one row; with many rows the table grows and the totals stick to the bottom edge.
+          <Table stickyHeader size="small" sx={{ width: 'max-content', minWidth: '100%', height: '100%', borderCollapse: 'separate' }}>
             <TableHead>
               <TableRow ref={headRowRef}>
                 {selection && (
@@ -338,8 +381,19 @@ export function SheetTable<T>({
                   </TableRow>
                 );
               })}
+              {/* Spacer: soaks up the spare height so rows keep their size; frozen cells keep their divider. */}
+              <TableRow aria-hidden sx={{ height: '100%', '& > td': { p: 0, borderBottom: 'none' } }}>
+                {selection && <TableCell padding="none" className="pin" sx={pinSx(-1, 'body')} />}
+                {pinned.map((c, i) => (
+                  <TableCell key={c.id} className="pin" sx={pinSx(i, 'body')} />
+                ))}
+                {shown.map((c) => (
+                  <TableCell key={c.id} />
+                ))}
+              </TableRow>
             </TableBody>
-            <TableFooter>
+            {/* The footer itself sticks too: sticky cells alone don't pin to the bottom in Chrome. */}
+            <TableFooter sx={{ position: 'sticky', bottom: 0, zIndex: 3 }}>
               <TableRow
                 sx={{
                   '& > td': {
@@ -351,8 +405,8 @@ export function SheetTable<T>({
                     borderBottom: 'none',
                     fontSize: 13,
                     color: colors.ink,
-                    py: 1.25,
-                    px: 2,
+                    py: polished ? 1.5 : 1.25,
+                    px: polished ? polish.cellPx : 2,
                     whiteSpace: 'nowrap',
                   },
                   // Frozen totals sit above the scrolling ones.
@@ -389,13 +443,15 @@ export function SheetTable<T>({
       )}
 
       <ColumnCustomizationDialog
+        variant={customizeAs}
         open={customizeOpen}
         onClose={() => setCustomizeOpen(false)}
         columns={columns.map((c) => ({ id: c.id, label: c.label, defaultVisible: c.defaultVisible !== false }))}
         visibleIds={visibleIds.filter((id) => byId.has(id))}
         order={fullOrder}
         onApply={({ visibleIds: v, order: o }) => {
-          setVisibleIds(v.length ? v : visibleIds);
+          // An empty list is allowed (layout E's Hide all Columns); the pinned columns still show.
+          setVisibleIds(v);
           setOrder(o);
         }}
       />
@@ -444,7 +500,7 @@ export function SheetTable<T>({
                 disabled={safePage <= 0}
                 onClick={() => setPage(Math.max(0, safePage - 1))}
                 aria-label="Previous page"
-                sx={{ border: `1px solid ${colors.line}`, borderRadius: '50%', width: 32, height: 32 }}
+                sx={pagerSx}
               >
                 <ChevronLeftRounded fontSize="small" />
               </IconButton>
@@ -457,7 +513,7 @@ export function SheetTable<T>({
                 disabled={safePage >= pageCount - 1}
                 onClick={() => setPage(Math.min(pageCount - 1, safePage + 1))}
                 aria-label="Next page"
-                sx={{ border: `1px solid ${colors.line}`, borderRadius: '50%', width: 32, height: 32 }}
+                sx={pagerSx}
               >
                 <ChevronRightRounded fontSize="small" />
               </IconButton>

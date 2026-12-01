@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Button from '@mui/material/Button';
@@ -9,10 +9,11 @@ import { formatDateShort, round2 } from '../../utils/payable';
 import { billInvoiceIds } from '../../utils/bills';
 import { billNumber } from '../../utils/ledger';
 import { colors, radius } from '../../theme/tokens';
+import { usePolish } from '../../theme/polish';
 import { PlainFilter, SheetSearch } from './SheetFilters';
 import { SheetTable, type SheetColumn } from './SheetTable';
 import { CellLink } from './CellLink';
-import { PAYOUT_META, periodLabel, rateLabel, weekEnding } from './sheetFormat';
+import { APPROVAL_META_E, PAYOUT_META, PAYOUT_META_E, approvalOf, periodLabel, rateLabel, rateLabelE, weekEnding } from './sheetFormat';
 
 /** One line per bill per invoice: a combined bill of 10 invoices gives 10 lines under one bill number. */
 type Line = {
@@ -35,6 +36,11 @@ type Line = {
   service: number;
   /** Follows a line of the same group (bill, or invoice in the invoice view): its key cells are dimmed. */
   cont?: boolean;
+  /** Same invoice / same bill as the line above (layout D blanks the repeated key cell). */
+  sameInvoice?: boolean;
+  sameBill?: boolean;
+  /** Layout E, by bill: how many invoices this bill covers (one row per bill). */
+  invoiceCount?: number;
   /** Lines in this line's group, so groups of one get no rule. */
   groupSize?: number;
 };
@@ -42,9 +48,12 @@ type Line = {
 type BillType = 'installment' | 'combined' | 'single';
 type View = 'bill' | 'invoice';
 const TYPE_LABEL: Record<BillType, string> = { installment: 'Split bills', combined: 'Combined', single: 'Single' };
+const TYPE_LABEL_E: Record<BillType, string> = { installment: 'Split', combined: 'Combined', single: 'Single' };
 
 type Props = {
   bills: Bill[];
+  /** Bills used for the per-invoice "Bills" count; defaults to `bills`. Pass the full set when `bills` is a filtered slice. */
+  countBills?: Bill[];
   invoiceNumber: (invoiceId: string) => string;
   invoiceCompany: (invoiceId: string) => string;
   invoiceGross: (invoiceId: string) => number;
@@ -58,6 +67,17 @@ type Props = {
   /** Asks to approve a bill (the page confirms first). */
   onApprove: (billId: string) => void;
   activeId?: string | null;
+  /**
+   * Layout E: by bill, one row per bill with bill date (bold) and bill # (underlined) frozen on the left,
+   * invoices as pills with a "+N" pill for combined bills; "Amount" instead of "Gross"; fee columns always offered.
+   */
+  layoutE?: boolean;
+  /** Layout E: the QuickBooks bill number (FG-00012-014) instead of the invoice-based one. */
+  billNumberOf?: (bill: Bill) => string;
+  /** Layout E: bill date plus the franchise's terms. */
+  dueDateOf?: (bill: Bill) => string;
+  /** Layout E: the Export menu, placed right of Customize. */
+  toolbarEnd?: ReactNode;
 };
 
 type PayoutFilter = '' | 'paid' | 'unpaid';
@@ -105,6 +125,7 @@ function Segments<T extends string>({ value, onChange, options, label }: { value
  */
 export function BillSheetTable({
   bills,
+  countBills,
   invoiceNumber,
   invoiceCompany,
   invoiceGross,
@@ -116,7 +137,18 @@ export function BillSheetTable({
   onOpenInvoice,
   onApprove,
   activeId,
+  layoutE = false,
+  toolbarEnd,
+  billNumberOf,
+  dueDateOf,
 }: Props) {
+  const polished = usePolish();
+  const payoutMeta = layoutE ? PAYOUT_META_E : PAYOUT_META;
+  const typeLabels = layoutE ? TYPE_LABEL_E : TYPE_LABEL;
+  const numberOf = useCallback(
+    (b: Bill) => (billNumberOf ? billNumberOf(b) : billNumber(b, invoiceNumber, 'compact')),
+    [billNumberOf, invoiceNumber],
+  );
   const [search, setSearch] = useState('');
   const [payout, setPayout] = useState<PayoutFilter>('');
   const [typeFilter, setTypeFilter] = useState<'' | BillType>('');
@@ -126,9 +158,33 @@ export function BillSheetTable({
   const lines = useMemo<Line[]>(() => {
     const out: Line[] = [];
     const billsPerInvoice = new Map<string, number>();
-    for (const bill of bills) for (const id of billInvoiceIds(bill)) billsPerInvoice.set(id, (billsPerInvoice.get(id) ?? 0) + 1);
+    for (const bill of countBills ?? bills) for (const id of billInvoiceIds(bill)) billsPerInvoice.set(id, (billsPerInvoice.get(id) ?? 0) + 1);
+    const oneRowPerBill = layoutE && view === 'bill';
     for (const bill of bills) {
       const ids = billInvoiceIds(bill);
+      if (oneRowPerBill) {
+        const customers = [...new Set(ids.map(invoiceCompany))];
+        out.push({
+          key: bill.id,
+          bill,
+          billNo: numberOf(bill),
+          invoiceId: ids[0],
+          invoiceNo: invoiceNumber(ids[0]),
+          // Every customer on the bill, comma-separated; the cell truncates and the tooltip shows the rest.
+          customer: customers.join(', '),
+          kind: '',
+          type: bill.installment ? 'installment' : ids.length > 1 ? 'combined' : 'single',
+          billCount: billsPerInvoice.get(ids[0]) ?? 0,
+          invoiceCount: ids.length,
+          share: 1,
+          gross: round2(bill.gross),
+          payment: round2(bill.amount),
+          royalty: round2(bill.royalty),
+          territory: round2(bill.fees),
+          service: round2(bill.service ?? 0),
+        });
+        continue;
+      }
       const grossSum = ids.reduce((s, id) => s + invoiceGross(id), 0);
       const type: BillType = bill.installment ? 'installment' : ids.length > 1 ? 'combined' : 'single';
       const kind = bill.installment
@@ -141,7 +197,7 @@ export function BillSheetTable({
         out.push({
           key: `${bill.id}:${invoiceId}`,
           bill,
-          billNo: billNumber(bill, invoiceNumber, 'compact'),
+          billNo: numberOf(bill),
           invoiceId,
           invoiceNo: invoiceNumber(invoiceId),
           customer: invoiceCompany(invoiceId),
@@ -158,11 +214,14 @@ export function BillSheetTable({
       });
     }
     return out;
-  }, [bills, invoiceNumber, invoiceCompany, invoiceGross]);
+  }, [bills, countBills, invoiceNumber, invoiceCompany, invoiceGross, layoutE, view, numberOf]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const groupOf = (l: Line) => (view === 'bill' ? l.bill.id : l.invoiceId);
+    // Layout D, by invoice: a combined bill's invoices form one group (invoices listed, bill shown once),
+    // the same way an invoice's split bills form a group.
+    const groupOf = (l: Line) =>
+      view === 'bill' ? l.bill.id : polished && l.type === 'combined' ? `bill:${l.bill.id}` : l.invoiceId;
     const kept = lines
       .filter((l) => !payout || (payout === 'paid') === !!l.bill.paidOn)
       .filter((l) => !typeFilter || l.type === typeFilter)
@@ -180,19 +239,28 @@ export function BillSheetTable({
         const ga = groupOf(a);
         const gb = groupOf(b);
         if (ga !== gb) return latest.get(gb)!.localeCompare(latest.get(ga)!) || ga.localeCompare(gb);
-        return view === 'bill'
+        return view === 'bill' || ga.startsWith('bill:')
           ? a.invoiceNo.localeCompare(b.invoiceNo)
           : a.bill.billDate.localeCompare(b.bill.billDate) || a.billNo.localeCompare(b.billNo);
       })
-      .map((l, i, all) => ({ ...l, cont: i > 0 && groupOf(all[i - 1]) === groupOf(l), groupSize: sizes.get(groupOf(l)) }));
-  }, [lines, payout, search, typeFilter, view]);
+      .map((l, i, all) => {
+        const prev = i > 0 && groupOf(all[i - 1]) === groupOf(l) ? all[i - 1] : undefined;
+        return {
+          ...l,
+          cont: !!prev,
+          sameInvoice: !!prev && prev.invoiceId === l.invoiceId,
+          sameBill: !!prev && prev.bill.id === l.bill.id,
+          groupSize: sizes.get(groupOf(l)),
+        };
+      });
+  }, [lines, payout, search, typeFilter, view, polished]);
 
   const columns = useMemo<SheetColumn<Line>[]>(() => {
     const rates = lines.map((l) => invoiceRates(l.invoiceId));
     const pcts = (k: 'royaltyPct' | 'feePct' | 'serviceFeePct') => rates.map((r) => r[k]);
     const has = (k: 'royaltyPct' | 'feePct' | 'serviceFeePct') => pcts(k).some((p) => p > 0);
     const cols: (SheetColumn<Line> | false)[] = [
-      view === 'bill' && {
+      view === 'bill' && !layoutE && {
         id: 'invoice',
         label: 'Invoice #',
         weight: 500,
@@ -204,22 +272,67 @@ export function BillSheetTable({
           </CellLink>
         ),
       },
+      // Layout E, by bill: the invoice as a pill; a combined bill adds a "+N" pill listing the rest.
+      view === 'bill' && layoutE && {
+        id: 'invoices',
+        label: 'Invoices',
+        width: 190,
+        value: (l) => l.invoiceNo,
+        render: (l) => {
+          const extra = (l.invoiceCount ?? 1) - 1;
+          const others = extra > 0 ? billInvoiceIds(l.bill).slice(1).map(invoiceNumber) : [];
+          return (
+            <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+              <CellLink pill color={colors.gray900} label={`Open invoice ${l.invoiceNo}`} onClick={() => onOpenInvoice(l.invoiceId)}>
+                {l.invoiceNo}
+              </CellLink>
+              {extra > 0 && (
+                <Tooltip title={others.join(', ')}>
+                  <Box
+                    component="span"
+                    aria-label={`${extra} more invoices: ${others.join(', ')}`}
+                    sx={{ display: 'inline-flex', alignItems: 'center', height: 24, px: 1, borderRadius: '999px', bgcolor: colors.surface, color: colors.ink700, fontSize: 12, fontWeight: 600, ...{ fontVariantNumeric: 'tabular-nums' } }}
+                  >
+                    +{extra}
+                  </Box>
+                </Tooltip>
+              )}
+            </Box>
+          );
+        },
+      },
       // By invoice, the bill date leads the scrolling columns instead of being frozen.
       view === 'invoice' && { id: 'billDate', label: 'Bill date', weight: 400, color: colors.gray500, value: (l) => formatDateShort(l.bill.billDate) },
-      { id: 'customer', label: 'Customer', value: (l) => l.customer },
+      layoutE
+        ? {
+            id: 'customer',
+            label: 'Customer',
+            width: 240,
+            value: (l) => l.customer,
+            render: (l) => (
+              <Tooltip title={l.customer.includes(',') ? l.customer : ''}>
+                <Box component="span" sx={{ display: 'block', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {l.customer}
+                </Box>
+              </Tooltip>
+            ),
+          }
+        : { id: 'customer', label: 'Customer', value: (l) => l.customer },
       { id: 'bills', label: 'Bills', value: (l) => l.billCount },
       { id: 'period', label: 'Period', value: (l) => periodLabel(l.bill.billDate) },
       { id: 'week', label: 'Week ending', defaultVisible: false, value: (l) => weekEnding(l.bill.billDate) },
-      { id: 'gross', label: 'Gross', money: true, value: (l) => l.gross },
-      has('royaltyPct') && { id: 'royalty', label: rateLabel('Royalty', pcts('royaltyPct')), money: true, value: (l) => l.royalty },
-      has('feePct') && { id: 'territory', label: rateLabel('Territory', pcts('feePct')), money: true, value: (l) => l.territory },
-      has('serviceFeePct') && { id: 'service', label: rateLabel('Service fee', pcts('serviceFeePct')), money: true, value: (l) => l.service },
+      layoutE && !!dueDateOf && { id: 'dueDate', label: 'Due date', value: (l) => formatDateShort(dueDateOf(l.bill)) },
+      { id: 'gross', label: layoutE ? 'Amount' : 'Gross', money: true, value: (l) => l.gross },
+      has('royaltyPct') && { id: 'royalty', label: (layoutE ? rateLabelE : rateLabel)('Royalty', pcts('royaltyPct')), money: true, value: (l) => l.royalty },
+      // Layout E keeps the fee columns available (hidden in Customize when the fee is 0% everywhere).
+      (layoutE || has('feePct')) && { id: 'territory', label: (layoutE ? rateLabelE : rateLabel)('Territory', pcts('feePct')), money: true, defaultVisible: !layoutE || has('feePct'), value: (l) => l.territory },
+      (layoutE || has('serviceFeePct')) && { id: 'service', label: layoutE ? rateLabelE('Service', pcts('serviceFeePct')) : rateLabel('Service fee', pcts('serviceFeePct')), money: true, defaultVisible: !layoutE || has('serviceFeePct'), value: (l) => l.service },
       {
         id: 'payout',
         label: 'Payout status',
-        value: (l) => PAYOUT_META[l.bill.paidOn ? 'paid' : 'unpaid'].label,
+        value: (l) => payoutMeta[l.bill.paidOn ? 'paid' : 'unpaid'].label,
         render: (l) => {
-          const m = PAYOUT_META[l.bill.paidOn ? 'paid' : 'unpaid'];
+          const m = payoutMeta[l.bill.paidOn ? 'paid' : 'unpaid'];
           return <StatusChip tone={m.tone} label={m.label} />;
         },
       },
@@ -228,6 +341,28 @@ export function BillSheetTable({
       { id: 'due', label: 'Pay date', defaultVisible: false, value: (l) => (l.bill.payDate ? formatDateShort(l.bill.payDate) : undefined) },
       // Payable sits just left of Approve, so the amount being approved reads next to the action.
       { id: 'payment', label: 'Payable', money: true, strong: true, value: (l) => l.payment },
+      // Layout E: approval is its own one-word status; the Action column then only offers Approve.
+      layoutE && {
+        id: 'approval',
+        label: 'Approval',
+        value: (l) => APPROVAL_META_E[approvalOf(l.bill)].label,
+        render: (l) => {
+          if (view === 'bill' && l.cont) return null;
+          const m = APPROVAL_META_E[approvalOf(l.bill)];
+          const tip = l.bill.approvedOn
+            ? `Approved ${formatDateShort(l.bill.approvedOn)}`
+            : l.bill.paidOn
+              ? `Paid to the franchise ${formatDateShort(l.bill.paidOn)} before approval`
+              : '';
+          return (
+            <Tooltip title={tip}>
+              <span>
+                <StatusChip tone={m.tone} label={m.label} />
+              </span>
+            </Tooltip>
+          );
+        },
+      },
       {
         id: 'approve',
         label: 'Action',
@@ -237,6 +372,17 @@ export function BillSheetTable({
         render: (l) => {
           if (view === 'bill' && l.cont) return null;
           const done = !!l.bill.approvedOn;
+          // Layout E: the Approval column carries the status, so only pending bills get anything here.
+          if (layoutE && approvalOf(l.bill) !== 'pending') return null;
+          // Layout D: a bill already paid to the franchise is past approval, so it gets no Approve button.
+          if (polished && !done && l.bill.paidOn)
+            return (
+              <Tooltip title={`Paid to the franchise ${formatDateShort(l.bill.paidOn)}; no approval needed`}>
+                <Box component="span" aria-label={`Bill ${l.billNo} already paid out`} sx={{ fontSize: 13, color: colors.ink500 }}>
+                  Paid out
+                </Box>
+              </Tooltip>
+            );
           if (done)
             return (
               <Tooltip title={`Approved ${formatDateShort(l.bill.approvedOn!)}`}>
@@ -263,16 +409,19 @@ export function BillSheetTable({
       },
     ];
     return cols.filter((c): c is SheetColumn<Line> => !!c);
-  }, [lines, invoiceRates, view, onApprove]);
+  }, [lines, invoiceRates, view, onApprove, polished, layoutE, payoutMeta, dueDateOf]);
 
   const billDateCol: SheetColumn<Line> = {
     id: 'date',
     label: 'Bill date',
     width: 110,
-    weight: 400,
-    color: colors.gray500,
+    // Layout E: the date leads the row in bold.
+    weight: layoutE ? 600 : 400,
+    color: layoutE ? colors.ink : colors.gray500,
     value: (l) => formatDateShort(l.bill.billDate),
   };
+  // Layout D, by invoice: a combined bill's invoices sit together and the bill number shows once.
+  const markCombined = polished && view === 'invoice';
   const billCol: SheetColumn<Line> = {
     id: 'bill',
     label: 'Bill #',
@@ -281,8 +430,9 @@ export function BillSheetTable({
     value: (l) => l.billNo,
     // By bill, a bill's later lines leave the number blank: it shows once, on the group's first line.
     render: (l) =>
-      view === 'bill' && l.cont ? null : (
-        <CellLink pill label={`Open bill ${l.billNo}`} onClick={() => onRowClick(l.bill.id)}>
+      (view === 'bill' && l.cont) || (markCombined && l.sameBill) ? null : (
+        // Layout E, by bill: an underlined link rather than a pill.
+        <CellLink pill={!(layoutE && view === 'bill')} {...(layoutE && view === 'bill' && { color: colors.gray900 })} label={`Open bill ${l.billNo}`} onClick={() => onRowClick(l.bill.id)}>
           {l.billNo}
         </CellLink>
       ),
@@ -294,9 +444,10 @@ export function BillSheetTable({
     weight: 500,
     color: colors.gray900,
     value: (l) => l.invoiceNo,
-    // By invoice, an invoice's later bills leave the number blank.
+    // By invoice, an invoice's later bills leave the number blank (layout D: only when the invoice repeats,
+    // so a combined bill's invoices each keep their number).
     render: (l) =>
-      l.cont ? null : (
+      (polished ? l.sameInvoice : l.cont) ? null : (
         <CellLink color={colors.gray900} label={`Open invoice ${l.invoiceNo}`} onClick={() => onOpenInvoice(l.invoiceId)}>
           {l.invoiceNo}
         </CellLink>
@@ -315,8 +466,11 @@ export function BillSheetTable({
       rowKey={(l) => l.key}
       pinned={pinned}
       columns={columns}
-      noun={['line', 'lines']}
+      noun={layoutE && view === 'bill' ? ['bill', 'bills'] : ['line', 'lines']}
       exportName="bills-register.csv"
+      hideExport={layoutE}
+      toolbarEnd={toolbarEnd}
+      customizeAs={layoutE ? 'drawer' : 'dialog'}
       emptyText="No bills match this view."
       onRowClick={(l) => onRowClick(l.bill.id)}
       isActive={(l) => l.bill.id === activeId}
@@ -347,8 +501,8 @@ export function BillSheetTable({
             onChange={setPayout}
             options={[
               { value: '' as const, label: 'All payouts', count: lines.length },
-              { value: 'unpaid' as const, label: PAYOUT_META.unpaid.label, count: lines.length - paidCount },
-              { value: 'paid' as const, label: PAYOUT_META.paid.label, count: paidCount },
+              { value: 'unpaid' as const, label: payoutMeta.unpaid.label, count: lines.length - paidCount },
+              { value: 'paid' as const, label: payoutMeta.paid.label, count: paidCount },
             ]}
           />
           <PlainFilter
@@ -357,7 +511,7 @@ export function BillSheetTable({
             onChange={setTypeFilter}
             options={[
               { value: '' as const, label: 'All types', count: lines.length },
-              ...(['installment', 'combined', 'single'] as const).map((k) => ({ value: k, label: TYPE_LABEL[k], count: lines.filter((l) => l.type === k).length })),
+              ...(['installment', 'combined', 'single'] as const).map((k) => ({ value: k, label: typeLabels[k], count: lines.filter((l) => l.type === k).length })),
             ]}
           />
         </>

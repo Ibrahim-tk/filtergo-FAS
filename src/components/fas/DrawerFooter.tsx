@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import { colors } from '../../theme/tokens';
+import { polish, usePolish } from '../../theme/polish';
 
 /** Shared size and shape for side panel and dialog action buttons. */
 export const actionBtnSx = {
@@ -22,6 +23,16 @@ export const cancelBtnSx = {
   '&:hover': { borderColor: colors.ink700, bgcolor: colors.paper },
 } as const;
 
+/** Action and Cancel button styles for the current layout; layout D uses 36px · 8px 14px (SoT §5). */
+export function useActionButtonSx() {
+  const polished = usePolish();
+  if (!polished) return { action: actionBtnSx, cancel: cancelBtnSx };
+  return {
+    action: { ...actionBtnSx, height: polish.control.md, px: 1.75 },
+    cancel: { ...cancelBtnSx, borderColor: colors.line, '&:hover': { borderColor: colors.ink400, bgcolor: polish.hover } },
+  };
+}
+
 /**
  * Side panel footer: a rule inset by the panel's 24px gutter, then Cancel (grey outline)
  * and the primary action (solid green) on the right, 24px from the rule and the bottom edge.
@@ -40,6 +51,7 @@ export function DrawerFooter({
   /** Primary action(s), placed after Cancel. */
   children?: ReactNode;
 }) {
+  const btn = useActionButtonSx();
   return (
     <Box sx={{ px: 3, pb: 3, flexShrink: 0 }}>
       <Box
@@ -51,12 +63,12 @@ export function DrawerFooter({
           justifyContent: 'flex-end',
           gap: 1.5,
           flexShrink: 0,
-          '& .MuiButton-root': actionBtnSx,
+          '& .MuiButton-root': btn.action,
         }}
       >
         {start && <Box sx={{ mr: 'auto', display: 'flex' }}>{start}</Box>}
         {onCancel && (
-          <Button variant="outlined" color="secondary" onClick={onCancel} sx={cancelBtnSx}>
+          <Button variant="outlined" color="secondary" onClick={onCancel} sx={btn.cancel}>
             {cancelLabel}
           </Button>
         )}

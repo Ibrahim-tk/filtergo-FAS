@@ -14,7 +14,7 @@ export type NavItem = {
 /** FAS Home Office Officer navigation. */
 export const navItems: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: home, path: '/' },
-  { id: 'invoices', label: 'Invoices', icon: briefcase, path: '/invoices' },
+  { id: 'invoices', label: 'FAS', icon: briefcase, path: '/invoices' },
   { id: 'bills', label: 'Bills', icon: deals, path: '/bills' },
   { id: 'reports', label: 'Reports', icon: reports, path: '/reports' },
   { id: 'settings', label: 'Settings', icon: settings, path: '/settings' },

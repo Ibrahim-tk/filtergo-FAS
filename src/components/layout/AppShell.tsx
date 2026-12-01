@@ -4,6 +4,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar, type Platform } from './Sidebar';
 import { TopBar, type Crumb } from './TopBar';
 import { navItems } from './navConfig';
+import { isPolishedLayout, useLayoutVariant } from './LayoutVariantToggle';
+import { PolishProvider } from '../../theme/polish';
 
 type AppShellProps = {
   crumbs: Crumb[];
@@ -23,8 +25,12 @@ export function AppShell({ crumbs, activeNavId, topBarActions, children }: AppSh
     .sort((a, b) => b.path.length - a.path.length)
     .find((n) => (n.path === '/' ? pathname === '/' : pathname.startsWith(n.path)));
   const active = navItems.find((n) => n.id === (activeNavId ?? routeMatch?.id));
+  // Design-audit theme: Invoices layouts D and E, Settings and the Dashboard. Every other layout and page is untouched.
+  const [layout] = useLayoutVariant();
+  const polished = (isPolishedLayout(layout) && pathname.startsWith('/invoices')) || pathname.startsWith('/settings') || pathname === '/';
 
   return (
+    <PolishProvider on={polished}>
     <Box sx={{ display: 'flex', height: '100dvh', overflow: 'hidden', bgcolor: 'background.default' }}>
       <Sidebar
         activeId={active?.id}
@@ -47,5 +53,6 @@ export function AppShell({ crumbs, activeNavId, topBarActions, children }: AppSh
         </Box>
       </Box>
     </Box>
+    </PolishProvider>
   );
 }

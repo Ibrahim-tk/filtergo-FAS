@@ -18,6 +18,7 @@ import type { Bill, Franchise, Invoice } from '../../types/fas';
 import { downloadCsv, invoiceGross, toCsv } from '../../utils/payable';
 import { billCompanyIds, billInvoiceList } from '../../utils/bills';
 import { colors, radius, shadows } from '../../theme/tokens';
+import { outlineButtonE } from './buttonStyles';
 
 type Props = {
   franchises: Franchise[];
@@ -29,6 +30,15 @@ type Props = {
   onSyncAll: (billIds: string[]) => void;
   /** Show only the Export menu. */
   hideActions?: boolean;
+  /**
+   * Layout E: the menu offers just Invoices and Bills, and Bills downloads in QuickBooks' bill import
+   * columns (this callback) instead of the summary CSV. No Report item.
+   */
+  qboExport?: { count: number; onExport: () => void };
+  /** How invoice numbers are written in the Invoices CSV (layout E: US_232332). Defaults to the stored number. */
+  invoiceNumber?: (n: string) => string;
+  /** Layout E: the Signal prototypes' outlined button (white, 8px radius, 36px). */
+  toolbar?: boolean;
 };
 
 const menuPaper = {
@@ -48,7 +58,8 @@ function Item({
   disabled,
   onClick,
 }: {
-  icon: React.ReactNode;
+  /** Omit for a text-only item (layout E). */
+  icon?: React.ReactNode;
   primary: string;
   secondary?: string;
   disabled?: boolean;
@@ -56,7 +67,7 @@ function Item({
 }) {
   return (
     <MenuItem disabled={disabled} onClick={onClick} sx={{ py: 1, gap: 0.5 }}>
-      <ListItemIcon sx={{ color: colors.ink700, minWidth: 30 }}>{icon}</ListItemIcon>
+      {icon && <ListItemIcon sx={{ color: colors.ink700, minWidth: 30 }}>{icon}</ListItemIcon>}
       <ListItemText
         primary={primary}
         secondary={secondary}
@@ -79,6 +90,9 @@ export function InvoicesPageActions({
   onProcessAll,
   onSyncAll,
   hideActions,
+  qboExport,
+  invoiceNumber = (n) => n,
+  toolbar = false,
 }: Props) {
   const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
   const [actionAnchor, setActionAnchor] = useState<HTMLElement | null>(null);
@@ -93,7 +107,7 @@ export function InvoicesPageActions({
         ['Franchise', 'Invoice', 'Company', 'Invoice date', 'Due date', 'Source', 'Gross', 'Paid status', 'Process status'],
         invoices.map((i) => [
           franchiseName(i.franchiseId),
-          i.number,
+          invoiceNumber(i.number),
           companyName(i.companyId),
           i.invoiceDate,
           i.dueDate,
@@ -158,6 +172,18 @@ export function InvoicesPageActions({
   return (
     <Box sx={{ display: 'flex', gap: 1 }}>
       <Tooltip title="Export">
+      {toolbar ? (
+        <Button
+          variant="outlined"
+          startIcon={<FileDownloadOutlined />}
+          sx={outlineButtonE}
+          endIcon={<KeyboardArrowDownRounded />}
+          aria-haspopup="menu"
+          onClick={(e) => setExportAnchor(e.currentTarget)}
+        >
+          Export
+        </Button>
+      ) : (
       <Button
         variant="outlined"
         startIcon={<FileDownloadOutlined />}
@@ -174,6 +200,7 @@ export function InvoicesPageActions({
       >
         Export
       </Button>
+      )}
       </Tooltip>
       {!hideActions && (
       <Tooltip title="Bulk actions">
@@ -201,9 +228,22 @@ export function InvoicesPageActions({
         <Typography sx={{ px: 2, pt: 0.75, pb: 0.5, fontSize: 12, fontWeight: 600, color: colors.ink600 }}>
           Export (.csv)
         </Typography>
-        <Item icon={<ReceiptLongOutlined fontSize="small" />} primary="Invoices" disabled={!invoices.length} onClick={exportInvoices} />
-        <Item icon={<RequestQuoteOutlined fontSize="small" />} primary="Bills" disabled={!bills.length} onClick={exportBills} />
-        <Item icon={<StorefrontOutlined fontSize="small" />} primary="Report" onClick={exportSummary} />
+        {/* Layout E: plain text items, no icons or captions. */}
+        <Item icon={qboExport ? undefined : <ReceiptLongOutlined fontSize="small" />} primary="Invoices" disabled={!invoices.length} onClick={exportInvoices} />
+        {qboExport ? (
+          <Item
+            primary="Bills"
+            disabled={!qboExport.count}
+            onClick={() => {
+              setExportAnchor(null);
+              qboExport.onExport();
+            }}
+          />
+        ) : (
+          <Item icon={<RequestQuoteOutlined fontSize="small" />} primary="Bills" disabled={!bills.length} onClick={exportBills} />
+        )}
+        {/* MUI Menu takes no Fragment children, so Report is its own conditional. */}
+        {!qboExport && <Item icon={<StorefrontOutlined fontSize="small" />} primary="Report" onClick={exportSummary} />}
       </Menu>
 
       <Menu

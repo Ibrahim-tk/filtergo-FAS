@@ -8,6 +8,7 @@ import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import type { Bill, Franchise, Invoice } from '../../types/fas';
 import { formatMoney, invoiceGross } from '../../utils/payable';
 import { colors, radius, shadows } from '../../theme/tokens';
+import { polish, usePolish } from '../../theme/polish';
 
 type Props = {
   franchise: Franchise;
@@ -93,6 +94,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 /** Info button that reveals every franchise detail in a rich tooltip (hover, focus or click to pin). */
 export function FranchiseInfoButton({ franchise, companyNames, invoices, bills, royaltyPct, feePct }: Props) {
+  // Layout D: icon buttons are 32px with an 8px radius (SoT §5).
+  const polished = usePolish();
   const [hoverOpen, setHoverOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
 
@@ -190,9 +193,9 @@ export function FranchiseInfoButton({ franchise, companyNames, invoices, bills, 
             aria-expanded={open}
             onClick={() => setPinned((v) => !v)}
             sx={{
-              width: 34,
-              height: 34,
-              borderRadius: `${radius.sm}px`,
+              width: polished ? polish.control.sm : 34,
+              height: polished ? polish.control.sm : 34,
+              borderRadius: `${polished ? polish.radius.md : radius.sm}px`,
               border: 'none',
               bgcolor: pinned ? colors.greenSoft : 'transparent',
               color: pinned ? colors.ink : colors.ink700,

@@ -9,8 +9,9 @@ import CloseRounded from '@mui/icons-material/CloseRounded';
 import type { Invoice } from '../../types/fas';
 import { StatusChip } from '../ui/StatusChip';
 import { FittedPages, InvoiceDocument } from './InvoiceDocument';
-import { actionBtnSx } from './DrawerFooter';
+import { useActionButtonSx } from './DrawerFooter';
 import { colors, radius } from '../../theme/tokens';
+import { polish, usePolish } from '../../theme/polish';
 
 type Props = {
   /** Invoice with its display number (I325123); undefined closes the panel. */
@@ -22,13 +23,18 @@ type Props = {
   onProcess: () => void;
   /** Opens the bill made from this invoice, when there is one. */
   onOpenBill?: () => void;
+  /** Layout E: the invoice fills the panel edge to edge and shows its taxes. */
+  layoutE?: boolean;
 };
 
 /** Same width as the bill panel's details, so moving between the two panels doesn't jump. */
 const PANEL_W = 760;
 
 /** Layout C invoice panel: the invoice itself, as the customer received it, with its one action. */
-export function InvoiceDocDrawer({ invoice, franchiseName, companyName, onClose, canProcess, onProcess, onOpenBill }: Props) {
+export function InvoiceDocDrawer({ invoice, franchiseName, companyName, onClose, canProcess, onProcess, onOpenBill, layoutE = false }: Props) {
+  const btn = useActionButtonSx();
+  // Layout D: a 24px header gutter and an 8px-radius close button (SoT §8, §5).
+  const polished = usePolish();
   const scrollRef = useRef<HTMLDivElement>(null);
   const processed = invoice?.status === 'processed';
   const paid = invoice?.paidStatus === 'paid';
@@ -43,9 +49,9 @@ export function InvoiceDocDrawer({ invoice, franchiseName, companyName, onClose,
     >
       {invoice && (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, height: 60, borderBottom: `1px solid ${colors.line}`, flexShrink: 0 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: polished ? 3 : 2, height: 60, borderBottom: `1px solid ${colors.line}`, flexShrink: 0 }}>
             <Tooltip title="Close">
-              <IconButton onClick={onClose} aria-label="Close" size="small" sx={{ width: 32, height: 32, borderRadius: `${radius.sm}px`, color: colors.ink700 }}>
+              <IconButton onClick={onClose} aria-label="Close" size="small" sx={{ width: 32, height: 32, borderRadius: `${polished ? polish.radius.md : radius.sm}px`, color: colors.ink700 }}>
                 <CloseRounded fontSize="small" />
               </IconButton>
             </Tooltip>
@@ -58,8 +64,8 @@ export function InvoiceDocDrawer({ invoice, franchiseName, companyName, onClose,
             <StatusChip tone={processed ? 'success' : 'neutral'} label={processed ? 'Billed' : 'Not billed'} />
           </Box>
 
-          <FittedPages scrollRef={scrollRef}>
-            <InvoiceDocument invoice={invoice} from={franchiseName} billTo={companyName} />
+          <FittedPages scrollRef={scrollRef} bare={layoutE}>
+            <InvoiceDocument invoice={invoice} from={franchiseName} billTo={companyName} bare={layoutE} showTax={layoutE} />
           </FittedPages>
 
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1.5, mx: 3, py: 2, borderTop: `1px solid ${colors.line}`, flexShrink: 0 }}>
@@ -68,13 +74,13 @@ export function InvoiceDocDrawer({ invoice, franchiseName, companyName, onClose,
             )}
             {processed ? (
               onOpenBill && (
-                <Button variant="contained" onClick={onOpenBill} sx={actionBtnSx}>
+                <Button variant="contained" onClick={onOpenBill} sx={btn.action}>
                   Open bill
                 </Button>
               )
             ) : (
-              <Button variant="contained" disabled={!canProcess} onClick={onProcess} sx={actionBtnSx}>
-                Process into bill
+              <Button variant="contained" disabled={!canProcess} onClick={onProcess} sx={btn.action}>
+                {layoutE ? 'Process bill' : 'Process into bill'}
               </Button>
             )}
           </Box>

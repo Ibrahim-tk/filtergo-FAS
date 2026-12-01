@@ -98,6 +98,11 @@ export function buildInvoiceGroups(
 /** `underscore`: BILL_989283_2 (layout B). `compact`: B989283-2, a dash only before the installment (layout C). */
 export type BillNumberStyle = 'underscore' | 'compact';
 
+/** Layout E display, as QuickBooks numbers invoices: INV_325123 / I325123 → US_325123. */
+export function invoiceNumberQbo(n: string): string {
+  return `US_${n.replace(/^(?:INV_?|US_|I)/, '')}`;
+}
+
 /** Layout C display: INV_325123 → I325123. */
 export function invoiceNumberCompact(n: string): string {
   return n.replace(/^INV_?/, 'I');

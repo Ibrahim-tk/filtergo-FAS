@@ -17,6 +17,7 @@ import {
   seedProfile,
 } from '../data/mockFas';
 import type {
+  QboBillMeta,
   AuditEntry,
   Bill,
   Company,
@@ -47,6 +48,11 @@ type FasActions = {
   processInvoices: (invoiceIds: string[]) => { created: number; skipped: number };
   /** One bill per franchise for all selected invoices, summing royalty, fees and payable. */
   processInvoicesCombined: (invoiceIds: string[]) => { created: number; billIds: string[]; included: number; skipped: number };
+  /**
+   * Layout E Create bill: one bill for the chosen paid, unbilled invoices of a franchise, with the QuickBooks
+   * fields as entered (terms, due date, memo, lines). The bill total is the sum of its lines.
+   */
+  createBill: (input: { franchiseId: string; invoiceIds: string[]; billDate: string; qbo: QboBillMeta }) => { billId: string | null; skipped: number };
   syncBills: (billIds: string[]) => void;
   resyncBill: (billId: string) => void;
   /** Records that the franchise has been paid for these bills (set per invoice, never per bill). */
@@ -157,19 +163,66 @@ function seedPaidOut(bills: Bill[]): Bill[] {
 
 /**
  * Demo data: the anonymized report ends on a fixed date. Shift every seed date forward so the
- * newest invoice lands yesterday, keeping "this week" figures and paid-out dates current.
+ * newest invoice lands today, keeping "today" and "this week" figures and paid-out dates current.
  */
 const SEED_SHIFT_DAYS = (() => {
   const latest = seedInvoices.reduce((m, i) => (i.invoiceDate > m ? i.invoiceDate : m), '');
   if (!latest) return 0;
   const [y, m, d] = latest.split('-').map(Number);
   const now = new Date();
-  const days = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(y, m - 1, d)) / 86400000) - 1;
+  const days = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(y, m - 1, d)) / 86400000);
   return Math.max(0, days);
 })();
 
+/** Combined state + local sales tax by the franchise's state (demo rates). */
+const SALES_TAX_PCT: Record<string, number> = { TX: 8.25, AZ: 8.6, GA: 8.9, FL: 7.5, NC: 7.25, TN: 9.55, CO: 8.81, NV: 8.38 };
+const DEFAULT_SALES_TAX_PCT = 7;
+
+/**
+ * QuickBooks calculates sales tax before an invoice reaches FAS, and the amount it sends already includes it.
+ * The anonymized seed has no tax, so each line's amount is split into its pre-tax price and the tax inside it
+ * (tax-inclusive). Invoice totals, and so every royalty and bill, stay exactly as they were.
+ */
+function withSalesTax(inv: Invoice, franchises: Franchise[]): Invoice {
+  const territory = inv.territory ?? franchises.find((f) => f.id === inv.franchiseId)?.territory ?? '';
+  const state = /,\s*([A-Z]{2})\s*$/.exec(territory)?.[1] ?? '';
+  const pct = SALES_TAX_PCT[state] ?? DEFAULT_SALES_TAX_PCT;
+  return {
+    ...inv,
+    salesTaxPct: pct,
+    lineItems: inv.lineItems.map((li) => {
+      if (li.tax > 0) return li;
+      const lineTotal = round2(li.quantity * li.unitPrice);
+      const unitNet = round2(li.unitPrice / (1 + pct / 100));
+      return { ...li, unitPrice: unitNet, tax: round2(lineTotal - li.quantity * unitNet) };
+    }),
+  };
+}
+
 function shiftInvoice(inv: Invoice): Invoice {
   return SEED_SHIFT_DAYS ? { ...inv, invoiceDate: addDays(inv.invoiceDate, SEED_SHIFT_DAYS), dueDate: addDays(inv.dueDate, SEED_SHIFT_DAYS) } : inv;
+}
+
+/**
+ * Demo data: give every franchise some activity today. Each franchise's newest invoice that has no
+ * bill yet moves to today (its due date keeps the same terms). Billed invoices keep their dates so
+ * their bills still line up.
+ */
+function seedToday(invoices: Invoice[]): Invoice[] {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const newest = new Map<string, Invoice>();
+  for (const inv of invoices) {
+    if (inv.status !== 'unprocessed') continue;
+    const cur = newest.get(inv.franchiseId);
+    if (!cur || inv.invoiceDate > cur.invoiceDate) newest.set(inv.franchiseId, inv);
+  }
+  const ids = new Set([...newest.values()].map((i) => i.id));
+  return invoices.map((inv) => {
+    if (!ids.has(inv.id) || inv.invoiceDate >= today) return inv;
+    const terms = Math.round((Date.parse(inv.dueDate) - Date.parse(inv.invoiceDate)) / 86400000);
+    return { ...inv, invoiceDate: today, dueDate: addDays(today, terms) };
+  });
 }
 
 function shiftBill(b: Bill): Bill {
@@ -300,7 +353,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
   // Invoice numbers are displayed (and exported) in uppercase everywhere.
   const [invoices, setInvoices] = useState(() =>
     // Shown as INV_123456 (the anonymized source uses a dm_ prefix).
-    seedInvoices.map(shiftInvoice).map((inv) => ({ ...inv, number: inv.number.toUpperCase().replace(/^DM_/, 'INV_') })),
+    seedToday(seedInvoices.map(shiftInvoice)).map((inv) => withSalesTax({ ...inv, number: inv.number.toUpperCase().replace(/^DM_/, 'INV_') }, seedFranchises)),
   );
   const [bills, setBills] = useState(() => seedPaidOut(seedApprovalQueue(renumberSeedBills(seedCombined(seedInstallments(seedBills.map(shiftBill))), seedFranchises))));
   const [feeDefaults, setFeeDefaultsState] = useState(seedFeeDefaults);
@@ -465,6 +518,52 @@ export function FasProvider({ children }: { children: ReactNode }) {
     [invoices, bills, franchises],
   );
 
+  const createBill = useCallback(
+    ({ franchiseId, invoiceIds, billDate, qbo }: { franchiseId: string; invoiceIds: string[]; billDate: string; qbo: QboBillMeta }) => {
+      const eligible = invoiceIds
+        .map((id) => invoices.find((i) => i.id === id))
+        .filter((inv): inv is Invoice => !!inv && inv.franchiseId === franchiseId && inv.status !== 'processed' && inv.paidStatus === 'paid')
+        .sort((a, b) => a.invoiceDate.localeCompare(b.invoiceDate));
+      const skipped = invoiceIds.length - eligible.length;
+      if (!eligible.length) return { billId: null, skipped };
+      let gross = 0;
+      let royalty = 0;
+      let fees = 0;
+      let service = 0;
+      for (const inv of eligible) {
+        const p = computePayable(invoiceGross(inv), inv.royaltyPct, inv.feePct, inv.serviceFeePct);
+        gross += p.gross;
+        royalty += p.royalty;
+        fees += p.fees;
+        service += p.service;
+      }
+      const seq = bills.filter((b) => b.franchiseId === franchiseId).reduce((m, b) => Math.max(m, billSeq(b.id)), 0) + 1;
+      const id = billId(franchises.find((f) => f.id === franchiseId)?.name ?? franchiseId, seq);
+      const companyIds = Array.from(new Set(eligible.map((i) => i.companyId)));
+      const bill: Bill = {
+        id,
+        invoiceId: eligible[0].id,
+        ...(eligible.length > 1 && { invoiceIds: eligible.map((i) => i.id), companyIds }),
+        franchiseId,
+        companyId: companyIds[0],
+        gross: round2(gross),
+        royalty: round2(royalty),
+        fees: round2(fees),
+        ...(service > 0 && { service: round2(service) }),
+        amount: round2(qbo.lines.reduce((t, l) => t + l.amount, 0)),
+        status: 'pending',
+        invoiceDate: eligible[0].invoiceDate,
+        billDate,
+        qbo,
+      };
+      const done = new Set(eligible.map((i) => i.id));
+      setInvoices((prev) => prev.map((inv) => (done.has(inv.id) ? { ...inv, status: 'processed' } : inv)));
+      setBills((prev) => [bill, ...prev]);
+      return { billId: id, skipped };
+    },
+    [invoices, bills, franchises],
+  );
+
   const syncBills = useCallback((billIds: string[]) => {
     const today = new Date().toISOString().slice(0, 10);
     setBills((prev) =>
@@ -598,6 +697,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       isAdmin,
       processInvoices,
       processInvoicesCombined,
+      createBill,
       syncBills,
       resyncBill,
       markBillsPaid,
@@ -628,6 +728,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       approveBills,
       processInvoices,
       processInvoicesCombined,
+      createBill,
       syncBills,
       resyncBill,
       deleteBill,
