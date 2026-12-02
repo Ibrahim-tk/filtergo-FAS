@@ -1105,7 +1105,8 @@ export function BillReviewDrawer({
             )}
 
             {layoutE ? (
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.5 }}>
+              // Always the third column, so ⋯ and ✕ stay at the right edge even when the view switch is hidden.
+              <Box sx={{ gridColumn: 3, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.5 }}>
                 {/* Bill actions: Edit (pending bills only), show or hide the offset (minus) lines, Delete. */}
                 <Tooltip title="Bill actions">
                   <IconButton
