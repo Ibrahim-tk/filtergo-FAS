@@ -12,6 +12,7 @@ import SearchRounded from '@mui/icons-material/SearchRounded';
 import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import type { Franchise } from '../../types/fas';
 import { colors, radius, shadows } from '../../theme/tokens';
+import { OTHER_SUBTITLE } from '../../utils/other';
 
 /**
  * Layout E: franchise picker in the page header, replacing the franchise column.
@@ -104,7 +105,7 @@ export function FranchiseMenu({
                 {f.name}
               </Typography>
               <Typography sx={{ fontSize: 12, color: colors.ink600 }} noWrap title={f.vendorName}>
-                {f.vendorName ?? f.territory}
+                {f.isOther ? OTHER_SUBTITLE : (f.vendorName ?? f.territory)}
               </Typography>
             </Box>
             {f.id === value && <CheckRounded sx={{ fontSize: 16, color: colors.green, flexShrink: 0 }} />}

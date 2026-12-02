@@ -20,11 +20,15 @@ const OPTIONS: { value: LayoutVariant; label: string; hint: string }[] = [
   { value: 'e', label: 'E', hint: 'Layout E: a copy of layout D' },
 ];
 
+/** Temporarily off: only layout E is shown and the A–E switch is hidden. Set to true to bring both back. */
+const LAYOUT_SWITCH_ENABLED = false;
+
 /** Layout preference, kept in the URL (?layout=b) so a reload or a shared link keeps it; E when absent. */
 export function useLayoutVariant(): [LayoutVariant, (v: LayoutVariant) => void] {
   const [params, setParams] = useSearchParams();
   const raw = params.get('layout');
-  const variant: LayoutVariant = raw === 'a' || raw === 'b' || raw === 'c' || raw === 'd' ? raw : 'e';
+  const variant: LayoutVariant =
+    LAYOUT_SWITCH_ENABLED && (raw === 'a' || raw === 'b' || raw === 'c' || raw === 'd') ? raw : 'e';
   const setVariant = (v: LayoutVariant) =>
     setParams(
       (prev) => {
@@ -41,6 +45,7 @@ export function useLayoutVariant(): [LayoutVariant, (v: LayoutVariant) => void] 
 /** Compact segmented A | B switch for the top bar. */
 export function LayoutVariantToggle() {
   const [variant, setVariant] = useLayoutVariant();
+  if (!LAYOUT_SWITCH_ENABLED) return null;
   // Layout D: 28px items on a white track, matching the period segment beside it (SoT §5).
   const polished = isPolishedLayout(variant);
   return (

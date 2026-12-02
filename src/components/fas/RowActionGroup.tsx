@@ -50,7 +50,8 @@ function RowAction({ label, hoverColor, hoverBg, disabled, onClick, children, te
           }}
           sx={{
             height: 28,
-            ...(text ? { px: 1.25, fontSize: 13, fontWeight: 600, fontFamily: 'inherit', whiteSpace: 'nowrap' } : { width: 32 }),
+            // Text actions share one width, so "Approve" and "View" line up from row to row.
+            ...(text ? { minWidth: 76, px: 1.25, fontSize: 13, fontWeight: 600, fontFamily: 'inherit', whiteSpace: 'nowrap' } : { width: 32 }),
             color: colors.ink700,
             transition: 'color 120ms ease, background-color 120ms ease',
             '& svg': { fontSize: 17 },

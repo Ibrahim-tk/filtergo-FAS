@@ -18,6 +18,7 @@ import LockOutlined from '@mui/icons-material/LockOutlined';
 import CalendarTodayOutlined from '@mui/icons-material/CalendarTodayOutlined';
 import HandshakeOutlined from '@mui/icons-material/HandshakeOutlined';
 import StickyNote2Outlined from '@mui/icons-material/StickyNote2Outlined';
+import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import type { Bill, Franchise, Invoice, QboBillLine, QboBillMeta } from '../../types/fas';
@@ -38,6 +39,7 @@ import {
 import { colors } from '../../theme/tokens';
 import { StatusChip } from '../ui/StatusChip';
 import { polish } from '../../theme/polish';
+import { AccountSelect } from './AccountSelect';
 
 /*
  * Create bill (layout E). Laid out like the Signal prototypes' "Create Property" panel: an 806px right panel,
@@ -191,7 +193,8 @@ function linesFor(inv: Invoice): QboBillLine[] {
     { ...base, id: newId(), account: '450200', description: `${no} Royalty/Service Fee`, amount: -round2(p.royalty + p.service) },
   ];
   if (p.fees > 0) out.push({ ...base, id: newId(), account: '170012', description: `Invoice ${no} Territory Sales`, amount: -p.fees });
-  return out;
+  // A 0% invoice (e.g. "Other" before rates are set) gets only its payment line.
+  return out.filter((l, i) => i === 0 || l.amount !== 0);
 }
 
 export function CreateBillPanel(props: Props) {
@@ -248,6 +251,9 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, b
   const [terms, setTerms] = useState(saved?.termsDays ?? termsDays(franchise));
   const [memo, setMemo] = useState<string | null>(saved && saved.memo !== startMemo ? saved.memo : null); // null: follows the invoices
   const [location, setLocation] = useState(saved ? (saved.location ?? '') : (franchise.territory ?? ''));
+  // "Other" bills pay no franchise, so the vendor is typed per bill.
+  const other = !!franchise.isOther;
+  const [vendor, setVendor] = useState(saved?.vendor ?? '');
   const [lines, setLines] = useState<QboBillLine[]>(() => saved?.lines ?? startIds.flatMap(linesOf));
   const [linesShown, setLinesShown] = useState(LINES_PAGE);
 
@@ -311,7 +317,7 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, b
   const addLine = () =>
     setLines((prev) => [{ id: newId(), account: '28000', description: '', amount: 0, billable: false, customerId: picked[0]?.companyId }, ...prev]);
 
-  const valid = !!billDate && picked.length > 0 && lines.length > 0 && lines.every((l) => l.account && Number.isFinite(l.amount));
+  const valid = !!billDate && picked.length > 0 && lines.length > 0 && lines.every((l) => l.account && Number.isFinite(l.amount)) && (!other || !!vendor.trim());
   const submit = () =>
     onSubmit({
       invoiceIds,
@@ -321,6 +327,7 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, b
         // The due date always follows bill date + payment due; there is no separate due date field.
         dueDate: autoDue,
         memo: memo ?? autoMemo,
+        ...(other && { vendor: vendor.trim() }),
         ...(location && { location }),
         // No mailing address field; an edited bill keeps one it already had.
         ...(saved?.mailingAddress && { mailingAddress: saved.mailingAddress }),
@@ -362,11 +369,17 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, b
               </Tooltip>
             </Summary>
             <Box sx={{ gridColumn: { sm: 'span 2' }, minWidth: 0 }}>
-              <Summary label="Vendor" required locked>
-                <Tooltip title="The franchise this bill pays" placement="top-start">
-                  <TextField fullWidth value={vendorName(franchise)} sx={FIELD_SX} slotProps={{ htmlInput: { readOnly: true, 'aria-label': 'Vendor' } }} />
-                </Tooltip>
-              </Summary>
+              {other ? (
+                <Summary icon={StorefrontOutlined} label="Vendor" required>
+                  <TextField fullWidth value={vendor} placeholder="Who this bill pays" onChange={(e) => setVendor(e.target.value)} sx={FIELD_SX} slotProps={{ htmlInput: { 'aria-label': 'Vendor' } }} />
+                </Summary>
+              ) : (
+                <Summary label="Vendor" required locked>
+                  <Tooltip title="The franchise this bill pays" placement="top-start">
+                    <TextField fullWidth value={vendorName(franchise)} sx={FIELD_SX} slotProps={{ htmlInput: { readOnly: true, 'aria-label': 'Vendor' } }} />
+                  </Tooltip>
+                </Summary>
+              )}
             </Box>
             <Summary icon={CalendarTodayOutlined} label="Bill Date" required>
               <TextField fullWidth type="date" value={billDate} onChange={(e) => e.target.value && setBillDate(e.target.value)} sx={FIELD_SX} slotProps={{ htmlInput: { 'aria-label': 'Bill Date' } }} />
@@ -560,13 +573,14 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, b
                         </TextField>
                       </Box>
                       <Box component="td" sx={cell}>
-                        <TextField select fullWidth value={l.account} onChange={(e) => changeAccount(l, e.target.value)} sx={CELL_SX} aria-label="Category/Account">
-                          {accounts.map((a) => (
-                            <MenuItem key={a.code} value={a.code} sx={{ fontSize: 13 }}>
-                              {a.code} {a.name}
-                            </MenuItem>
-                          ))}
-                        </TextField>
+                        <AccountSelect
+                          value={l.account}
+                          onChange={(code) => changeAccount(l, code)}
+                          options={accounts}
+                          ariaLabel="Category/Account"
+                          display="full"
+                          sx={{ ...CELL_SX, '& .MuiAutocomplete-inputRoot.MuiOutlinedInput-root': { py: 0, pl: 1 }, '& .MuiAutocomplete-input.MuiOutlinedInput-input': { p: '0 !important' } }}
+                        />
                       </Box>
                       <Box component="td" sx={cell}>
                         {/* Lines from an invoice are locked to it; only a line added by hand takes a typed amount. */}

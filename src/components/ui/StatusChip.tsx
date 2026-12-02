@@ -4,11 +4,12 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { colors, radius } from '../../theme/tokens';
 import { polish, usePolish } from '../../theme/polish';
 
-export type StatusTone = 'success' | 'warning' | 'error' | 'info' | 'neutral' | 'brand';
+export type StatusTone = 'success' | 'warning' | 'yellow' | 'error' | 'info' | 'neutral' | 'brand';
 
 const tones: Record<StatusTone, { bg: string; fg: string }> = {
   success: { bg: colors.greenTextSoft, fg: colors.greenText },
-  warning: { bg: colors.amberSoft, fg: colors.amber },
+  warning: { bg: colors.amberTint, fg: colors.amber },
+  yellow: { bg: colors.yellowSoft, fg: colors.yellow },
   error: { bg: colors.redSoft, fg: colors.red },
   info: { bg: colors.blueSoft, fg: colors.blue },
   neutral: { bg: colors.surface, fg: colors.ink700 },

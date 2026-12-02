@@ -76,7 +76,6 @@ export function PlainFilter<T extends string>({
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const current = options.find((o) => o.value === value) ?? options[0];
-  const active = value !== options[0].value;
   return (
     <>
       <ButtonBase
@@ -89,8 +88,8 @@ export function PlainFilter<T extends string>({
           gap: 1,
           borderRadius: `${radius.md}px`,
           fontFamily: 'inherit',
-          fontSize: 14,
-          fontWeight: active ? 600 : 500,
+          fontSize: 12,
+          fontWeight: 500,
           color: colors.ink,
           whiteSpace: 'nowrap',
           '&:hover': { bgcolor: colors.surface },
@@ -125,7 +124,8 @@ export function PlainFilter<T extends string>({
         onClose={() => setAnchor(null)}
         slotProps={{
           paper: {
-            sx: { mt: 0.5, minWidth: 200, borderRadius: `${radius.md}px`, border: `1px solid ${colors.line}`, boxShadow: shadows.menu },
+            // Long lists (e.g. customers) scroll inside the menu.
+            sx: { mt: 0.5, minWidth: 200, maxHeight: 360, borderRadius: `${radius.md}px`, border: `1px solid ${colors.line}`, boxShadow: shadows.menu },
           },
         }}
       >

@@ -49,6 +49,8 @@ export type Franchise = {
   vendorName?: string;
   /** Payment terms in days (Net 10 when absent). */
   termsDays?: number;
+  /** "Other": the bucket for invoices that belong to no franchise; rates are set per invoice, not here. */
+  isOther?: boolean;
 };
 
 export type Bill = {
@@ -105,6 +107,8 @@ export type QboBillMeta = {
   termsDays: number;
   dueDate: string;
   memo: string;
+  /** Vendor typed in Create bill; only "Other" bills have one (franchise bills pay the franchise). */
+  vendor?: string;
   location?: string;
   mailingAddress?: string;
   lines: QboBillLine[];
@@ -125,6 +129,18 @@ export type FeeDefaults = {
   serviceFeePct?: number;
 };
 
+/** One line of a franchise's line items preset (Settings): which account each part of an invoice posts to. */
+export type PresetLine = {
+  id: string;
+  /** Standard parts follow the rates; a custom line takes its own rate of the invoice. */
+  kind: 'payment' | 'retained' | 'royaltyIncome' | 'territoryNote' | 'custom';
+  description: string;
+  /** Account code (28000, 450200, 170012). */
+  account: string;
+  /** Custom lines only: percent of the invoice (negative for a credit). */
+  ratePct?: number;
+};
+
 export type FeeOverride = {
   id: string;
   franchiseId: string;
@@ -132,7 +148,15 @@ export type FeeOverride = {
   royaltyPct: number;
   feePct: number;
   serviceFeePct?: number;
+  /** The franchise's line items preset; the standard set when absent. */
+  presetLines?: PresetLine[];
+  /** Whether each rate is a percent of the invoice (default) or a flat dollar amount per invoice. */
+  royaltyType?: RateType;
+  feeType?: RateType;
+  serviceType?: RateType;
 };
+
+export type RateType = 'percent' | 'amount';
 
 export type AuditEntry = {
   id: string;

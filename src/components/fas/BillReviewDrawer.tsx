@@ -1,4 +1,13 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import MoreHorizRounded from '@mui/icons-material/MoreHorizRounded';
+import EditOutlined from '@mui/icons-material/EditOutlined';
+import RemoveCircleOutlineRounded from '@mui/icons-material/RemoveCircleOutlineRounded';
+import InfoOutlined from '@mui/icons-material/InfoOutlined';
+import AddRounded from '@mui/icons-material/AddRounded';
+import TextField from '@mui/material/TextField';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import Box from '@mui/material/Box';
@@ -17,20 +26,59 @@ import CloseRounded from '@mui/icons-material/CloseRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import VisibilityOffOutlined from '@mui/icons-material/VisibilityOffOutlined';
 import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
-import type { Bill, Franchise, Invoice, PayableBreakdown } from '../../types/fas';
+import type { Bill, Franchise, Invoice, PayableBreakdown, QboBillLine, QboBillMeta } from '../../types/fas';
 import { usePolish } from '../../theme/polish';
 import { StatusChip } from '../ui/StatusChip';
 import { billCompanyLabel, billInvoiceIds, isCombinedBill } from '../../utils/bills';
-import { computePayable, formatDate, formatMoney, invoiceGross, lineItemTotal } from '../../utils/payable';
+import { computePayable, formatDate, formatMoney, invoiceGross, lineItemTotal, round2 } from '../../utils/payable';
 import { billBreakdown } from './BillSources';
 import { CellLink } from './CellLink';
+import { INLINE_EDIT_SX } from './inlineEdit';
+import { AccountSelect } from './AccountSelect';
 import { FittedPages, InvoiceDocument } from './InvoiceDocument';
 import { APPROVAL_META_E, PAYOUT_META, PAYOUT_META_E, approvalOf } from './sheetFormat';
-import { billDueDate, billLines, billMemo, billPayWithin, invoiceDigits, vendorName } from '../../utils/qboBill';
+import {
+  TERMS_OPTIONS,
+  accountOptions,
+  addDaysIso,
+  billDueDate,
+  billLines as allBillLines,
+  billMemo,
+  billPayWithin,
+  billVendor,
+  invoiceDigits,
+  lineLabel,
+  payWithinLabel,
+  termsDays,
+} from '../../utils/qboBill';
+
+/** Layout E: whether the line items include the credit (negative) lines; set from the panel's actions menu. */
+const CreditLinesContext = createContext(false);
+
+/**
+ * The bill panel's line items leave out the credit (negative) lines, e.g. 450200 Royalties & fees and territory
+ * notes, unless "Show credit lines" is on; totals always come from the full bill.
+ */
+function billLines(bill: Parameters<typeof allBillLines>[0], invoices: Invoice[], f: Parameters<typeof allBillLines>[2], showCredits = false) {
+  const out = allBillLines(bill, invoices, f);
+  if (showCredits) return out;
+  return {
+    ...out,
+    groups: out.groups.map((g) => ({ ...g, lines: g.lines.filter((l) => l.amount >= 0) })).filter((g) => g.lines.length),
+  };
+}
+
+/** billLines with the panel's "Show credit lines" setting applied. */
+function useBillLines(bill: Parameters<typeof allBillLines>[0], invoices: Invoice[], f: Parameters<typeof allBillLines>[2]) {
+  return billLines(bill, invoices, f, useContext(CreditLinesContext));
+}
 import { colors, radius } from '../../theme/tokens';
+import { isOtherFranchise } from '../../utils/other';
 
 /** Width of the bill details pane, the same whether or not the source invoice is open. */
 const DETAILS_W = 760;
+/** Layout E bill panel: the A / B / C view switch is temporarily hidden; set to true to bring it back. */
+const SHOW_VIEW_SWITCH = false;
 
 type Props = {
   bill?: Bill;
@@ -44,6 +92,8 @@ type Props = {
   onOpenInvoice: (invoiceId: string) => void;
   onApprove: (bill: Bill) => void;
   onDelete: (bill: Bill) => void;
+  /** Layout E: opens Edit bill (offered only while the bill is pending approval). */
+  onEdit?: (bill: Bill) => void;
   /** Step through the franchise's bills; undefined at either end. */
   onPrev?: () => void;
   onNext?: () => void;
@@ -265,6 +315,144 @@ const signedMoney = (v: number) => (v < 0 ? `−${formatMoney(Math.abs(v))}` : f
  * Credit columns, grouped under each invoice, and the totals underneath. No colour, icons or charts; every
  * number lines up in tabular figures.
  */
+/** The edit header's Bill date and Payment due. */
+const INLINE_FIELD_SX = { width: 150, ...INLINE_EDIT_SX } as const;
+
+/** View B's grey statement card: vendor, memo and payable on the left; the bill's references on the right. Shared by views B and C. */
+function BillHeaderB({
+  bill,
+  invoices,
+  franchise,
+  franchiseName,
+  split = false,
+  edit,
+}: {
+  bill: Bill;
+  invoices: Invoice[];
+  franchise?: Franchise;
+  franchiseName: (id: string) => string;
+  /** View C: edge to edge, the left column on grey, a divider, the references on white. */
+  split?: boolean;
+  /** Edit bill: Bill date and Payment due edit in place; the total comes from the edited lines (red when off). */
+  edit?: {
+    billDate: string;
+    onBillDate: (iso: string) => void;
+    terms: number;
+    onTerms: (days: number) => void;
+    total: number;
+    /** Set when the lines no longer add up to the invoices' payout: the tooltip text. */
+    mismatch?: string;
+  };
+}) {
+  const f = franchise ?? { id: bill.franchiseId, name: franchiseName(bill.franchiseId), territory: '' };
+  const { totals } = billLines(bill, invoices, f);
+  const approval = APPROVAL_META_E[approvalOf(bill)];
+  const payout = PAYOUT_META_E[bill.paidOn ? 'paid' : 'unpaid'];
+  const caps = { fontSize: 12, fontWeight: 500, color: colors.ink600, lineHeight: '16px' } as const;
+  const ref = (label: string, value: ReactNode, strong?: boolean) => (
+    <Box sx={{ display: 'contents' }}>
+      <Typography sx={{ fontSize: 12, color: colors.ink600, lineHeight: '32px' }}>{label}</Typography>
+      <Typography component="div" sx={{ fontSize: 13, fontWeight: strong ? 600 : 500, color: colors.ink, lineHeight: '20px', minHeight: 32, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.75, fontVariantNumeric: 'tabular-nums' }}>
+        {value}
+      </Typography>
+    </Box>
+  );
+  return (
+    <>
+      {/* Statement header on a grey card: who is paid on the left, the bill's references on the right. */}
+      <Box
+        sx={
+          split
+            ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 320px', borderBottom: `1px solid ${colors.line}` }
+            : { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 250px', columnGap: 4, bgcolor: colors.surface, borderRadius: '12px', px: 2.5, py: 2.25 }
+        }
+      >
+        <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', ...(split && { bgcolor: colors.surface, px: 3, py: 2.5 }) }}>
+          <Typography sx={caps}>Vendor</Typography>
+          <Typography sx={{ mt: 0.75, fontSize: 17, fontWeight: 700, lineHeight: '24px', letterSpacing: '-0.01em', color: colors.ink, overflowWrap: 'anywhere' }}>
+            {billVendor(bill, f)}
+          </Typography>
+          <Typography sx={{ mt: 0.25, fontSize: 13, color: colors.ink600 }}>{invoices[0]?.territory ?? f.territory ?? EMPTY}</Typography>
+          <Typography sx={{ ...caps, mt: 2.5 }}>Memo</Typography>
+          <Box sx={{ mt: 0.75, fontSize: 14, color: colors.ink, overflowWrap: 'anywhere' }}>
+            <MemoTags bill={bill} invoices={invoices} />
+          </Box>
+          {/* What the franchise receives, pinned to the card's bottom-left beside the references. */}
+          <Box sx={{ mt: 'auto', pt: 2.5 }}>
+            <Typography sx={caps}>Bill total</Typography>
+            <Box sx={{ mt: 0.5, display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <Typography sx={{ fontSize: 24, fontWeight: 700, lineHeight: '32px', letterSpacing: '-0.01em', color: edit?.mismatch ? colors.red : colors.greenText, fontVariantNumeric: 'tabular-nums' }}>
+                {formatMoney(edit ? edit.total : totals.payable)}
+              </Typography>
+              {edit?.mismatch && (
+                <Tooltip title={edit.mismatch}>
+                  <InfoOutlined aria-label={edit.mismatch} sx={{ fontSize: 18, color: colors.red }} />
+                </Tooltip>
+              )}
+            </Box>
+          </Box>
+        </Box>
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: 'auto auto',
+            columnGap: 2,
+            alignContent: 'start',
+            ...(split && { bgcolor: colors.paper, borderLeft: `1px solid ${colors.line}`, px: 3, py: 2.5 }),
+          }}
+        >
+          {ref(
+            'Bill date',
+            edit ? (
+              <TextField
+                type="date"
+                size="small"
+                value={edit.billDate}
+                onChange={(e) => e.target.value && edit.onBillDate(e.target.value)}
+                slotProps={{ htmlInput: { 'aria-label': 'Bill date' } }}
+                sx={INLINE_FIELD_SX}
+              />
+            ) : (
+              formatDate(bill.billDate)
+            ),
+          )}
+          {ref('Due date', formatDate(edit ? addDaysIso(edit.billDate, edit.terms) : billDueDate(bill, franchise)), true)}
+          {ref(
+            'Payment due',
+            edit ? (
+              <TextField
+                select
+                size="small"
+                value={String(edit.terms)}
+                onChange={(e) => edit.onTerms(Number(e.target.value))}
+                slotProps={{ htmlInput: { 'aria-label': 'Payment due' } }}
+                sx={INLINE_FIELD_SX}
+              >
+                {TERMS_OPTIONS.map((d) => (
+                  <MenuItem key={d} value={String(d)} sx={{ fontSize: 13 }}>
+                    {payWithinLabel(d)}
+                  </MenuItem>
+                ))}
+              </TextField>
+            ) : (
+              billPayWithin(bill, franchise)
+            ),
+          )}
+          {ref('Approval', <StatusChip tone={approval.tone} label={approval.label} />)}
+          {ref(
+            'Bill status',
+            <>
+              <StatusChip tone={payout.tone} label={payout.label} />
+              {bill.paidOn && formatDate(bill.paidOn)}
+            </>,
+          )}
+        </Box>
+      </Box>
+
+    </>
+  );
+}
+
 function BillCardsB({
   bill,
   invoices,
@@ -281,27 +469,15 @@ function BillCardsB({
   onOpenInvoice: (invoiceId: string) => void;
 }) {
   const f = franchise ?? { id: bill.franchiseId, name: franchiseName(bill.franchiseId), territory: '' };
-  const { groups, totals } = billLines(bill, invoices, f);
-  const approval = APPROVAL_META_E[approvalOf(bill)];
-  const payout = PAYOUT_META_E[bill.paidOn ? 'paid' : 'unpaid'];
+  const { groups, totals } = useBillLines(bill, invoices, f);
   const keptPct = totals.gross ? Math.round((totals.retained / totals.gross) * 1000) / 10 : 0;
   const lineCount = groups.reduce((t, g) => t + g.lines.length, 0);
   const [listOpen, setListOpen] = useState(true);
 
   // Type scale: 12px grey for section and field labels, 13–14px ink for values, 16px+ for the vendor and totals.
-  // Section labels in sentence case: small grey text, a step below the values.
-  const caps = { fontSize: 12, fontWeight: 500, color: colors.ink600, lineHeight: '16px' } as const;
   const num = { fontVariantNumeric: 'tabular-nums', textAlign: 'right', whiteSpace: 'nowrap' } as const;
   const th = { py: 1, px: 1, fontSize: 12, fontWeight: 600, color: colors.ink600, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
   const td = { py: 1, px: 1, fontSize: 13, lineHeight: '20px', color: colors.ink, verticalAlign: 'top' } as const;
-  const ref = (label: string, value: ReactNode, strong?: boolean) => (
-    <Box sx={{ display: 'contents' }}>
-      <Typography sx={{ fontSize: 12, color: colors.ink600, lineHeight: '32px' }}>{label}</Typography>
-      <Typography component="div" sx={{ fontSize: 13, fontWeight: strong ? 600 : 500, color: colors.ink, lineHeight: '20px', minHeight: 32, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.75, fontVariantNumeric: 'tabular-nums' }}>
-        {value}
-      </Typography>
-    </Box>
-  );
   const sumRow = (label: string, value: string, opts: { strong?: boolean; big?: boolean; tag?: string } = {}) => (
     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 2, px: opts.big ? 0 : 1.5, py: opts.big ? 1.25 : 0.9 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, alignSelf: 'center' }}>
@@ -314,41 +490,7 @@ function BillCardsB({
 
   return (
     <Box sx={{ px: 3, py: 3 }}>
-      {/* Statement header on a grey card: who is paid on the left, the bill's references on the right. */}
-      <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 250px', columnGap: 4, bgcolor: colors.surface, borderRadius: '12px', px: 2.5, py: 2.25 }}>
-        <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          <Typography sx={caps}>Vendor</Typography>
-          <Typography sx={{ mt: 0.75, fontSize: 17, fontWeight: 700, lineHeight: '24px', letterSpacing: '-0.01em', color: colors.ink, overflowWrap: 'anywhere' }}>
-            {vendorName(f)}
-          </Typography>
-          <Typography sx={{ mt: 0.25, fontSize: 13, color: colors.ink600 }}>{invoices[0]?.territory ?? f.territory ?? EMPTY}</Typography>
-          <Typography sx={{ ...caps, mt: 2.5 }}>Memo</Typography>
-          <Box sx={{ mt: 0.75, fontSize: 14, color: colors.ink, overflowWrap: 'anywhere' }}>
-            <MemoTags bill={bill} invoices={invoices} />
-          </Box>
-          {/* What the franchise receives, pinned to the card's bottom-left beside the references. */}
-          <Box sx={{ mt: 'auto', pt: 2.5 }}>
-            <Typography sx={caps}>Payable to franchise</Typography>
-            <Typography sx={{ mt: 0.5, fontSize: 24, fontWeight: 700, lineHeight: '32px', letterSpacing: '-0.01em', color: colors.greenText, fontVariantNumeric: 'tabular-nums' }}>
-              {formatMoney(totals.payable)}
-            </Typography>
-          </Box>
-        </Box>
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'auto auto', columnGap: 2, alignContent: 'start' }}>
-          {ref('Bill date', formatDate(bill.billDate))}
-          {ref('Due date', formatDate(billDueDate(bill, franchise)), true)}
-          {ref('Payment due', billPayWithin(bill, franchise))}
-          {ref('Type', 'Category Details')}
-          {ref('Approval', <StatusChip tone={approval.tone} label={approval.label} />)}
-          {ref(
-            'Payout',
-            <>
-              <StatusChip tone={payout.tone} label={payout.label} />
-              {bill.paidOn && formatDate(bill.paidOn)}
-            </>,
-          )}
-        </Box>
-      </Box>
+      <BillHeaderB bill={bill} invoices={invoices} franchise={franchise} franchiseName={franchiseName} />
 
       {/* Line items heading: line count, and one toggle that shows or hides the ledger (open by default). */}
       <Box sx={{ mt: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
@@ -477,8 +619,10 @@ function MemoTags({ bill, invoices }: { bill: Bill; invoices: Invoice[] }) {
   const ids = bill.invoiceIds?.length ? bill.invoiceIds : [bill.invoiceId];
   const auto = billMemo({ invoiceId: bill.invoiceId, invoiceIds: bill.invoiceIds }, numberOf);
   const memo = billMemo(bill, numberOf);
-  if (memo !== auto) return <>{memo || EMPTY}</>;
   const nums = ids.map((id) => invoiceDigits(numberOf(id)));
+  // A memo that lists exactly the bill's invoices (in any order) still reads as tags; only a typed memo shows as text.
+  const listed = memo.replace(/^Invoices?\s+/, '').split(/,\s*/).sort().join(',');
+  if (memo !== auto && listed !== [...nums].sort().join(',')) return <>{memo || EMPTY}</>;
   const rest = nums.slice(1);
   return (
     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
@@ -513,9 +657,6 @@ function BillCardsA({
   const payout = PAYOUT_META_E[bill.paidOn ? 'paid' : 'unpaid'];
   const f = franchise ?? { id: bill.franchiseId, name: franchiseName(bill.franchiseId), territory: '' };
   const pairGrid = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 4, rowGap: 2 } as const;
-  const lineCount = billLines(bill, invoices, f).groups.reduce((t, g) => t + g.lines.length, 0);
-  /** The heading's dropdown: line items start open; it hides or shows them all at once. */
-  const [listOpen, setListOpen] = useState(true);
 
   return (
     <Box>
@@ -531,7 +672,7 @@ function BillCardsA({
                   <StatusChip tone={approval.tone} label={approval.label} />
                 </span>
               </Tooltip>
-              <Tooltip title={`Payout: ${payout.label}`}>
+              <Tooltip title={`Bill status: ${payout.label}`}>
                 <span>
                   <StatusChip tone={payout.tone} label={payout.label} />
                 </span>
@@ -541,8 +682,9 @@ function BillCardsA({
         }
       >
         <Box sx={pairGrid}>
-          <Pair label="Vendor">{vendorName(f)}</Pair>
-          <Pair label="Territory">{invoices[0]?.territory ?? f.territory ?? EMPTY}</Pair>
+          <Pair label="Vendor">{billVendor(bill, f)}</Pair>
+          {/* "Other" bills have no franchise, so no territory and no franchise fee rates. */}
+          {!isOtherFranchise(bill.franchiseId) && <Pair label="Territory">{invoices[0]?.territory ?? f.territory ?? EMPTY}</Pair>}
           <Pair label="Bill date">{formatDate(bill.billDate)}</Pair>
           <Pair label={`Due date (${billPayWithin(bill, franchise).toLowerCase()})`}>{formatDate(billDueDate(bill, franchise))}</Pair>
           <Pair label="Balance due">
@@ -554,45 +696,96 @@ function BillCardsA({
           </Pair>
           {bill.paidOn && <Pair label="Paid on">{formatDate(bill.paidOn)}</Pair>}
           {/* Fee rates in one line instead of a table: zero rates read grey. */}
-          <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
-            <Pair label="Fees">
-              <FeeRatesLine invoices={invoices} onGrey />
-            </Pair>
-          </Box>
+          {!isOtherFranchise(bill.franchiseId) && (
+            <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
+              <Pair label="Fees">
+                <FeeRatesLine invoices={invoices} onGrey />
+              </Pair>
+            </Box>
+          )}
         </Box>
       </SectionE>
 
-      <SectionE
-        title={
-          <Box component="span" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
-            <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
-              Line items
-              <Tooltip title={`${lineCount} ${lineCount === 1 ? 'line' : 'lines'} across ${invoices.length} ${invoices.length === 1 ? 'invoice' : 'invoices'}`}>
-                <span>
-                  <StatusChip tone="neutral" label={lineCount} />
-                </span>
-              </Tooltip>
-            </Box>
-            {/* The only toggle: it shows or hides every invoice's lines together. */}
-            <Tooltip title={listOpen ? 'Hide line items' : 'Show line items'}>
-              <IconButton
-                size="small"
-                onClick={() => setListOpen((v) => !v)}
-                aria-expanded={listOpen}
-                aria-label={listOpen ? 'Hide line items' : 'Show line items'}
-                sx={{ width: 28, height: 28, border: `1px solid ${colors.line}`, borderRadius: '6px', color: colors.ink700 }}
-              >
-                <KeyboardArrowDownRounded sx={{ fontSize: 20, transition: 'transform 150ms ease', transform: listOpen ? 'rotate(180deg)' : 'none' }} />
-              </IconButton>
+      <LineItemsA bill={bill} invoices={invoices} f={f} companyName={companyName} onOpenInvoice={onOpenInvoice} />
+    </Box>
+  );
+}
+
+/** View A's "Line items" section: count tag, one show/hide toggle, and the invoice-numbered table. Shared by views A and C. */
+function LineItemsA({
+  bill,
+  invoices,
+  f,
+  companyName,
+  onOpenInvoice,
+  hideCustomer,
+}: {
+  bill: Bill;
+  invoices: Invoice[];
+  f: Pick<Franchise, 'id' | 'name'>;
+  companyName: (id: string) => string;
+  onOpenInvoice: (invoiceId: string) => void;
+  hideCustomer?: boolean;
+}) {
+  const lineCount = useBillLines(bill, invoices, f).groups.reduce((t, g) => t + g.lines.length, 0);
+  /** The heading's dropdown: line items start open; it hides or shows them all at once. */
+  const [listOpen, setListOpen] = useState(true);
+  return (
+    <SectionE
+      title={
+        <Box component="span" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
+          <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
+            Line items
+            <Tooltip title={`${lineCount} ${lineCount === 1 ? 'line' : 'lines'} across ${invoices.length} ${invoices.length === 1 ? 'invoice' : 'invoices'}`}>
+              <span>
+                <StatusChip tone="neutral" label={lineCount} />
+              </span>
             </Tooltip>
           </Box>
-        }
-        last
-      >
-        <Collapse in={listOpen} timeout={160} unmountOnExit>
-          <BillLinesTableA bill={bill} invoices={invoices} franchise={f} companyName={companyName} onOpenInvoice={onOpenInvoice} />
-        </Collapse>
-      </SectionE>
+          {/* The only toggle: it shows or hides every invoice's lines together. */}
+          <Tooltip title={listOpen ? 'Hide line items' : 'Show line items'}>
+            <IconButton
+              size="small"
+              onClick={() => setListOpen((v) => !v)}
+              aria-expanded={listOpen}
+              aria-label={listOpen ? 'Hide line items' : 'Show line items'}
+              sx={{ width: 28, height: 28, border: `1px solid ${colors.line}`, borderRadius: '6px', color: colors.ink700 }}
+            >
+              <KeyboardArrowDownRounded sx={{ fontSize: 20, transition: 'transform 150ms ease', transform: listOpen ? 'rotate(180deg)' : 'none' }} />
+            </IconButton>
+          </Tooltip>
+        </Box>
+      }
+      last
+    >
+      <Collapse in={listOpen} timeout={160} unmountOnExit>
+        <BillLinesTableA bill={bill} invoices={invoices} franchise={f} companyName={companyName} onOpenInvoice={onOpenInvoice} hideCustomer={hideCustomer} />
+      </Collapse>
+    </SectionE>
+  );
+}
+
+/** View C: view B's statement card on top, then view A's line items (no customer names); view A's summary strip sits in the footer. */
+function BillCardsC({
+  bill,
+  invoices,
+  franchise,
+  franchiseName,
+  companyName,
+  onOpenInvoice,
+}: {
+  bill: Bill;
+  invoices: Invoice[];
+  franchise?: Franchise;
+  franchiseName: (id: string) => string;
+  companyName: (id: string) => string;
+  onOpenInvoice: (invoiceId: string) => void;
+}) {
+  const f = franchise ?? { id: bill.franchiseId, name: franchiseName(bill.franchiseId), territory: '' };
+  return (
+    <Box>
+      <BillHeaderB bill={bill} invoices={invoices} franchise={franchise} franchiseName={franchiseName} split />
+      <LineItemsA bill={bill} invoices={invoices} f={f} companyName={companyName} onOpenInvoice={onOpenInvoice} hideCustomer />
     </Box>
   );
 }
@@ -604,14 +797,17 @@ function BillLinesTableA({
   franchise,
   companyName,
   onOpenInvoice,
+  hideCustomer = false,
 }: {
   bill: Bill;
   invoices: Invoice[];
   franchise: Pick<Franchise, 'id' | 'name'>;
   companyName: (id: string) => string;
   onOpenInvoice: (invoiceId: string) => void;
+  /** View C: the invoice row shows only the invoice number (customer in its tooltip). */
+  hideCustomer?: boolean;
 }) {
-  const { groups } = billLines(bill, invoices, franchise);
+  const { groups } = useBillLines(bill, invoices, franchise);
 
   const th = { py: 1.25, px: 1, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
   const td = { py: 1.25, px: 1, fontSize: 13, lineHeight: '20px', color: colors.ink800, verticalAlign: 'middle' } as const;
@@ -641,15 +837,27 @@ function BillLinesTableA({
                   </Box>
                   <Box component="td" colSpan={2} sx={{ ...td, borderBottom: 'none', pt: 1.5 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                      <CellLink pill color={colors.gray900} label={`Open invoice ${g.invoice.number}`} onClick={() => onOpenInvoice(g.invoice.id)}>
-                        {g.invoice.number}
-                      </CellLink>
+                      {hideCustomer ? (
+                        <Tooltip title={companyName(g.invoice.companyId)} placement="top-start">
+                          <span>
+                            <CellLink pill color={colors.gray900} label={`Open invoice ${g.invoice.number}`} onClick={() => onOpenInvoice(g.invoice.id)}>
+                              {g.invoice.number}
+                            </CellLink>
+                          </span>
+                        </Tooltip>
+                      ) : (
+                        <CellLink pill color={colors.gray900} label={`Open invoice ${g.invoice.number}`} onClick={() => onOpenInvoice(g.invoice.id)}>
+                          {g.invoice.number}
+                        </CellLink>
+                      )}
+                      {!hideCustomer && (
                       <Typography noWrap sx={{ fontSize: 13, color: colors.ink800, minWidth: 0 }}>
                         <Box component="span" aria-hidden sx={{ color: colors.ink500, mr: 1 }}>
                           ·
                         </Box>
                         {companyName(g.invoice.companyId)}
                       </Typography>
+                      )}
                     </Box>
                   </Box>
                   <Box component="td" sx={{ ...num, fontWeight: 600, color: colors.ink, borderBottom: 'none', pt: 1.5 }}>
@@ -705,21 +913,22 @@ function SummaryStripA({ bill, invoices, franchise }: { bill: Bill; invoices: In
       sx={{
         display: 'grid',
         gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-        bgcolor: colors.surfaceAlt,
+        bgcolor: colors.paper,
         borderTop: `1px solid ${colors.line}`,
         flexShrink: 0,
       }}
     >
       {cells.map((c, i) => (
-        <Box key={c.label} sx={{ px: 3, py: 1.5, minWidth: 0, ...(i > 0 && { borderLeft: `1px solid ${colors.line}` }) }}>
+        // Only the Bill total cell keeps the grey fill, so the figure that gets paid stands out.
+        <Box key={c.label} sx={{ px: 3, py: 1.5, minWidth: 0, ...(i > 0 && { borderLeft: `1px solid ${colors.line}` }), ...(i === cells.length - 1 && { bgcolor: colors.surfaceAlt }) }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, height: 22 }}>
             <Typography noWrap sx={{ fontSize: 12, lineHeight: '16px', color: colors.ink600 }}>
               {c.label}
             </Typography>
-            {/* On the grey strip the tag takes the white on-grey look of the fee tags. */}
-            {c.tag && <StatusChip tone="neutral" label={c.tag} sx={ON_GREY_TAG} />}
+            {c.tag && <StatusChip tone="neutral" label={c.tag} />}
           </Box>
-          <Typography noWrap sx={{ mt: 0.25, fontSize: 18, fontWeight: 700, lineHeight: '24px', color: c.tone, fontVariantNumeric: 'tabular-nums' }}>
+          {/* All three figures match the card's "Payable to franchise" figure (24/32, bold). */}
+          <Typography noWrap sx={{ mt: 0.25, fontSize: 24, fontWeight: 700, lineHeight: '32px', letterSpacing: '-0.01em', color: c.tone, fontVariantNumeric: 'tabular-nums' }}>
             {c.value}
           </Typography>
         </Box>
@@ -738,6 +947,7 @@ export function BillReviewDrawer({
   onOpenInvoice,
   onApprove,
   onDelete,
+  onEdit,
   onPrev,
   onNext,
   position,
@@ -747,7 +957,10 @@ export function BillReviewDrawer({
   // The source invoice starts hidden; each newly opened bill starts that way again.
   const [docOpen, setDocOpen] = useState(false);
   /** Layout E: A = the earlier panel (status, totals, grouped lines), B = QuickBooks fields only. Kept while stepping bills. */
-  const [viewE, setViewE] = useState<'a' | 'b'>('a');
+  const [viewE, setViewE] = useState<'a' | 'b' | 'c'>('c');
+  /** Layout E: the header's actions menu, and whether line items include credit lines (kept while stepping bills). */
+  const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null);
+  const [showCredits, setShowCredits] = useState(false);
   const isOpen = !!bill;
   // Layout D: a bill already paid to the franchise needs no approval, so it shows the payout instead.
   const polished = usePolish();
@@ -852,12 +1065,14 @@ export function BillReviewDrawer({
             </Box>
             )}
 
-            {layoutE && (
+            {/* The A / B / C switch is hidden for now; the panel always shows view C. */}
+            {layoutE && SHOW_VIEW_SWITCH && (
               <Box role="radiogroup" aria-label="Panel view" sx={{ display: 'flex', alignItems: 'center', height: 32, p: '2px', gap: '2px', borderRadius: '8px', border: `1px solid ${colors.line}`, bgcolor: colors.paper }}>
                 {(
                   [
                     ['a', 'A', 'Status, totals and lines by invoice'],
                     ['b', 'B', 'QuickBooks bill fields only'],
+                    ['c', 'C', 'B’s bill details with A’s line items and totals'],
                   ] as const
                 ).map(([v, label, hint]) => {
                   const on = viewE === v;
@@ -891,16 +1106,65 @@ export function BillReviewDrawer({
 
             {layoutE ? (
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.5 }}>
-                <Tooltip title="Delete bill">
+                {/* Bill actions: Edit (pending bills only), show or hide the offset (minus) lines, Delete. */}
+                <Tooltip title="Bill actions">
                   <IconButton
-                    onClick={() => onDelete(bill)}
-                    aria-label="Delete bill"
+                    onClick={(e) => setActionsAnchor(e.currentTarget)}
+                    aria-label="Bill actions"
+                    aria-haspopup="menu"
+                    aria-expanded={!!actionsAnchor}
                     size="small"
-                    sx={{ ...iconBtnSx, '&:hover': { color: colors.red, bgcolor: colors.redSoft } }}
+                    sx={{ ...iconBtnSx, ...(actionsAnchor && { bgcolor: colors.surface }) }}
                   >
-                    <BinIcon />
+                    <MoreHorizRounded fontSize="small" />
                   </IconButton>
                 </Tooltip>
+                <Menu
+                  anchorEl={actionsAnchor}
+                  open={!!actionsAnchor}
+                  onClose={() => setActionsAnchor(null)}
+                  anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                  transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+                  slotProps={{ paper: { sx: { mt: 0.5, minWidth: 200, borderRadius: '8px', border: `1px solid ${colors.line}`, boxShadow: '0 8px 24px rgba(16, 24, 40, 0.08)' } } }}
+                  sx={{ '& .MuiMenuItem-root': { fontSize: 14, minHeight: 36, gap: 0.5 }, '& .MuiListItemIcon-root': { minWidth: 28, color: colors.ink700 } }}
+                >
+                  {onEdit && approvalOf(bill) === 'pending' && (
+                    <MenuItem
+                      onClick={() => {
+                        setActionsAnchor(null);
+                        onEdit(bill);
+                      }}
+                    >
+                      <ListItemIcon>
+                        <EditOutlined fontSize="small" />
+                      </ListItemIcon>
+                      Edit bill
+                    </MenuItem>
+                  )}
+                  <MenuItem
+                    onClick={() => {
+                      setActionsAnchor(null);
+                      setShowCredits((v) => !v);
+                    }}
+                  >
+                    <ListItemIcon>
+                      <RemoveCircleOutlineRounded fontSize="small" />
+                    </ListItemIcon>
+                    {showCredits ? 'Hide offset lines' : 'Show offset lines'}
+                  </MenuItem>
+                  <MenuItem
+                    onClick={() => {
+                      setActionsAnchor(null);
+                      onDelete(bill);
+                    }}
+                    sx={{ color: colors.red, '& .MuiListItemIcon-root': { color: colors.red } }}
+                  >
+                    <ListItemIcon>
+                      <BinIcon />
+                    </ListItemIcon>
+                    Delete bill
+                  </MenuItem>
+                </Menu>
                 <Tooltip title="Close">
                   <IconButton onClick={onClose} aria-label="Close" size="small" sx={iconBtnSx}>
                     <CloseRounded fontSize="small" />
@@ -995,8 +1259,20 @@ export function BillReviewDrawer({
                 }}
               >
                 {layoutE ? (
-                  viewE === 'a' ? (
+                  <CreditLinesContext.Provider value={showCredits}>
+                  {viewE === 'a' ? (
                     <BillCardsA
+                      key={bill.id}
+                      bill={bill}
+                      invoices={invoices}
+                      franchise={franchise}
+                      franchiseName={franchiseName}
+                      companyName={companyName}
+                      onOpenInvoice={onOpenInvoice}
+                    />
+                  ) : viewE === 'c' ? (
+                    // View C (experiment): view B's card, view A's table without customer names, view A's summary strip below.
+                    <BillCardsC
                       key={bill.id}
                       bill={bill}
                       invoices={invoices}
@@ -1015,7 +1291,8 @@ export function BillReviewDrawer({
                       companyName={companyName}
                       onOpenInvoice={onOpenInvoice}
                     />
-                  )
+                  )}
+                  </CreditLinesContext.Provider>
                 ) : (
                 <>
                 <Box sx={{ mx: 3, pt: 2.5, pb: 2.5, borderBottom: `1px solid ${colors.line}` }}>
@@ -1081,14 +1358,15 @@ export function BillReviewDrawer({
 
               </Box>
               {/* View A: the money summary sits just above the action bar, always in view. */}
-              {layoutE && viewE === 'a' && (
+              {layoutE && viewE !== 'b' && (
                 <SummaryStripA bill={bill} invoices={invoices} franchise={franchise ?? { id: bill.franchiseId, name: franchiseName(bill.franchiseId), territory: '' }} />
               )}
               {/* Secondary actions sit at the bottom right, away from Approve in the header. */}
               {/* Layout D: right edge matches the content (24px gutter + 8px scrollbar lane); 16px above, 24px below like the sides. */}
+              {/* Layout E: the bar only holds "Approve bill", so an approved bill has no bar at all. */}
               <Box
                 sx={{
-                  display: 'flex',
+                  display: layoutE && approvalOf(bill) === 'approved' ? 'none' : 'flex',
                   justifyContent: 'flex-end',
                   alignItems: 'center',
                   gap: 1,
@@ -1153,5 +1431,446 @@ export function BillReviewDrawer({
         </Box>
       )}
     </Drawer>
+  );
+}
+
+/* ---------- Edit bill (layout E): view C's layout with the line items editable ---------- */
+
+let editLineSeq = 0;
+const newLineId = () => `edit-line-${Date.now().toString(36)}-${(editLineSeq += 1)}`;
+
+type EditBillPanelProps = {
+  open: boolean;
+  bill?: Bill;
+  /** Bill number as the table shows it. */
+  displayId: string;
+  franchise?: Franchise;
+  franchiseName: (id: string) => string;
+  companyName: (id: string) => string;
+  getInvoice: (id: string) => Invoice | undefined;
+  onClose: () => void;
+  onSave: (input: { billId: string; invoiceIds: string[]; billDate: string; qbo: QboBillMeta }) => void;
+};
+
+/**
+ * Edit bill: the bill panel's view C (details split edge to edge, then the invoice-numbered line items),
+ * with Bill date and Payment due editable in place and lines added or removed. The invoices on the bill don't
+ * change here. When the lines stop adding up to the invoices' payout, the bill total turns red with a reason.
+ */
+export function EditBillPanel(props: EditBillPanelProps) {
+  return (
+    <Drawer
+      anchor="right"
+      open={props.open && !!props.bill}
+      onClose={props.onClose}
+      slotProps={{ backdrop: { sx: { backgroundColor: 'rgba(38, 37, 39, 0.28)' } } }}
+      PaperProps={{ sx: { width: { xs: '100%', md: DETAILS_W }, maxWidth: '100%', boxShadow: '-8px 0 24px rgba(16, 24, 40, 0.08)' } }}
+    >
+      {/* Mounted only while open, so each opening starts from the saved bill. */}
+      {props.open && props.bill && <EditBillForm {...props} bill={props.bill} />}
+    </Drawer>
+  );
+}
+
+function EditBillForm({ bill, displayId, franchise, franchiseName, companyName, getInvoice, onClose, onSave }: EditBillPanelProps & { bill: Bill }) {
+  const f = franchise ?? { id: bill.franchiseId, name: franchiseName(bill.franchiseId), territory: '' };
+  const invoices = useMemo(() => billInvoiceIds(bill).map(getInvoice).filter((i): i is Invoice => !!i), [bill, getInvoice]);
+  // Every account line of the bill, offsets (minus lines) included; only the plus lines are listed, like view C.
+  const [lines, setLines] = useState<QboBillLine[]>(() =>
+    allBillLines(bill, invoices, f).groups.flatMap((g) =>
+      g.lines.map((l) => ({ id: newLineId(), invoiceId: g.invoice.id, customerId: g.invoice.companyId, account: l.account.code, description: l.qboDescription, amount: l.amount })),
+    ),
+  );
+  // Offset (minus) lines stay hidden, as in view C, but still count towards the total.
+  const [offsetIds] = useState(() => new Set(lines.filter((l) => l.amount < 0).map((l) => l.id)));
+  // Lines added here: their description is typed in too.
+  const [addedIds, setAddedIds] = useState<Set<string>>(() => new Set());
+  const [billDate, setBillDate] = useState(bill.billDate);
+  const [terms, setTerms] = useState(bill.qbo?.termsDays ?? termsDays(franchise));
+  // Each invoice's share of this bill (an installment bill covers only part of its invoice), as view C shows it.
+  const [shareOf] = useState(() => new Map(allBillLines(bill, invoices, f).groups.map((g) => [g.invoice.id, g.gross])));
+
+  const total = round2(lines.reduce((t, l) => t + (Number.isFinite(l.amount) ? l.amount : 0), 0));
+  // What the invoices pay out after royalty and fees: the figure the lines should add up to.
+  const expected = round2(bill.gross - bill.royalty - bill.fees - (bill.service ?? 0));
+  const mismatch =
+    Math.abs(total - expected) > 0.005
+      ? `The line items total ${formatMoney(total)}, but the expected bill total is ${formatMoney(expected)}. Update the line items so the totals match.`
+      : undefined;
+  const dirty =
+    billDate !== bill.billDate ||
+    terms !== (bill.qbo?.termsDays ?? termsDays(franchise)) ||
+    JSON.stringify(lines.map(({ id: _id, ...l }) => l)) !== JSON.stringify(initialLinesKey(bill, invoices, f));
+
+  // Undo history: a snapshot before every change. Typing in one field counts as a single step (coalesced by key).
+  type Snapshot = { lines: QboBillLine[]; addedIds: Set<string>; billDate: string; terms: number };
+  const [history, setHistory] = useState<Snapshot[]>([]);
+  const lastKey = useRef<string | null>(null);
+  const [initial] = useState<Snapshot>(() => ({ lines, addedIds: new Set(), billDate: bill.billDate, terms }));
+  const snapshot = (): Snapshot => ({ lines, addedIds, billDate, terms });
+  const restore = (snap: Snapshot) => {
+    setLines(snap.lines);
+    setAddedIds(snap.addedIds);
+    setBillDate(snap.billDate);
+    setTerms(snap.terms);
+  };
+  /** Records the current state for undo; repeated edits to the same field (key) share one step. */
+  const remember = (key: string | null = null) => {
+    if (key && key === lastKey.current) return;
+    lastKey.current = key;
+    setHistory((h) => [...h.slice(-49), snapshot()]);
+  };
+  const undo = () => {
+    const prev = history[history.length - 1];
+    if (!prev) return;
+    lastKey.current = null;
+    setHistory((h) => h.slice(0, -1));
+    restore(prev);
+  };
+  const reset = () => {
+    remember();
+    lastKey.current = null;
+    restore(initial);
+  };
+
+  const update = (id: string, patch: Partial<QboBillLine>) => {
+    remember(`${id}:${Object.keys(patch).join(',')}`);
+    setLines((ls) => ls.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+  };
+  const remove = (id: string) => {
+    remember();
+    setLines((ls) => ls.filter((l) => l.id !== id));
+  };
+  /** Adds a blank line to one invoice, placed after that invoice's other lines. */
+  const addLine = (inv: Invoice) => {
+    remember();
+    const id = newLineId();
+    setAddedIds((prev) => new Set(prev).add(id));
+    setLines((ls) => {
+      const at = ls.map((l) => l.invoiceId).lastIndexOf(inv.id);
+      const line: QboBillLine = { id, invoiceId: inv.id, customerId: inv.companyId, account: ACCOUNT_CLEARING, description: '', amount: 0 };
+      return at < 0 ? [...ls, line] : [...ls.slice(0, at + 1), line, ...ls.slice(at + 1)];
+    });
+  };
+  const changeBillDate = (iso: string) => {
+    remember('billDate');
+    setBillDate(iso);
+  };
+  const changeTerms = (days: number) => {
+    remember();
+    setTerms(days);
+  };
+
+  // ⌘Z / Ctrl+Z undoes the last change; inside a text field the field's own undo runs first.
+  const undoRef = useRef(undo);
+  useEffect(() => {
+    undoRef.current = undo;
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
+      const t = e.target as HTMLElement | null;
+      if (t instanceof HTMLInputElement && t.type === 'text' && t.value) return;
+      e.preventDefault();
+      undoRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const shownCount = lines.filter((l) => !offsetIds.has(l.id)).length;
+
+  const th = { py: 1.25, px: 1, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
+  const td = { py: 1.25, px: 1, fontSize: 13, lineHeight: '20px', color: colors.ink800, verticalAlign: 'middle' } as const;
+  const num = { ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const;
+  const del = (id: string, label: string) => (
+    <Tooltip title={`Remove ${label}`}>
+      <IconButton className="row-delete" size="small" aria-label={`Remove ${label}`} onClick={() => remove(id)} sx={{ width: 28, height: 28, color: colors.ink600, '&:hover': { color: colors.red, bgcolor: colors.redSoft } }}>
+        <DeleteOutlineRounded sx={{ fontSize: 18 }} />
+      </IconButton>
+    </Tooltip>
+  );
+  const inlineField = INLINE_EDIT_SX;
+
+  const save = () => {
+    const ids = billInvoiceIds(bill);
+    onSave({
+      billId: bill.id,
+      invoiceIds: ids,
+      billDate,
+      qbo: {
+        termsDays: terms,
+        dueDate: addDaysIso(billDate, terms),
+        memo: billMemo(bill, (id) => getInvoice(id)?.number ?? id),
+        vendor: bill.qbo?.vendor,
+        location: bill.qbo?.location,
+        mailingAddress: bill.qbo?.mailingAddress,
+        lines: lines.map((l) => ({ ...l, amount: round2(Number.isFinite(l.amount) ? l.amount : 0) })),
+      },
+    });
+  };
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+      {/* Header, with a rule that runs edge to edge under it. */}
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, px: 3, py: 2, borderBottom: `1px solid ${colors.line}`, flexShrink: 0 }}>
+        <Typography component="h2" sx={{ fontSize: 20, fontWeight: 700, lineHeight: '28px', color: colors.ink }}>
+          Edit Bill <Box component="span" sx={{ color: colors.ink600, fontWeight: 500 }}>{displayId}</Box>
+        </Typography>
+        <Tooltip title="Close">
+          <IconButton onClick={onClose} aria-label="Close" size="small" sx={iconBtnSx}>
+            <CloseRounded fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      </Box>
+
+      <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        <BillHeaderB
+          bill={bill}
+          invoices={invoices}
+          franchise={franchise}
+          franchiseName={franchiseName}
+          split
+          edit={{ billDate, onBillDate: changeBillDate, terms, onTerms: changeTerms, total, mismatch }}
+        />
+
+        <Box component="section" sx={{ px: 3, py: 3 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 2 }}>
+            <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
+              <Typography component="h3" sx={{ fontSize: 16, fontWeight: 700, lineHeight: '24px', color: colors.ink }}>
+                Line items
+              </Typography>
+              <StatusChip tone="neutral" label={shownCount} />
+            </Box>
+          </Box>
+
+          <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr>
+                <Box component="th" sx={{ ...th, width: 28, borderBottom: 'none' }}>#</Box>
+                <Box component="th" sx={{ ...th, width: '46%' }}>Description</Box>
+                <Box component="th" sx={th}>Account</Box>
+                <Box component="th" sx={{ ...th, width: 110, textAlign: 'right' }}>Amount</Box>
+                <Box component="th" sx={{ ...th, width: 40 }} aria-label="Remove" />
+              </tr>
+            </thead>
+            <tbody>
+              {invoices.map((inv, gi) => {
+                const own = lines.filter((l) => l.invoiceId === inv.id && !offsetIds.has(l.id));
+                const rule = gi === invoices.length - 1 ? 'none' : `1px solid ${colors.line}`;
+                return (
+                  <Fragment key={inv.id}>
+                    {/* Invoice row: shown as in the bill panel (not a link here); + adds a line to this invoice. */}
+                    <tr>
+                      <Box component="td" sx={{ ...td, color: colors.ink600, borderBottom: 'none', verticalAlign: 'top', pt: 1.75 }}>
+                        {gi + 1}.
+                      </Box>
+                      <Box component="td" colSpan={2} sx={{ ...td, borderBottom: own.length ? 'none' : rule, pt: 1.5 }}>
+                        <Tooltip title={companyName(inv.companyId)} placement="top-start">
+                          <span>
+                            <StatusChip tone="neutral" label={inv.number} />
+                          </span>
+                        </Tooltip>
+                      </Box>
+                      <Box component="td" sx={{ ...num, fontWeight: 600, color: colors.ink, borderBottom: own.length ? 'none' : rule, pt: 1.5 }}>
+                        {formatMoney(shareOf.get(inv.id) ?? invoiceGross(inv))}
+                      </Box>
+                      <Box component="td" sx={{ ...td, borderBottom: own.length ? 'none' : rule, pt: 1.5, textAlign: 'right' }}>
+                        <Tooltip title={`Add a line to ${inv.number}`}>
+                          <IconButton
+                            size="small"
+                            aria-label={`Add a line to ${inv.number}`}
+                            onClick={() => addLine(inv)}
+                            sx={{ width: 28, height: 28, color: colors.ink600, '&:hover': { color: colors.greenText, bgcolor: colors.greenTextSoft } }}
+                          >
+                            <AddRounded sx={{ fontSize: 18 }} />
+                          </IconButton>
+                        </Tooltip>
+                      </Box>
+                    </tr>
+                    {own.map((l, i) => {
+                      const end = i === own.length - 1;
+                      const b = end ? rule : 'none';
+                      const isAdded = addedIds.has(l.id);
+                      const label = isAdded ? 'this line' : `${lineLabel(l, f)} for ${inv.number}`;
+                      const pad = { py: 0.5, pb: end ? 1.5 : 0.5, borderBottom: b };
+                      return (
+                        // The delete icon shows only on the hovered row (or when tabbed to).
+                        <Box
+                          component="tr"
+                          key={l.id}
+                          sx={{
+                            '& .row-delete': { opacity: 0, transition: 'opacity 120ms ease' },
+                            '&:hover .row-delete, & .row-delete:focus-visible': { opacity: 1 },
+                          }}
+                        >
+                          <Box component="td" sx={{ ...td, borderBottom: b }} />
+                          <Box component="td" sx={{ ...td, ...pad, color: colors.ink500 }}>
+                            {isAdded ? (
+                              <TextField
+                                fullWidth
+                                size="small"
+                                placeholder="Description"
+                                value={l.description}
+                                onChange={(e) => update(l.id, { description: e.target.value })}
+                                slotProps={{
+                                  htmlInput: { 'aria-label': 'Description' },
+                                  input: { endAdornment: <EditOutlined className="hover-cue" aria-hidden /> },
+                                }}
+                                sx={{ ...inlineField, ml: -1 }}
+                              />
+                            ) : (
+                              // Comes from the invoice, so it can't be edited here.
+                              lineLabel(l, f)
+                            )}
+                          </Box>
+                          <Box component="td" sx={{ ...td, ...pad }}>
+                            <AccountSelect
+                              value={l.account}
+                              onChange={(account) => update(l.id, { account })}
+                              options={accountOptions(f)}
+                              ariaLabel={`Account for ${label}`}
+                              sx={{ ...inlineField, ml: -1 }}
+                            />
+                          </Box>
+                          <Box component="td" sx={{ ...td, ...pad }}>
+                            <MoneyInput
+                              value={l.amount}
+                              onChange={(amount) => update(l.id, { amount })}
+                              ariaLabel={`Amount for ${label}`}
+                              sx={{ ...inlineField, mr: -1 }}
+                            />
+                          </Box>
+                          <Box component="td" sx={{ ...td, ...pad, textAlign: 'right' }}>
+                            {del(l.id, label)}
+                          </Box>
+                        </Box>
+                      );
+                    })}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </Box>
+        </Box>
+      </Box>
+
+      {/* View A's summary strip, with the bill total from the edited lines. */}
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', borderTop: `1px solid ${colors.line}`, flexShrink: 0 }}>
+        {[
+          { label: 'Invoice total', value: formatMoney(bill.gross), tone: colors.ink },
+          { label: 'Royalty & fees', value: signedMoney(-round2(bill.royalty + bill.fees + (bill.service ?? 0))), tone: colors.ink },
+          { label: 'Bill total', value: formatMoney(total), tone: mismatch ? colors.red : colors.greenText },
+        ].map((c, i) => (
+          <Box key={c.label} sx={{ px: 3, py: 1.5, minWidth: 0, ...(i > 0 && { borderLeft: `1px solid ${colors.line}` }), ...(i === 2 && { bgcolor: colors.surfaceAlt }) }}>
+            <Typography noWrap sx={{ fontSize: 12, lineHeight: '22px', color: colors.ink600 }}>{c.label}</Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.25 }}>
+              <Typography noWrap sx={{ fontSize: 24, fontWeight: 700, lineHeight: '32px', letterSpacing: '-0.01em', color: c.tone, fontVariantNumeric: 'tabular-nums' }}>
+                {c.value}
+              </Typography>
+              {i === 2 && mismatch && (
+                <Tooltip title={mismatch}>
+                  <InfoOutlined aria-label={mismatch} sx={{ fontSize: 18, color: colors.red }} />
+                </Tooltip>
+              )}
+            </Box>
+          </Box>
+        ))}
+      </Box>
+
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1.5, px: 3, py: 2, borderTop: `1px solid ${colors.line}`, flexShrink: 0 }}>
+        {/* Undo (also ⌘Z / Ctrl+Z) and Reset sit apart from Cancel and Save. */}
+        <Box sx={{ display: 'flex', gap: 1, mr: 'auto' }}>
+          <Tooltip title={history.length ? 'Undo the last change (⌘Z)' : 'Nothing to undo'}>
+            <span>
+              <Button
+                variant="outlined"
+                disabled={!history.length}
+                onClick={undo}
+                sx={OUTLINE_BTN_SX}
+              >
+                Undo
+              </Button>
+            </span>
+          </Tooltip>
+          <Tooltip title={dirty ? 'Discard every change and start again from the saved bill' : 'No changes to reset'}>
+            <span>
+              <Button
+                variant="outlined"
+                disabled={!dirty}
+                onClick={reset}
+                sx={OUTLINE_BTN_SX}
+              >
+                Reset
+              </Button>
+            </span>
+          </Tooltip>
+        </Box>
+        <Button
+          variant="outlined"
+          onClick={onClose}
+          sx={{ height: 38, px: 1.75, borderRadius: '8px', borderColor: colors.line, color: colors.ink800, bgcolor: colors.paper, fontSize: 14, fontWeight: 500, textTransform: 'none', '&:hover': { borderColor: colors.line, bgcolor: colors.surface } }}
+        >
+          Cancel
+        </Button>
+        {/* Save only once something changed and the lines still add up to the invoices' payout. */}
+        <Tooltip title={mismatch ? 'The bill total must match the expected total before you can save.' : ''}>
+          <span>
+            <Button
+              variant="contained"
+              disabled={!dirty || !!mismatch}
+              onClick={save}
+              sx={{ height: 38, px: 1.75, borderRadius: '8px', fontSize: 14, fontWeight: 500, textTransform: 'none', boxShadow: 'none' }}
+            >
+              Save changes
+            </Button>
+          </span>
+        </Tooltip>
+      </Box>
+    </Box>
+  );
+}
+
+const ACCOUNT_CLEARING = '28000';
+
+/** Outlined secondary button (Undo, Reset), matching Cancel. */
+const OUTLINE_BTN_SX = {
+  height: 38,
+  px: 1.75,
+  borderRadius: '8px',
+  borderColor: colors.line,
+  color: colors.ink800,
+  bgcolor: colors.paper,
+  fontSize: 14,
+  fontWeight: 500,
+  textTransform: 'none',
+  '&:hover': { borderColor: colors.line, bgcolor: colors.surface },
+} as const;
+
+/** Amount field: shows "$73.75" at rest and the plain number while typing; edits reach the bill total as you type. */
+function MoneyInput({ value, onChange, ariaLabel, sx }: { value: number; onChange: (n: number) => void; ariaLabel: string; sx: object }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <TextField
+      size="small"
+      value={draft ?? formatMoney(Number.isFinite(value) ? value : 0)}
+      onFocus={() => setDraft(Number.isFinite(value) && value !== 0 ? String(value) : '')}
+      onBlur={() => setDraft(null)}
+      onChange={(e) => {
+        const text = e.target.value.replace(/[^0-9.-]/g, '');
+        setDraft(text);
+        const n = Number(text);
+        onChange(text === '' || text === '-' || !Number.isFinite(n) ? 0 : n);
+      }}
+      slotProps={{ htmlInput: { 'aria-label': ariaLabel, inputMode: 'decimal', style: { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } } }}
+      sx={sx}
+    />
+  );
+}
+
+/** The bill's lines as saved, without ids, to tell whether anything was edited. */
+function initialLinesKey(bill: Bill, invoices: Invoice[], f: Parameters<typeof allBillLines>[2]) {
+  return allBillLines(bill, invoices, f).groups.flatMap((g) =>
+    g.lines.map((l) => ({ invoiceId: g.invoice.id, customerId: g.invoice.companyId, account: l.account.code, description: l.qboDescription, amount: l.amount })),
   );
 }

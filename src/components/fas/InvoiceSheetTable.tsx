@@ -7,7 +7,7 @@ import Box from '@mui/material/Box';
 import type { Bill, Invoice, PayableBreakdown } from '../../types/fas';
 import { StatusChip, type StatusTone } from '../ui/StatusChip';
 import { computePayable, formatDateShort, invoiceGross, round2 } from '../../utils/payable';
-import { PAYOUT_META, PAYOUT_META_E, periodLabel, rateLabel, rateLabelE, weekEnding, type Payout } from './sheetFormat';
+import { PAYOUT_META, PAYOUT_META_E, periodLabel, rateColE, rateLabel, rateLabelE, weekEnding, type Payout } from './sheetFormat';
 import { billInvoiceIds } from '../../utils/bills';
 import { colors } from '../../theme/tokens';
 import { PlainFilter, SheetSearch } from './SheetFilters';
@@ -15,6 +15,9 @@ import { CellLink } from './CellLink';
 import { invoiceNumberCompact, invoiceNumberQbo } from '../../utils/ledger';
 import { SheetTable, type SheetColumn } from './SheetTable';
 import { RowActionGroup, RowIcon } from './RowActionGroup';
+import { SheetEmpty } from './SheetEmpty';
+import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
+import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 
 type Billing = 'toBill' | 'partial' | 'unpaid' | 'billed';
 const BILLING_META: Record<Billing, { label: string; tone: StatusTone }> = {
@@ -23,12 +26,13 @@ const BILLING_META: Record<Billing, { label: string; tone: StatusTone }> = {
   unpaid: { label: 'Awaiting payment', tone: 'neutral' },
   billed: { label: 'Billed', tone: 'success' },
 };
-/** Layout E: one word each; "Waiting" is an invoice the customer has not paid yet, so it cannot be billed. */
+/** Layout E: only Billed (on a bill, fully or in part) or Unbilled (no bill yet, paid or not). */
 const BILLING_META_E: Record<Billing, { label: string; tone: StatusTone }> = {
+  // Unbilled is amber; the Unpaid invoice status beside it is yellow, so the two still read apart.
   toBill: { label: 'Unbilled', tone: 'warning' },
-  partial: { label: 'Partial', tone: 'info' },
-  unpaid: { label: 'Waiting', tone: 'neutral' },
-  billed: { label: 'Billed', tone: 'success' },
+  partial: { label: 'Billed', tone: 'info' },
+  unpaid: { label: 'Unbilled', tone: 'warning' },
+  billed: { label: 'Billed', tone: 'info' },
 };
 const BILLING_ORDER: Billing[] = ['toBill', 'partial', 'unpaid', 'billed'];
 
@@ -53,6 +57,8 @@ type Props = {
   activeId?: string | null;
   /** Layout E: "Amount" instead of "Gross", and territory / service fee columns always offered in Customize. */
   layoutE?: boolean;
+  /** "Other": no Royalty, Territory or Service columns. */
+  feeless?: boolean;
   /** Layout E: the Export menu, placed right of Customize. */
   toolbarEnd?: ReactNode;
   /** Layout E: the row's check-mark action; approves a paid, unbilled invoice by creating its bill. */
@@ -61,7 +67,9 @@ type Props = {
 
 /** Layout E leads with QuickBooks' invoice list: date and number (pinned), customer, amount, franchise, status. */
 // Layout E default order: Customer, Amount, Payable, Royalty, Territory, Billing status, then Action.
-const PRIORITY_E = ['customer', 'gross', 'tax', 'share', 'royalty', 'territory', 'service', 'billing', 'payment', 'payout'];
+/** Fee columns dropped for "Other" (no franchise rates; each invoice carries its own). */
+const FEE_COLUMN_IDS = new Set(['royalty', 'territory', 'service', 'retained']);
+const PRIORITY_E = ['customer', 'gross', 'tax', 'share', 'royalty', 'territory', 'service', 'payment', 'billing', 'payout'];
 
 /**
  * One half of the row's action group. The group follows the Signal prototypes' segmented actions
@@ -74,9 +82,10 @@ const daysSince = (iso: string, today: string) =>
 function paymentOf(inv: Invoice, today = todayIso()): { label: string; tone: StatusTone; tip?: string } {
   if (inv.paidStatus === 'paid') return { label: 'Paid', tone: 'success' };
   const late = inv.dueDate ? daysSince(inv.dueDate, today) : 0;
+  // Only two statuses; how late an unpaid invoice is shows in its tooltip.
   return late > 0
-    ? { label: 'Overdue', tone: 'error', tip: `Overdue ${late} ${late === 1 ? 'day' : 'days'} (due ${formatDateShort(inv.dueDate)})` }
-    : { label: 'Unpaid', tone: 'warning' };
+    ? { label: 'Unpaid', tone: 'yellow', tip: `Overdue ${late} ${late === 1 ? 'day' : 'days'} (due ${formatDateShort(inv.dueDate)})` }
+    : { label: 'Unpaid', tone: 'yellow' };
 }
 
 const chip = (meta: { label: string; tone: StatusTone }) => <StatusChip tone={meta.tone} label={meta.label} />;
@@ -95,6 +104,7 @@ export function InvoiceSheetTable({
   onRowClick,
   activeId,
   layoutE = false,
+  feeless = false,
   toolbarEnd,
   onApprove,
 }: Props) {
@@ -103,6 +113,11 @@ export function InvoiceSheetTable({
   const [search, setSearch] = useState('');
   const [show, setShow] = useState<'' | Billing>('');
   const [payoutFilter, setPayoutFilter] = useState<'' | Payout>('');
+  /** Layout E: filter by whether the customer has paid the invoice. */
+  // Layout E opens on paid invoices (the ones that can be billed).
+  const [paidFilter, setPaidFilter] = useState<'' | 'paid' | 'unpaid'>(layoutE ? 'paid' : '');
+  /** Layout E: on a bill or not. Unbilled = no bill yet (paid or not); Billed = on at least one bill (incl. partly billed). */
+  const [billedFilter, setBilledFilter] = useState<'' | 'unbilled' | 'billed'>('');
   const payoutMeta = layoutE ? PAYOUT_META_E : PAYOUT_META;
   const billingMeta = layoutE ? BILLING_META_E : BILLING_META;
 
@@ -138,10 +153,25 @@ export function InvoiceSheetTable({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows
-      .filter((r) => (!show || r.billing === show) && (!payoutFilter || r.payout === payoutFilter))
-      .filter((r) => !q || `${r.inv.number} ${shownNumber(r.inv.number)} ${r.customer}`.toLowerCase().includes(q))
+      .filter(
+        (r) =>
+          (!show || r.billing === show) &&
+          (!payoutFilter || r.payout === payoutFilter) &&
+          (!paidFilter || r.inv.paidStatus === paidFilter) &&
+          (!billedFilter || (billedFilter === 'billed') === (r.bills > 0)),
+      )
+      // Accountants look an invoice up by its number, the customer, or the amount on a payment or statement.
+      .filter((r) => {
+        if (!q) return true;
+        const amount = r.split.gross.toFixed(2);
+        const amountQ = q.replace(/[$,\s]/g, '');
+        return (
+          `${r.inv.number} ${shownNumber(r.inv.number)} ${r.customer}`.toLowerCase().includes(q) ||
+          (/^\d+(\.\d*)?$/.test(amountQ) && amount.startsWith(amountQ))
+        );
+      })
       .sort((a, b) => b.inv.invoiceDate.localeCompare(a.inv.invoiceDate) || a.inv.number.localeCompare(b.inv.number));
-  }, [rows, show, payoutFilter, search, shownNumber]);
+  }, [rows, show, payoutFilter, paidFilter, billedFilter, search, shownNumber]);
 
   // A fee column only exists when that fee applies somewhere in this franchise.
   const columns = useMemo<SheetColumn<Row>[]>(() => {
@@ -181,11 +211,9 @@ export function InvoiceSheetTable({
       layoutE && { id: 'tax', label: 'Tax', money: true, defaultVisible: false, value: (r) => round2(r.inv.lineItems.reduce((t, li) => t + li.tax, 0)) },
       layoutE
         ? {
-            // Layout E: one word, with Overdue (and how long) once an unpaid invoice passes its due date.
+            // Layout E: Paid or Unpaid; an unpaid invoice past its due date says how late in the tooltip.
             id: 'payment',
             label: 'Invoice status',
-            // Hidden by default; turn it on in Customize.
-            defaultVisible: false,
             value: (r) => paymentOf(r.inv).label,
             render: (r) => {
               const p = paymentOf(r.inv);
@@ -199,14 +227,13 @@ export function InvoiceSheetTable({
             },
           }
         : { id: 'payment', label: 'Payment status', value: (r) => (r.inv.paidStatus === 'paid' ? 'Paid' : 'Unpaid'), render: (r) => chip(r.inv.paidStatus === 'paid' ? { label: 'Paid', tone: 'success' } : { label: 'Unpaid', tone: 'warning' }) },
-      { id: 'share', label: layoutE ? 'Payable' : 'Franchise share', money: true, strong: true, value: (r) => r.split.payable },
-      has('royaltyPct') && { id: 'royalty', label: rl('Royalty', pcts('royaltyPct')), money: true, value: (r) => r.split.royalty },
-      // Layout E keeps the fee columns available (hidden in Customize when the fee is 0% everywhere).
-      // Layout E always shows the territory fee, even at 0%.
+      { id: 'share', label: layoutE ? 'Franchise' : 'Franchise share', money: true, strong: true, value: (r) => r.split.payable },
+      has('royaltyPct') && { id: 'royalty', ...(layoutE ? rateColE('Royalty', pcts('royaltyPct')) : { label: rl('Royalty', pcts('royaltyPct')) }), money: true, value: (r) => r.split.royalty },
+      // Layout E keeps the fee columns available in Customize, but shows Territory by default only when the franchise charges it.
       layoutE
-        ? { id: 'territory', label: rateLabelE('Territory', pcts('feePct')), money: true, value: (r) => r.split.fees }
+        ? { id: 'territory', ...rateColE('Territory', pcts('feePct')), money: true, defaultVisible: has('feePct'), value: (r) => r.split.fees }
         : has('feePct') && { id: 'territory', label: rateLabel('Territory', pcts('feePct')), money: true, value: (r) => r.split.fees },
-      (layoutE || has('serviceFeePct')) && { id: 'service', label: layoutE ? rateLabelE('Service', pcts('serviceFeePct')) : rateLabel('Service fee', pcts('serviceFeePct')), money: true, defaultVisible: !layoutE || has('serviceFeePct'), value: (r) => r.split.service },
+      (layoutE || has('serviceFeePct')) && { id: 'service', ...(layoutE ? rateColE('Service', pcts('serviceFeePct')) : { label: rateLabel('Service fee', pcts('serviceFeePct')) }), money: true, defaultVisible: !layoutE || has('serviceFeePct'), value: (r) => r.split.service },
       !layoutE && {
         id: 'retained',
         label: rateLabel('Royalty & fees', keptPct),
@@ -228,30 +255,32 @@ export function InvoiceSheetTable({
           const approveTip = canApprove
             ? `Approve ${no} and create its bill`
             : r.billing === 'unpaid'
-              ? 'Waiting for the customer to pay'
+              ? "The customer hasn't paid this invoice yet"
               : 'Already billed';
           return (
             <RowActionGroup label={`Actions for ${no}`}>
-              <RowIcon label={`View ${no}`} hoverColor={colors.ink} hoverBg={colors.paper} onClick={() => onRowClick(r.inv.id)}>
-                <VisibilityOutlined />
-              </RowIcon>
+              {/* Approve first, then View (matches the Bills tab: action, then the secondary icon). */}
               <RowIcon label={approveTip} hoverColor={colors.greenText} hoverBg={colors.greenTextSoft} disabled={!canApprove} onClick={() => onApprove?.(r.inv.id)}>
                 <CheckRounded />
+              </RowIcon>
+              <RowIcon label={`View ${no}`} hoverColor={colors.ink} hoverBg={colors.paper} onClick={() => onRowClick(r.inv.id)}>
+                <VisibilityOutlined />
               </RowIcon>
             </RowActionGroup>
           );
         },
       },
     ];
-    const kept = cols.filter((c): c is SheetColumn<Row> => !!c);
+    const kept = cols.filter((c): c is SheetColumn<Row> => !!c && !(feeless && FEE_COLUMN_IDS.has(c.id)));
     if (!layoutE) return kept;
     const rank = (id: string) => (id === 'actions' ? PRIORITY_E.length + 1 : PRIORITY_E.includes(id) ? PRIORITY_E.indexOf(id) : PRIORITY_E.length);
     return kept.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c.id) - rank(b.c.id) || a.i - b.i).map(({ c }) => c);
-  }, [rows, layoutE, payoutMeta, billingMeta, shownNumber, onApprove, onRowClick]);
+  }, [rows, layoutE, feeless, payoutMeta, billingMeta, shownNumber, onApprove, onRowClick]);
 
   const pinned: SheetColumn<Row>[] = [
     // Layout E: QuickBooks' own column names (Date, No.).
-    { id: 'date', label: 'Invoice date', width: 120, value: (r) => formatDateShort(r.inv.invoiceDate) },
+    // Layout E: the date leads the row in bold ink, like the Bills tab's Bill date.
+    { id: 'date', label: 'Invoice date', width: 120, ...(layoutE && { weight: 600, color: colors.ink }), value: (r) => formatDateShort(r.inv.invoiceDate) },
     {
       id: 'num',
       label: 'Invoice #',
@@ -279,7 +308,48 @@ export function InvoiceSheetTable({
       hideExport={layoutE}
       toolbarEnd={toolbarEnd}
       customizeAs={layoutE ? 'drawer' : 'dialog'}
-      emptyText="No invoices match this view."
+      emptyText={
+        !layoutE ? (
+          'No invoices match this view.'
+        ) : search.trim() ? (
+          <SheetEmpty
+            icon={<SearchOffRounded />}
+            title={`No results for "${search.trim()}"`}
+            description="Check the invoice number, customer name or amount and try again."
+            action={{ label: 'Clear search', onClick: () => setSearch('') }}
+          />
+        ) : billedFilter ? (
+          <SheetEmpty
+            icon={<ReceiptLongOutlined />}
+            title="No invoices match these filters"
+            description="Try a different filter, or clear them to see every invoice."
+            action={{
+              label: 'Clear filters',
+              onClick: () => {
+                setBilledFilter('');
+                setPaidFilter('');
+              },
+            }}
+          />
+        ) : paidFilter ? (
+          <SheetEmpty
+            icon={<ReceiptLongOutlined />}
+            title={paidFilter === 'unpaid' ? 'No unpaid invoices' : 'No paid invoices'}
+            description={
+              paidFilter === 'unpaid'
+                ? 'Customers have paid every invoice in this period.'
+                : 'Paid invoices show here once customers pay.'
+            }
+            action={{ label: 'Show all invoices', onClick: () => setPaidFilter('') }}
+          />
+        ) : (
+          <SheetEmpty
+            icon={<ReceiptLongOutlined />}
+            title="No invoices yet"
+            description="Invoices from QuickBooks show here for the selected period."
+          />
+        )
+      }
       onRowClick={(r) => onRowClick(r.inv.id)}
       isActive={(r) => r.inv.id === activeId}
       selection={{
@@ -291,16 +361,41 @@ export function InvoiceSheetTable({
       }}
       filters={
         <>
-          <SheetSearch value={search} onChange={setSearch} placeholder="Search invoice or customer" />
-          <PlainFilter
-            ariaLabel="Billing"
-            value={show}
-            onChange={setShow}
-            options={[
-              { value: '' as const, label: 'All billing', count: rows.length },
-              ...BILLING_ORDER.map((k) => ({ value: k, label: billingMeta[k].label, count: count((r) => r.billing === k) })),
-            ]}
-          />
+          <SheetSearch value={search} onChange={setSearch} placeholder={layoutE ? 'Search invoice, customer or amount' : 'Search invoice or customer'} />
+          {layoutE ? (
+            <>
+            <PlainFilter
+              ariaLabel="Payment"
+              value={paidFilter}
+              onChange={setPaidFilter}
+              options={[
+                { value: '' as const, label: 'All invoices', count: rows.length },
+                { value: 'paid' as const, label: 'Paid invoices', count: count((r) => r.inv.paidStatus === 'paid') },
+                { value: 'unpaid' as const, label: 'Unpaid invoices', count: count((r) => r.inv.paidStatus !== 'paid') },
+              ]}
+            />
+            <PlainFilter
+              ariaLabel="Billing"
+              value={billedFilter}
+              onChange={setBilledFilter}
+              options={[
+                { value: '' as const, label: 'All billing', count: rows.length },
+                { value: 'unbilled' as const, label: 'Unbilled invoices', count: count((r) => r.bills === 0) },
+                { value: 'billed' as const, label: 'Billed invoices', count: count((r) => r.bills > 0) },
+              ]}
+            />
+            </>
+          ) : (
+            <PlainFilter
+              ariaLabel="Billing"
+              value={show}
+              onChange={setShow}
+              options={[
+                { value: '' as const, label: 'All billing', count: rows.length },
+                ...BILLING_ORDER.map((k) => ({ value: k, label: billingMeta[k].label, count: count((r) => r.billing === k) })),
+              ]}
+            />
+          )}
           {!layoutE && (
             <PlainFilter
               ariaLabel="Payout"

@@ -2,8 +2,6 @@ import { useState, type ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Drawer from '@mui/material/Drawer';
-import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
 import MenuItem from '@mui/material/MenuItem';
 import Snackbar from '@mui/material/Snackbar';
@@ -13,18 +11,14 @@ import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import AddRounded from '@mui/icons-material/AddRounded';
-import CloseRounded from '@mui/icons-material/CloseRounded';
-import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
-import EditOutlined from '@mui/icons-material/EditOutlined';
 import { AppShell } from '../components/layout/AppShell';
 import { WorkspaceBody, WorkspaceShell } from '../components/ui/WorkspaceShell';
 import { AuditLogList, DataTable, type DataColumn } from '../components/fas';
 import { filterSelectProps } from '../components/fas/filterSelect';
-import { rowActionSx } from '../components/fas/rowActions';
-import { DrawerFooter } from '../components/fas/DrawerFooter';
+import { FranchiseConfigDrawer, type OverrideDraft } from '../components/fas/FranchiseConfigDrawer';
 import { useFas } from '../state/fasStore';
-import type { FeeOverride } from '../types/fas';
+import type { Franchise } from '../types/fas';
+import { StatusChip } from '../components/ui/StatusChip';
 import { colors, radius, shadows } from '../theme/tokens';
 import { polish } from '../theme/polish';
 
@@ -49,24 +43,12 @@ const tabsSx = {
   },
 } as const;
 
+/** "15%" for a percentage rate, "$12.50" for a flat amount per invoice. */
+const rateText = (value: number, type?: string) => (type === 'amount' ? `$${value.toFixed(2)}` : `${value}%`);
+
 function clampPct(n: number) {
   if (Number.isNaN(n)) return 0;
   return Math.min(100, Math.max(0, Math.round(n * 10) / 10));
-}
-
-/** Uppercase group label + content, separated by a full-width divider; 24px drawer gutter (SoT §8). */
-function Section({ title, description, children, last }: { title: string; description?: string; children: ReactNode; last?: boolean }) {
-  return (
-    <Box sx={{ px: 3, py: 3, borderBottom: last ? 'none' : `1px solid ${colors.line}` }}>
-      <Typography
-        sx={{ fontSize: 12, fontWeight: 600, lineHeight: '18px', letterSpacing: '0.04em', textTransform: 'uppercase', color: polish.headText }}
-      >
-        {title}
-      </Typography>
-      {description && <Typography sx={{ fontSize: 13, color: colors.ink600, mt: 0.5 }}>{description}</Typography>}
-      <Box sx={{ mt: 1 }}>{children}</Box>
-    </Box>
-  );
 }
 
 /**
@@ -135,34 +117,33 @@ type SectionKey = 'overrides' | 'defaults' | 'profile' | 'access' | 'audit';
 /** Top tabs group the settings; each tab has its own left-hand section list. */
 const NAV: { label: string; items: { key: SectionKey; label: string; description: string }[] }[] = [
   {
-    label: 'Fee rules',
+    label: 'Configuration',
     items: [
-      { key: 'overrides', label: 'Franchise overrides', description: '' },
-      { key: 'defaults', label: 'Brand-wide defaults', description: 'Royalty and territory fee used when a franchise has no override.' },
+      { key: 'overrides', label: 'Franchises', description: '' },
+      { key: 'defaults', label: 'Brand-wide defaults', description: 'Royalty and territory rates used when a franchise has no override.' },
     ],
   },
   {
     label: 'Account',
     items: [
       { key: 'profile', label: 'Profile', description: 'Shown on audit entries and exported reports.' },
-      { key: 'access', label: 'Access', description: 'Who can view or change fee rules.' },
+      { key: 'access', label: 'Access', description: 'Who can view or change rates.' },
     ],
   },
   {
     label: 'Audit log',
-    items: [{ key: 'audit', label: 'Activity', description: 'Every change to fee rules, profile and access.' }],
+    items: [{ key: 'audit', label: 'Activity', description: 'Every change to rates, profile and access.' }],
   },
 ];
 
 function ReadOnlyNote() {
   return (
     <Alert severity="info" sx={{ mb: 1.5 }}>
-      You have read-only access to fee settings. Ask an admin for write access.
+      You have read-only access to rate settings. Ask an admin for write access.
     </Alert>
   );
 }
 
-type OverrideDraft = Omit<FeeOverride, 'id'> & { id?: string };
 
 export default function SettingsPage() {
   const {
@@ -170,7 +151,7 @@ export default function SettingsPage() {
     setFeeDefaults,
     feeOverrides,
     upsertFeeOverride,
-    removeFeeOverride,
+    setFranchiseTerms,
     franchises,
     audit,
     profile,
@@ -189,8 +170,6 @@ export default function SettingsPage() {
   const [drawer, setDrawer] = useState<OverrideDraft | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const readOnly = settingsAccess === 'read';
-  // Settings always renders under the design-audit theme (AppShell), but this component sits above the provider.
-  const rowAction = rowActionSx(true);
 
   const franchiseName = (id: string) => franchises.find((f) => f.id === id)?.name ?? id;
   const overriddenIds = new Set(feeOverrides.map((o) => o.franchiseId));
@@ -199,65 +178,36 @@ export default function SettingsPage() {
     defaults.royaltyPct !== feeDefaults.royaltyPct || defaults.feePct !== feeDefaults.feePct;
   const profileDirty = profileDraft.name !== profile.name || profileDraft.email !== profile.email;
 
-  const newOverride = (): OverrideDraft => {
-    const fr = franchises.find((f) => !overriddenIds.has(f.id)) ?? franchises[0];
-    return {
-      franchiseId: fr?.id ?? '',
-      territory: fr?.territory ?? '',
-      royaltyPct: feeDefaults.royaltyPct,
-      feePct: feeDefaults.feePct,
-    };
+  /** A franchise's own configuration: its franchise-level override if it has one, else its rates as they stand. */
+  const configOf = (f: Franchise): OverrideDraft => {
+    const o = feeOverrides.find((x) => x.franchiseId === f.id && !x.territory) ?? feeOverrides.find((x) => x.franchiseId === f.id);
+    return o
+      ? { ...o }
+      : { franchiseId: f.id, royaltyPct: f.royaltyPct ?? feeDefaults.royaltyPct, feePct: f.feePct ?? feeDefaults.feePct, serviceFeePct: f.serviceFeePct ?? 0 };
   };
+  const ratesOf = (f: Franchise) => configOf(f);
 
-  const overrideColumns: DataColumn<FeeOverride>[] = [
+  // Every franchise is listed; each one's configuration is edited, never added or removed here.
+  const franchiseColumns: DataColumn<Franchise>[] = [
     {
       key: 'franchise',
       label: 'Franchise',
-      value: (o) => franchiseName(o.franchiseId),
-      render: (o) => <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{franchiseName(o.franchiseId)}</Typography>,
+      value: (f) => f.name,
+      render: (f) => <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{f.name}</Typography>,
     },
-    { key: 'territory', label: 'Territory', value: (o) => o.territory || 'All territories' },
-    { key: 'royalty', label: 'Royalty', align: 'right', value: (o) => o.royaltyPct, render: (o) => `${o.royaltyPct}%` },
-    { key: 'fee', label: 'Territory fee', align: 'right', value: (o) => o.feePct, render: (o) => `${o.feePct}%` },
-    ...(readOnly
-      ? []
-      : [
-          {
-            key: 'actions',
-            label: 'Actions',
-            align: 'right' as const,
-            value: () => '',
-            render: (o: FeeOverride) => (
-              <Box sx={{ display: 'flex', gap: 0.75, justifyContent: 'flex-end' }} onClick={(e) => e.stopPropagation()}>
-                <Tooltip title="Edit override">
-                  <IconButton size="small" aria-label={`Edit ${franchiseName(o.franchiseId)} override`} sx={rowAction.sync} onClick={() => setDrawer({ ...o })}>
-                    <EditOutlined sx={{ fontSize: 16 }} />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title="Remove override">
-                  <IconButton
-                    size="small"
-                    aria-label={`Remove ${franchiseName(o.franchiseId)} override`}
-                    sx={rowAction.del}
-                    onClick={() => {
-                      removeFeeOverride(o.id);
-                      setToast(`Removed override for ${franchiseName(o.franchiseId)}`);
-                    }}
-                  >
-                    <DeleteOutlineRounded sx={{ fontSize: 16 }} />
-                  </IconButton>
-                </Tooltip>
-              </Box>
-            ),
-          },
-        ]),
+    { key: 'location', label: 'Location', value: (f) => f.territory || '—' },
+    { key: 'royalty', label: 'Royalty', align: 'right', value: (f) => ratesOf(f).royaltyPct, render: (f) => rateText(ratesOf(f).royaltyPct, ratesOf(f).royaltyType) },
+    { key: 'territory', label: 'Territory ($)', align: 'right', value: (f) => ratesOf(f).feePct, render: (f) => rateText(ratesOf(f).feePct, 'amount') },
+    {
+      key: 'source',
+      label: 'Rates',
+      value: (f) => (overriddenIds.has(f.id) ? 'Custom' : 'Brand defaults'),
+      render: (f) => <StatusChip tone={overriddenIds.has(f.id) ? 'info' : 'neutral'} label={overriddenIds.has(f.id) ? 'Custom' : 'Brand defaults'} />,
+    },
   ];
 
-  const franchiseOptions = Object.fromEntries([
-    ['', 'All'],
-    ...franchises.filter((f) => overriddenIds.has(f.id)).map((f) => [f.id, f.name]),
-  ]) as Record<string, string>;
-  const visibleOverrides = franchiseFilter ? feeOverrides.filter((o) => o.franchiseId === franchiseFilter) : feeOverrides;
+  const franchiseOptions = Object.fromEntries([['', 'All'], ...franchises.map((f) => [f.id, f.name])]) as Record<string, string>;
+  const visibleFranchises = franchiseFilter ? franchises.filter((f) => f.id === franchiseFilter) : franchises;
 
   const group = NAV[tab];
   const activeItem = group.items.find((i) => i.key === section) ?? group.items[0];
@@ -404,7 +354,7 @@ export default function SettingsPage() {
                   </Typography>
                   <Typography sx={{ fontSize: 14, lineHeight: '20px', color: colors.ink600, mt: 0.5 }}>
                     {activeItem.key === 'overrides'
-                      ? `Custom royalty and territory fee rates per franchise. ${onDefaults} of ${franchises.length} franchises use the brand-wide defaults.`
+                      ? `Rates and line items for each franchise. ${onDefaults} of ${franchises.length} franchises use the brand-wide rates.`
                       : activeItem.description}
                   </Typography>
                 </Box>
@@ -415,17 +365,13 @@ export default function SettingsPage() {
                 <Box sx={{ pt: 1 }}>
                   {readOnly && <ReadOnlyNote />}
                   <DataTable
-                    noun={['override', 'overrides']}
-                    columns={overrideColumns}
-                    rows={visibleOverrides}
-                    rowKey={(o) => o.id}
-                    exportName="fee-overrides.csv"
-                    emptyText={
-                      franchiseFilter
-                        ? 'No overrides for this franchise.'
-                        : 'No overrides yet — every franchise uses the brand-wide defaults.'
-                    }
-                    onRowClick={readOnly ? undefined : (o) => setDrawer({ ...o })}
+                    noun={['franchise', 'franchises']}
+                    columns={franchiseColumns}
+                    rows={visibleFranchises}
+                    rowKey={(f) => f.id}
+                    exportName="franchise-configuration.csv"
+                    emptyText="No franchises."
+                    onRowClick={readOnly ? undefined : (f) => setDrawer(configOf(f))}
                     hideCustomize
                     insetX={0}
                     filters={
@@ -443,19 +389,6 @@ export default function SettingsPage() {
                         ))}
                       </TextField>
                     }
-                    toolbarActions={
-                      !readOnly && (
-                        <Button
-                          variant="outlined"
-                          color="secondary"
-                          size="small"
-                          startIcon={<AddRounded />}
-                          onClick={() => setDrawer(newOverride())}
-                        >
-                          Add override
-                        </Button>
-                      )
-                    }
                   />
                 </Box>
               )}
@@ -471,9 +404,9 @@ export default function SettingsPage() {
                       onChange={(royaltyPct) => setDefaults((d) => ({ ...d, royaltyPct }))}
                     />
                   </Row>
-                  <Row label="Territory fee">
+                  <Row label="Territory">
                     <PctInput
-                      ariaLabel="Default territory fee percent"
+                      ariaLabel="Default territory percent"
                       value={defaults.feePct}
                       disabled={readOnly}
                       onChange={(feePct) => setDefaults((d) => ({ ...d, feePct }))}
@@ -526,8 +459,8 @@ export default function SettingsPage() {
                     </Tooltip>
                   </Row>
                   <Row
-                    label="Fee settings access"
-                    hint="Read-only users can view fee rules but cannot change defaults or overrides."
+                    label="Rate settings access"
+                    hint="Read-only users can view rates but cannot change franchise configurations or defaults."
                   >
                     <TextField
                       select
@@ -538,7 +471,7 @@ export default function SettingsPage() {
                         setSettingsAccess(e.target.value as 'read' | 'write');
                         setToast('Access updated');
                       }}
-                      slotProps={{ htmlInput: { 'aria-label': 'Fee settings access' } }}
+                      slotProps={{ htmlInput: { 'aria-label': 'Rate settings access' } }}
                       sx={{ width: 200, '& .MuiOutlinedInput-root': fieldRootSx }}
                     >
                       <MenuItem value="write">Write</MenuItem>
@@ -558,114 +491,19 @@ export default function SettingsPage() {
         </WorkspaceBody>
       </WorkspaceShell>
 
-      <Drawer
-        anchor="right"
-        open={!!drawer}
+      <FranchiseConfigDrawer
+        draft={drawer}
+        onChange={setDrawer}
         onClose={() => setDrawer(null)}
-        PaperProps={{
-          sx: { width: { xs: '100%', md: '50vw' }, maxWidth: '100%', boxShadow: '-8px 0 24px rgba(16, 24, 40, 0.08)' },
+        onSave={(d) => {
+          const { termsDays: days, ...override } = d;
+          upsertFeeOverride({ ...override, territory: override.territory || undefined });
+          if (days !== undefined) setFranchiseTerms(d.franchiseId, days);
+          setToast(`${franchiseName(d.franchiseId)} configuration saved`);
+          setDrawer(null);
         }}
-      >
-        {drawer && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-            <Box
-              sx={{
-                px: 3,
-                py: 2.5,
-                borderBottom: `1px solid ${colors.line}`,
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'flex-start',
-                gap: 2,
-              }}
-            >
-              <Box>
-                <Typography sx={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' }}>
-                  {drawer.id ? 'Edit override' : 'Add override'}
-                </Typography>
-                <Typography sx={{ fontSize: 13, color: colors.ink600, mt: 0.5 }}>
-                  Defaults are {feeDefaults.royaltyPct}% royalty · {feeDefaults.feePct}% territory fee
-                </Typography>
-              </Box>
-              <Tooltip title="Close">
-                <IconButton
-                  onClick={() => setDrawer(null)}
-                  aria-label="Close"
-                  size="small"
-                  sx={{ width: 32, height: 32, border: `1px solid ${colors.line}`, borderRadius: `${polish.radius.md}px` }}
-                >
-                  <CloseRounded fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            </Box>
-
-            <Box sx={{ flex: 1, overflow: 'auto' }}>
-              <Section title="Franchise">
-                <Row label="Franchise">
-                  <TextField
-                    select
-                    size="small"
-                    value={drawer.franchiseId}
-                    disabled={!!drawer.id}
-                    onChange={(e) => {
-                      const fr = franchises.find((f) => f.id === e.target.value);
-                      setDrawer((d) => d && { ...d, franchiseId: e.target.value, territory: fr?.territory ?? '' });
-                    }}
-                    slotProps={{ htmlInput: { 'aria-label': 'Franchise' } }}
-                    sx={textFieldSx}
-                  >
-                    {franchises.map((f) => (
-                      <MenuItem key={f.id} value={f.id}>
-                        {f.name} · {f.territory}
-                        {overriddenIds.has(f.id) && f.id !== drawer.franchiseId ? ' (has override)' : ''}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                </Row>
-                <Row label="Territory" hint="Leave blank to apply to all of the franchise's territories.">
-                  <TextField
-                    size="small"
-                    value={drawer.territory ?? ''}
-                    onChange={(e) => setDrawer((d) => d && { ...d, territory: e.target.value })}
-                    slotProps={{ htmlInput: { 'aria-label': 'Territory' } }}
-                    sx={textFieldSx}
-                  />
-                </Row>
-              </Section>
-              <Section title="Fees" last>
-                <Row label="Royalty">
-                  <PctInput
-                    ariaLabel="Override royalty percent"
-                    value={drawer.royaltyPct}
-                    onChange={(royaltyPct) => setDrawer((d) => d && { ...d, royaltyPct })}
-                  />
-                </Row>
-                <Row label="Territory fee">
-                  <PctInput
-                    ariaLabel="Override territory fee percent"
-                    value={drawer.feePct}
-                    onChange={(feePct) => setDrawer((d) => d && { ...d, feePct })}
-                  />
-                </Row>
-              </Section>
-            </Box>
-
-            <DrawerFooter onCancel={() => setDrawer(null)}>
-              <Button
-                variant="contained"
-                disabled={!drawer.franchiseId}
-                onClick={() => {
-                  upsertFeeOverride({ ...drawer, territory: drawer.territory || undefined });
-                  setToast(`${drawer.id ? 'Updated' : 'Added'} override for ${franchiseName(drawer.franchiseId)}`);
-                  setDrawer(null);
-                }}
-              >
-                {drawer.id ? 'Save override' : 'Add override'}
-              </Button>
-            </DrawerFooter>
-          </Box>
-        )}
-      </Drawer>
+        franchises={franchises}
+      />
 
       <Snackbar open={Boolean(toast)} autoHideDuration={3000} onClose={() => setToast(null)} message={toast} />
     </AppShell>

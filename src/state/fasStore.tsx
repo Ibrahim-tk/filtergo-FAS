@@ -30,6 +30,7 @@ import type {
 } from '../types/fas';
 import { computePayable, invoiceGross, round2 } from '../utils/payable';
 import { billInvoiceIds } from '../utils/bills';
+import { isOtherFranchise } from '../utils/other';
 
 type FasState = {
   franchises: Franchise[];
@@ -59,6 +60,10 @@ type FasActions = {
    */
   updateBill: (input: { billId: string; invoiceIds: string[]; billDate: string; qbo: QboBillMeta }) => void;
   syncBills: (billIds: string[]) => void;
+  /** "Other" only: an unbilled invoice's own rates (franchise invoices follow their franchise). */
+  setInvoiceRates: (invoiceId: string, rates: FeeDefaults) => void;
+  /** Records that the customer paid these invoices; they leave open receivables and can be billed. */
+  markInvoicesPaid: (invoiceIds: string[]) => void;
   resyncBill: (billId: string) => void;
   /** Records that the franchise has been paid for these bills (set per invoice, never per bill). */
   markBillsPaid: (billIds: string[]) => void;
@@ -68,6 +73,8 @@ type FasActions = {
   setFeeDefaults: (next: FeeDefaults) => void;
   upsertFeeOverride: (override: Omit<FeeOverride, 'id'> & { id?: string }) => void;
   removeFeeOverride: (id: string) => void;
+  /** A franchise's payment terms in days (Net 10 when never set). */
+  setFranchiseTerms: (franchiseId: string, days: number) => void;
   setProfile: (profile: UserProfile) => void;
   setSettingsAccess: (access: SettingsAccess) => void;
   setIsAdmin: (isAdmin: boolean) => void;
@@ -345,7 +352,16 @@ function rateFor(
   const territory = inv.territory ? mine.find((o) => o.territory === inv.territory && !isFranchiseLevel(o, franchises)) : undefined;
   const franchise = mine.find((o) => isFranchiseLevel(o, franchises));
   const r = territory ?? franchise ?? defaults;
-  return { royaltyPct: r.royaltyPct, feePct: r.feePct, serviceFeePct: r.serviceFeePct ?? 0 };
+  // A flat amount becomes this invoice's percent of its own total (capped at the whole invoice).
+  const o = (territory ?? franchise) as FeeOverride | undefined;
+  const gross = 'lineItems' in inv ? invoiceGross(inv as Invoice) : 0;
+  const pct = (value: number, type?: string) =>
+    type === 'amount' ? (gross > 0 ? Math.min(100, round2((value / gross) * 100 * 100) / 100) : 0) : value;
+  return {
+    royaltyPct: pct(r.royaltyPct, o?.royaltyType),
+    feePct: pct(r.feePct, o?.feeType),
+    serviceFeePct: pct(r.serviceFeePct ?? 0, o?.serviceType),
+  };
 }
 
 function nextId(prefix: string) {
@@ -369,7 +385,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(true);
 
   const franchiseName = useCallback(
-    (id: string) => franchises.find((f) => f.id === id)?.name ?? id,
+    (id: string) => franchises.find((f) => f.id === id)?.name ?? (isOtherFranchise(id) ? 'Other' : id),
     [franchises],
   );
   const companyName = useCallback(
@@ -398,15 +414,44 @@ export function FasProvider({ children }: { children: ReactNode }) {
    */
   const applyRates = useCallback(
     (overrides: FeeOverride[], defaults: FeeDefaults) => {
-      setFranchises((prev) => prev.map((f) => ({ ...f, ...rateFor({ franchiseId: f.id }, overrides, defaults, prev) })));
+      // A franchise shows its percent rates; a rate set as a flat amount keeps the franchise's previous percent.
+      setFranchises((prev) =>
+        prev.map((f) => {
+          const r = rateFor({ franchiseId: f.id }, overrides, defaults, prev);
+          const o = overrides.find((x) => x.franchiseId === f.id && isFranchiseLevel(x, prev));
+          return {
+            ...f,
+            royaltyPct: o?.royaltyType === 'amount' ? f.royaltyPct : r.royaltyPct,
+            feePct: o?.feeType === 'amount' ? f.feePct : r.feePct,
+            serviceFeePct: o?.serviceType === 'amount' ? f.serviceFeePct : r.serviceFeePct,
+          };
+        }),
+      );
       setInvoices((prev) =>
         prev.map((inv) =>
-          inv.status === 'processed' ? inv : { ...inv, ...rateFor(inv, overrides, defaults, franchises) },
+          // "Other" invoices have no franchise rates; theirs are set one by one (setInvoiceRates).
+          inv.status === 'processed' || isOtherFranchise(inv.franchiseId) ? inv : { ...inv, ...rateFor(inv, overrides, defaults, franchises) },
         ),
       );
     },
     [franchises],
   );
+
+  /** "Other" only: sets an unbilled invoice's own royalty, territory and service rates. */
+  const setInvoiceRates = useCallback((invoiceId: string, rates: FeeDefaults) => {
+    setInvoices((prev) =>
+      prev.map((inv) =>
+        inv.id === invoiceId && isOtherFranchise(inv.franchiseId) && inv.status !== 'processed'
+          ? { ...inv, royaltyPct: rates.royaltyPct, feePct: rates.feePct, serviceFeePct: rates.serviceFeePct ?? 0 }
+          : inv,
+      ),
+    );
+  }, []);
+
+  const markInvoicesPaid = useCallback((invoiceIds: string[]) => {
+    const ids = new Set(invoiceIds);
+    setInvoices((prev) => prev.map((inv) => (ids.has(inv.id) && inv.paidStatus !== 'paid' ? { ...inv, paidStatus: 'paid' } : inv)));
+  }, []);
 
   const processInvoices = useCallback(
     (invoiceIds: string[]) => {
@@ -732,6 +777,10 @@ export function FasProvider({ children }: { children: ReactNode }) {
                   feePct: override.feePct,
                   serviceFeePct: override.serviceFeePct ?? o.serviceFeePct,
                   territory: override.territory ?? o.territory,
+                  presetLines: override.presetLines ?? o.presetLines,
+                  royaltyType: override.royaltyType ?? o.royaltyType,
+                  feeType: override.feeType ?? o.feeType,
+                  serviceType: override.serviceType ?? o.serviceType,
                 }
               : o,
           )
@@ -741,6 +790,10 @@ export function FasProvider({ children }: { children: ReactNode }) {
     },
     [feeDefaults, feeOverrides, franchises, pushAudit, applyRates],
   );
+
+  const setFranchiseTerms = useCallback((franchiseId: string, days: number) => {
+    setFranchises((prev) => prev.map((f) => (f.id === franchiseId ? { ...f, termsDays: days } : f)));
+  }, []);
 
   const removeFeeOverride = useCallback(
     (id: string) => {
@@ -767,6 +820,8 @@ export function FasProvider({ children }: { children: ReactNode }) {
       processInvoicesCombined,
       createBill,
       updateBill,
+      setInvoiceRates,
+      markInvoicesPaid,
       syncBills,
       resyncBill,
       markBillsPaid,
@@ -775,6 +830,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       setFeeDefaults,
       upsertFeeOverride,
       removeFeeOverride,
+      setFranchiseTerms,
       setProfile: setProfileState,
       setSettingsAccess,
       setIsAdmin,
@@ -799,12 +855,15 @@ export function FasProvider({ children }: { children: ReactNode }) {
       processInvoicesCombined,
       createBill,
       updateBill,
+      setInvoiceRates,
+      markInvoicesPaid,
       syncBills,
       resyncBill,
       deleteBill,
       setFeeDefaults,
       upsertFeeOverride,
       removeFeeOverride,
+      setFranchiseTerms,
       franchiseName,
       companyName,
       getInvoice,

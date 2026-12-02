@@ -1,6 +1,7 @@
 import type { Bill, Franchise, Invoice, QboBillLine } from '../types/fas';
 import { billInvoiceIds } from './bills';
 import { invoiceGross, round2 } from './payable';
+import { isOtherFranchise } from './other';
 
 /**
  * A bill in QuickBooks' bill import shape (layout E): FG-XXXXX-NNN numbers, the franchise as the vendor,
@@ -18,12 +19,18 @@ export function franchiseDigits(f: Pick<Franchise, 'id' | 'name'>): string {
 
 /** Vendor code in QuickBooks: FG-00012. */
 export function vendorCode(f: Pick<Franchise, 'id' | 'name'>): string {
-  return `FG-${franchiseDigits(f)}`;
+  // "Other" bills have no franchise vendor code; they number as OTHER-001.
+  return isOtherFranchise(f.id) ? 'OTHER' : `FG-${franchiseDigits(f)}`;
 }
 
 /** Vendor as QuickBooks lists it: "FG-00012 Unless He Builds LLC" (just the code when no legal name is on file). */
 export function vendorName(f: Franchise): string {
   return f.vendorName ? `${vendorCode(f)} ${f.vendorName}` : vendorCode(f);
+}
+
+/** The bill's vendor: the one typed in Create bill ("Other" bills), else the franchise. */
+export function billVendor(b: Partial<Pick<Bill, 'qbo'>>, f: Franchise): string {
+  return b.qbo?.vendor?.trim() || vendorName(f);
 }
 
 /** The bill's running number for its franchise, from its ID (BILL_FA0012_14 → 14). */
@@ -99,9 +106,28 @@ export function territoryNoteAccount(f: Pick<Franchise, 'id' | 'name'>): QboAcco
   return { code: '170012', name: `Territory Note Receivable - LT:Note - ${franchiseDigits(f)}`, short: 'Territory note' };
 }
 
-/** The accounts a franchise bill can post to, for the Create bill dropdowns. */
+/**
+ * The rest of the chart of accounts offered in the Category/Account pickers. Sample accounts in QuickBooks'
+ * style (added on request so the picker has a realistic list); the three bill accounts above come first.
+ */
+const MORE_ACCOUNTS: QboAccount[] = [
+  { code: '28100', name: 'Franchisee Payables', short: 'Franchisee payables' },
+  { code: '28200', name: 'Franchisee Deposits Clearing', short: 'Deposits clearing' },
+  { code: '450100', name: 'Franchise Revenue:Initial Franchise Fees', short: 'Initial franchise fees' },
+  { code: '450300', name: 'Franchise Revenue:Marketing Fund', short: 'Marketing fund' },
+  { code: '450400', name: 'Franchise Revenue:Technology Fees', short: 'Technology fees' },
+  { code: '450500', name: 'Franchise Revenue:Service Fees', short: 'Service fees' },
+  { code: '170000', name: 'Notes Receivable - Franchisees', short: 'Notes receivable' },
+  { code: '120000', name: 'Accounts Receivable', short: 'Accounts receivable' },
+  { code: '200000', name: 'Accounts Payable', short: 'Accounts payable' },
+  { code: '210500', name: 'Sales Tax Payable', short: 'Sales tax payable' },
+  { code: '100100', name: 'Operating Checking', short: 'Operating checking' },
+  { code: '610400', name: 'Bank Service Charges', short: 'Bank charges' },
+];
+
+/** The accounts a franchise bill can post to: the three bill accounts first, then the rest of the chart. */
 export function accountOptions(f: Pick<Franchise, 'id' | 'name'>): QboAccount[] {
-  return [ACCOUNTS.clearing, ACCOUNTS.royalties, territoryNoteAccount(f)];
+  return [ACCOUNTS.clearing, ACCOUNTS.royalties, territoryNoteAccount(f), ...MORE_ACCOUNTS];
 }
 
 export function accountByCode(code: string, f: Pick<Franchise, 'id' | 'name'>): QboAccount {
@@ -120,6 +146,12 @@ const KIND_LABEL: Record<BillLineKind, string> = {
   royaltyIncome: 'Royalty income',
   territoryNote: 'Territory note',
 };
+
+/** "Other" bills pay a typed vendor, not a franchise. */
+const kindLabel = (kind: BillLineKind, f: Pick<Franchise, 'id'>) => (kind === 'payment' && isOtherFranchise(f.id) ? 'Payment' : KIND_LABEL[kind]);
+
+/** Plain-language label for a stored line ("Payment to franchise", "Royalty & fees collected", …). */
+export const lineLabel = (l: Pick<QboBillLine, 'account' | 'amount' | 'description'>, f: Pick<Franchise, 'id'>) => kindLabel(kindOf(l), f);
 
 export type BillLineKind = 'payment' | 'retained' | 'royaltyIncome' | 'territoryNote';
 
@@ -178,11 +210,13 @@ export function billLines(b: Bill, invoices: Invoice[], f: Pick<Franchise, 'id' 
     const payable = slice('payable');
     const no = invoiceDigits(invoice.number);
     const lines: BillLine[] = [
-      { kind: 'payment', label: 'Payment to franchise', qboDescription: `${no} Payment`, account: ACCOUNTS.clearing, amount: payable },
+      { kind: 'payment', label: kindLabel('payment', f), qboDescription: `${no} Payment`, account: ACCOUNTS.clearing, amount: payable },
       { kind: 'retained', label: 'Royalty & fees collected', qboDescription: `${no} Royalty/Service Fee`, account: ACCOUNTS.clearing, amount: round2(royalty + fees + svc) },
       { kind: 'royaltyIncome', label: 'Royalty income', qboDescription: `${no} Royalty/Service Fee`, account: ACCOUNTS.royalties, amount: -round2(royalty + svc) },
     ];
     if (fees > 0) lines.push({ kind: 'territoryNote', label: 'Territory note', qboDescription: `Invoice ${no} Territory Sales`, account: note, amount: -fees });
+    // A 0% invoice (e.g. "Other" before rates are set) has no royalty lines, only its payment.
+    for (let k = lines.length - 1; k > 0; k--) if (lines[k].amount === 0) lines.splice(k, 1);
     return { invoice, gross, lines };
   });
 
@@ -205,7 +239,7 @@ function storedLines(lines: QboBillLine[], invoices: Invoice[], f: Pick<Franchis
   for (const l of lines) {
     const g = groups.find((x) => x.invoice.id === l.invoiceId) ?? groups[0];
     const kind = kindOf(l);
-    g.lines.push({ kind, label: l.invoiceId ? KIND_LABEL[kind] : l.description || KIND_LABEL[kind], qboDescription: l.description, account: accountByCode(l.account, f), amount: round2(l.amount) });
+    g.lines.push({ kind, label: l.invoiceId ? kindLabel(kind, f) : l.description || kindLabel(kind, f), qboDescription: l.description, account: accountByCode(l.account, f), amount: round2(l.amount) });
   }
   const all = groups.flatMap((g) => g.lines);
   const sum = (kind: BillLineKind) => round2(all.filter((l) => l.kind === kind).reduce((t, l) => t + l.amount, 0));

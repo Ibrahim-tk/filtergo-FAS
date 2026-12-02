@@ -35,20 +35,20 @@ export function AuditLogList({ entries }: { entries: AuditEntry[] }) {
     },
     {
       key: 'fee',
-      label: 'Territory fee',
+      label: 'Territory',
       value: (e) => `${e.before.feePct}% → ${e.after.feePct}%`,
       render: (e) => change(e.before.feePct, e.after.feePct),
     },
   ];
   return (
     <DataTable
-      title="Fee change log"
+      title="Rate change log"
       noun={['change', 'changes']}
       columns={columns}
       rows={entries}
       rowKey={(e) => e.id}
-      exportName="fee-change-log.csv"
-      emptyText="No fee ratio changes recorded yet."
+      exportName="rate-change-log.csv"
+      emptyText="No rate changes recorded yet."
       defaultSort={{ key: 'at', dir: 'desc' }}
       insetX={0}
     />

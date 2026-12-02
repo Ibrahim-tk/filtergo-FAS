@@ -22,6 +22,12 @@ export function rateLabel(name: string, pcts: number[]): string {
 }
 
 /** Layout E: "Royalty (15%)", the rate in brackets; just the name when rows differ. */
+/** Layout E column header: the name, with the rate as a tag beside it ("Royalty [25%]") when every row shares it. */
+export function rateColE(name: string, pcts: number[]): { label: string; tag?: string } {
+  const uniq = [...new Set(pcts)];
+  return uniq.length === 1 ? { label: name, tag: `${uniq[0]}%` } : { label: name };
+}
+
 export function rateLabelE(name: string, pcts: number[]): string {
   const uniq = [...new Set(pcts)];
   return uniq.length === 1 ? `${name} (${uniq[0]}%)` : name;
@@ -39,19 +45,21 @@ export const PAYOUT_META: Record<Payout, { label: string; tone: StatusTone }> = 
 export const PAYOUT_META_E: Record<Payout, { label: string; tone: StatusTone }> = {
   paid: { label: 'Paid', tone: 'success' },
   partial: { label: 'Partial', tone: 'info' },
-  unpaid: { label: 'Unpaid', tone: 'warning' },
+  // Yellow (not amber), so an unpaid bill reads apart from a Pending approval beside it.
+  unpaid: { label: 'Unpaid', tone: 'yellow' },
   none: { label: 'None', tone: 'neutral' },
 };
 
-export type Approval = 'pending' | 'approved' | 'skipped';
-/** Layout E approval: Pending / Approved; a bill paid out before approval reads Skipped. */
+export type Approval = 'pending' | 'approved';
+/** Layout E approval: Pending or Approved only. */
 export const APPROVAL_META_E: Record<Approval, { label: string; tone: StatusTone }> = {
   pending: { label: 'Pending', tone: 'warning' },
-  approved: { label: 'Approved', tone: 'success' },
-  skipped: { label: 'Skipped', tone: 'neutral' },
+  // Blue, so it doesn't match the green Paid bill status beside it.
+  approved: { label: 'Approved', tone: 'info' },
 };
 
+/** A bill already paid to the franchise counts as approved (older records have a pay date but no approval date). */
 export function approvalOf(b: { approvedOn?: string; paidOn?: string }): Approval {
-  return b.approvedOn ? 'approved' : b.paidOn ? 'skipped' : 'pending';
+  return b.approvedOn || b.paidOn ? 'approved' : 'pending';
 }
 

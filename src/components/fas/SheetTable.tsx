@@ -1,3 +1,4 @@
+import { StatusChip } from '../ui/StatusChip';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -28,6 +29,8 @@ export type SheetColumn<T> = {
   id: string;
   /** Header text; also used in Customize and the CSV export. */
   label: string;
+  /** Small tag after the header text (layout E rates, e.g. "25%"). */
+  tag?: string;
   /** Money columns are right-aligned, tabular and totalled in the footer. */
   money?: boolean;
   width?: number;
@@ -76,10 +79,22 @@ type Props<T> = {
   toolbarEnd?: ReactNode;
   /** `drawer` (layout E): Customize opens as a right sidebar instead of the centred dialog. */
   customizeAs?: 'dialog' | 'drawer';
-  emptyText: string;
+  /** Shown when no rows match: plain text, or a full empty state (layout E). */
+  emptyText: ReactNode;
 };
 
 const CHECK_W = 48;
+
+/** Header text, plus its tag when the column has one. */
+function headLabel<T>(c: SheetColumn<T>): ReactNode {
+  if (!c.tag) return c.label;
+  return (
+    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, whiteSpace: 'nowrap' }}>
+      {c.label}
+      <StatusChip tone="neutral" label={c.tag} />
+    </Box>
+  );
+}
 const baseHeadSx = {
   bgcolor: colors.surfaceAlt,
   color: colors.ink600,
@@ -292,7 +307,11 @@ export function SheetTable<T>({
         }}
       >
         {rows.length === 0 ? (
-          <Typography sx={{ py: 3, color: colors.ink600, fontSize: 13 }}>{emptyText}</Typography>
+          typeof emptyText === 'string' ? (
+            <Typography sx={{ py: 3, color: colors.ink600, fontSize: 13 }}>{emptyText}</Typography>
+          ) : (
+            emptyText
+          )
         ) : (
           // Fills the scroll area (height acts as a minimum on tables), so the totals row sits at the bottom
           // even with one row; with many rows the table grows and the totals stick to the bottom edge.
@@ -315,12 +334,12 @@ export function SheetTable<T>({
                 )}
                 {pinned.map((c, i) => (
                   <TableCell key={c.id} align={c.money ? 'right' : 'left'} sx={{ ...headSx, ...pinSx(i, 'head') }}>
-                    {c.label}
+                    {headLabel(c)}
                   </TableCell>
                 ))}
                 {shown.map((c) => (
                   <TableCell key={c.id} align={c.money ? 'right' : 'left'} sx={{ ...headSx, minWidth: c.width }}>
-                    {c.label}
+                    {headLabel(c)}
                   </TableCell>
                 ))}
               </TableRow>

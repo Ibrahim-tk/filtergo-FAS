@@ -16,6 +16,7 @@ import { StatusChip } from '../ui/StatusChip';
 import { formatMoney } from '../../utils/payable';
 import { colors, radius, shadows } from '../../theme/tokens';
 import { polish, usePolish } from '../../theme/polish';
+import { OTHER_SUBTITLE } from '../../utils/other';
 
 export type FranchiseKpis = {
   paidCount: number;
@@ -94,6 +95,7 @@ export function Kpi({
   info,
   card,
   dotColumn,
+  valueColor,
 }: {
   /** Card style (layout B): soft grey box, no divider. */
   card?: boolean;
@@ -112,6 +114,8 @@ export function Kpi({
   hint?: string;
   /** Plain-English line shown from a small info icon beside the label (layout E). */
   info?: string;
+  /** Colour of the value in the dot-column cell (default ink). */
+  valueColor?: string;
 }) {
   const link = to
     ? {
@@ -150,7 +154,7 @@ export function Kpi({
           {info && <InfoTip text={info} label={status} />}
         </Typography>
         <Typography
-          sx={{ fontSize: 20, fontWeight: 700, color: colors.ink, fontVariantNumeric: 'tabular-nums', lineHeight: 1.25, letterSpacing: '-0.02em', mt: 0.35 }}
+          sx={{ fontSize: 20, fontWeight: 700, color: valueColor ?? colors.ink, fontVariantNumeric: 'tabular-nums', lineHeight: 1.25, letterSpacing: '-0.02em', mt: 0.35 }}
           noWrap
         >
           {value}
@@ -471,7 +475,7 @@ export function FranchiseDetailHeader({
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.75, minWidth: 0 }}>
             {legalLine ? (
               <Typography sx={{ fontSize: 13, color: colors.ink700, fontWeight: 500, lineHeight: 1.4, minWidth: 0 }} noWrap title={franchise.vendorName}>
-                {franchise.vendorName ?? franchise.territory}
+                {franchise.isOther ? OTHER_SUBTITLE : (franchise.vendorName ?? franchise.territory)}
               </Typography>
             ) : (
               <Typography sx={{ fontSize: 13, color: colors.ink600, lineHeight: 1.4 }} noWrap>
@@ -486,6 +490,9 @@ export function FranchiseDetailHeader({
         <Box
           sx={{ display: 'flex', alignItems: 'center', gap: 1, pr: { lg: 2.5 }, py: { lg: 2 }, justifySelf: 'end', alignSelf: { lg: 'start' } }}
         >
+          {/* "Other" has no franchise rates to set or show; each invoice carries its own. */}
+          {!franchise.isOther && (
+          <>
           <ServiceChargesDropdown
             charges={charges}
             onApply={(next) => {
@@ -501,6 +508,8 @@ export function FranchiseDetailHeader({
             royaltyPct={charges.royaltyPct}
             feePct={charges.feePct}
           />
+          </>
+          )}
         </Box>
 
         {/* 3–6 — layout B: one divider, a period switch, then four stat cards */}

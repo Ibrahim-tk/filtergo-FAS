@@ -35,6 +35,10 @@ export const colors = {
   redSoft: '#FEF3F2',
   amber: '#B54708',
   amberSoft: '#FFFAEB',
+  amberTint: '#FFFAEB', // amber tag fill = warning 50; tags pair a 50 fill with 700 text, like blue (#EFF8FF / #175CD3)
+  // Yellow from the same status palette: yellow 700 text on yellow 50, the same 50/700 pairing as the blue tag.
+  yellow: '#A15C07',
+  yellowSoft: '#FEFBE8',
   blue: '#175CD3',
   blueSoft: '#EFF8FF',
   purple: '#7A5AF8',
