@@ -4,6 +4,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
 import Checkbox from '@mui/material/Checkbox';
+import Chip from '@mui/material/Chip';
 import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
 import MenuItem from '@mui/material/MenuItem';
@@ -15,20 +16,19 @@ import CloseRounded from '@mui/icons-material/CloseRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import CalendarTodayOutlined from '@mui/icons-material/CalendarTodayOutlined';
-import EventOutlined from '@mui/icons-material/EventOutlined';
 import HandshakeOutlined from '@mui/icons-material/HandshakeOutlined';
-import MailOutlineRounded from '@mui/icons-material/MailOutlineRounded';
-import NotesRounded from '@mui/icons-material/NotesRounded';
+import StickyNote2Outlined from '@mui/icons-material/StickyNote2Outlined';
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
-import EditOutlined from '@mui/icons-material/EditOutlined';
-import type { Franchise, Invoice, QboBillLine, QboBillMeta } from '../../types/fas';
-import { computePayable, formatDate, formatMoney, invoiceGross, round2 } from '../../utils/payable';
+import type { Bill, Franchise, Invoice, QboBillLine, QboBillMeta } from '../../types/fas';
+import { billInvoiceIds } from '../../utils/bills';
+import { computePayable, formatMoney, invoiceGross, round2 } from '../../utils/payable';
 import { todayIso } from '../../utils/period';
 import {
   TERMS_OPTIONS,
   accountOptions,
   addDaysIso,
+  billLines,
   invoiceDigits,
   memoFor,
   termsDays,
@@ -36,6 +36,8 @@ import {
   vendorName,
 } from '../../utils/qboBill';
 import { colors } from '../../theme/tokens';
+import { StatusChip } from '../ui/StatusChip';
+import { polish } from '../../theme/polish';
 
 /*
  * Create bill (layout E). Laid out like the Signal prototypes' "Create Property" panel: an 806px right panel,
@@ -53,21 +55,31 @@ type Props = {
   invoices: Invoice[];
   /** The franchise's customers, for Customer/Project. */
   customers: { id: string; name: string }[];
-  /** FG-00001-174: the number the new bill will get. */
+  /** FG-00001-174: the number the new bill will get (or the edited bill's number). */
   billNumber: string;
+  /**
+   * The bill being edited. The same form then reads "Edit Bill", starts from the bill's saved fields and saves
+   * onto it, so Create and Edit always share one layout.
+   */
+  bill?: Bill;
   /** Invoices to start with (e.g. rows selected in the table). */
   initialInvoiceIds?: string[];
   /** Invoice number as shown (US_231640). */
   invoiceNumber: (inv: Invoice) => string;
-  onCreate: (input: { invoiceIds: string[]; billDate: string; qbo: QboBillMeta }) => void;
+  onSubmit: (input: { invoiceIds: string[]; billDate: string; qbo: QboBillMeta }) => void;
 };
 
 const PANEL_W = 806;
+/** Invoice chips shown in the picker before a +N count pill: one row at the panel's width. */
+const CHIPS_SHOWN = 5;
+/** Line rows rendered at a time; every row is a set of inputs, so hundreds at once freeze the page. */
+const LINES_PAGE = 24;
 const LABEL = { fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600, mb: 0.75 } as const;
 /** Smaller inputs inside the line-items grid. */
+/** Dense inline input in the line items grid: 32px, 0 10px, radius 6 (SoT §6). */
 const CELL_SX = {
   '& .MuiOutlinedInput-root': {
-    height: 36,
+    height: polish.control.sm,
     borderRadius: '6px',
     fontSize: 13,
     color: colors.ink,
@@ -110,9 +122,9 @@ function Section({ title, aside, children, last }: { title: string; aside?: Reac
   );
 }
 
-/* ---------- Compact, inline-editable summary for the prefilled bill fields ---------- */
+/* ---------- Bill details: labelled inputs on a soft grey card ---------- */
 
-/** Label over a value, tight: 13px grey label, then the value row. */
+/** Label (with its small icon, or a lock on locked fields) over the input. */
 function Summary({
   label,
   required,
@@ -132,10 +144,9 @@ function Summary({
   const Icon = locked ? LockOutlined : icon;
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.25 }}>
-        <Typography component="span" sx={{ display: 'inline-flex', alignItems: 'center', fontSize: 13, fontWeight: 500, lineHeight: '18px', color: colors.ink600 }}>
-          {/* Locked fields carry the lock before the label, so the value row reads clean. */}
-          {Icon && <Icon aria-hidden sx={{ fontSize: 14, color: colors.ink500, mr: 0.5 }} />}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75 }}>
+        <Typography component="span" sx={{ display: 'inline-flex', alignItems: 'center', fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600 }}>
+          {Icon && <Icon aria-hidden sx={{ fontSize: 15, color: colors.ink500, mr: 0.5 }} />}
           {label}
           {required && (
             <Box component="span" sx={{ color: colors.red, ml: 0.25 }}>
@@ -150,148 +161,21 @@ function Summary({
   );
 }
 
-/** Value row shared by every summary field: 32px, text inset 8px so it lines up with its own edit box. */
-const VALUE_ROW = { height: 32, px: 1, mx: -1, borderRadius: '6px', display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, fontSize: 14, fontWeight: 500, color: colors.ink } as const;
-
-function LockedValue({ value, why }: { value: string; why: string }) {
-  return (
-    <Tooltip title={why} placement="top-start">
-      <Box sx={{ ...VALUE_ROW, color: colors.ink500, fontWeight: 400 }} aria-readonly>
-        <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {value}
-        </Box>
-      </Box>
-    </Tooltip>
-  );
-}
-
-/** Shows the value as text; hover shows a pencil, click swaps in the input. */
-function Editable({ label, display, muted, editing, onEdit, children }: { label: string; display: string; muted?: boolean; editing: boolean; onEdit: () => void; children: ReactNode }) {
-  if (editing) return <Box sx={{ mx: -1 }}>{children}</Box>;
-  return (
-    <ButtonBase
-      onClick={onEdit}
-      aria-label={`Edit ${label}: ${display}`}
-      sx={{
-        ...VALUE_ROW,
-        width: 'calc(100% + 16px)',
-        justifyContent: 'flex-start',
-        textAlign: 'left',
-        fontFamily: 'inherit',
-        color: muted ? colors.ink500 : colors.ink,
-        fontWeight: muted ? 400 : 500,
-        transition: 'background-color 120ms ease',
-        '& .pencil': { opacity: 0, transition: 'opacity 120ms ease' },
-        '&:hover, &:focus-visible': { bgcolor: colors.surface },
-        '&:hover .pencil, &:focus-visible .pencil': { opacity: 1 },
-      }}
-    >
-      <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {display}
-      </Box>
-      <EditOutlined className="pencil" sx={{ fontSize: 14, color: colors.ink600, ml: 'auto', flexShrink: 0 }} />
-    </ButtonBase>
-  );
-}
-
-const INLINE_INPUT = {
+/** 44px white input with the #E6E6E7 border and 8px radius; locked ones read grey. */
+const FIELD_SX = {
   '& .MuiOutlinedInput-root': {
-    height: 32,
-    borderRadius: '6px',
+    height: 44,
+    borderRadius: '8px',
     fontSize: 14,
-    fontWeight: 500,
+    color: colors.ink,
     bgcolor: colors.paper,
-    '& fieldset': { borderColor: colors.green },
+    '& fieldset': { borderColor: colors.line },
+    '&:hover fieldset': { borderColor: colors.ink400 },
     '&.Mui-focused fieldset': { borderColor: colors.green, borderWidth: 1 },
   },
-  '& .MuiOutlinedInput-input': { px: 1 },
+  '& .MuiOutlinedInput-input': { px: 1.5 },
+  '& .MuiOutlinedInput-input[readonly]': { color: colors.ink500, cursor: 'default' },
 } as const;
-
-function InlineText({ value, onChange, label, placeholder }: { value: string; onChange: (v: string) => void; label: string; placeholder: string }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value);
-  const commit = () => {
-    onChange(draft.trim());
-    setEditing(false);
-  };
-  return (
-    <Editable
-      label={label}
-      display={value || placeholder}
-      muted={!value}
-      editing={editing}
-      onEdit={() => {
-        setDraft(value);
-        setEditing(true);
-      }}
-    >
-      <TextField
-        autoFocus
-        fullWidth
-        value={draft}
-        placeholder={placeholder}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit();
-          if (e.key === 'Escape') setEditing(false);
-        }}
-        sx={INLINE_INPUT}
-        slotProps={{ htmlInput: { 'aria-label': label } }}
-      />
-    </Editable>
-  );
-}
-
-function InlineDate({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
-  const [editing, setEditing] = useState(false);
-  return (
-    <Editable label={label} display={value ? formatDate(value) : 'Pick a date'} muted={!value} editing={editing} onEdit={() => setEditing(true)}>
-      <TextField
-        autoFocus
-        fullWidth
-        type="date"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={() => setEditing(false)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === 'Escape') setEditing(false);
-        }}
-        sx={INLINE_INPUT}
-        slotProps={{ htmlInput: { 'aria-label': label } }}
-      />
-    </Editable>
-  );
-}
-
-function InlineSelect({ value, onChange, label, options }: { value: string; onChange: (v: string) => void; label: string; options: { value: string; label: string }[] }) {
-  const [editing, setEditing] = useState(false);
-  const current = options.find((o) => o.value === value);
-  return (
-    <Editable label={label} display={current?.label ?? 'None'} muted={!value && current?.label === 'None'} editing={editing} onEdit={() => setEditing(true)}>
-      <TextField
-        select
-        fullWidth
-        value={value}
-        onChange={(e) => {
-          onChange(e.target.value);
-          setEditing(false);
-        }}
-        sx={INLINE_INPUT}
-        slotProps={{
-          select: { open: editing, onClose: () => setEditing(false), displayEmpty: true, autoFocus: true },
-          htmlInput: { 'aria-label': label },
-        }}
-      >
-        {options.map((o) => (
-          <MenuItem key={o.value} value={o.value} sx={{ fontSize: 14 }}>
-            {o.label}
-          </MenuItem>
-        ))}
-      </TextField>
-    </Editable>
-  );
-}
 
 let lineSeq = 0;
 const newId = () => `ln-${Date.now().toString(36)}-${(lineSeq += 1)}`;
@@ -325,33 +209,54 @@ export function CreateBillPanel(props: Props) {
   );
 }
 
-function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, initialInvoiceIds = [], invoiceNumber, onCreate }: Props) {
+function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, bill, initialInvoiceIds = [], invoiceNumber, onSubmit }: Props) {
+  const editing = !!bill;
+  const saved = bill?.qbo;
+  // Editing: the bill's own invoices stay pickable alongside the paid, unbilled ones.
+  const own = useMemo(() => new Set(bill ? billInvoiceIds(bill) : []), [bill]);
   const billable = useMemo(
-    () => invoices.filter((i) => i.paidStatus === 'paid' && i.status !== 'processed').sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate)),
-    [invoices],
+    () =>
+      invoices
+        .filter((i) => i.paidStatus === 'paid' && (i.status !== 'processed' || own.has(i.id)))
+        .sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate)),
+    [invoices, own],
   );
   const byId = useMemo(() => new Map(invoices.map((i) => [i.id, i])), [invoices]);
-  const startIds = initialInvoiceIds.filter((id) => billable.some((i) => i.id === id));
+  const startIds = (bill ? billInvoiceIds(bill) : initialInvoiceIds).filter((id) => billable.some((i) => i.id === id));
+  const startMemo = memoFor(startIds.map((id) => byId.get(id)!.number));
+  // Editing: each of the bill's own invoices keeps the lines the bill already has (an installment bill covers only
+  // part of its invoice), so re-adding one restores those lines and the payout check uses the bill's share.
+  const ownLines = useMemo(() => {
+    const m = new Map<string, QboBillLine[]>();
+    if (!bill) return m;
+    const ownInvoices = billInvoiceIds(bill).map((id) => byId.get(id)).filter((i): i is Invoice => !!i);
+    for (const g of billLines(bill, ownInvoices, franchise).groups)
+      m.set(
+        g.invoice.id,
+        g.lines.map((l) => ({ id: newId(), invoiceId: g.invoice.id, customerId: g.invoice.companyId, billable: false, account: l.account.code, description: l.qboDescription, amount: l.amount })),
+      );
+    return m;
+  }, [bill, byId, franchise]);
+  const linesOf = (id: string) => ownLines.get(id)?.map((l) => ({ ...l, id: newId() })) ?? linesFor(byId.get(id)!);
+  const payoutOf = (i: Invoice) => {
+    const own = ownLines.get(i.id);
+    return own ? own.reduce((t, l) => t + l.amount, 0) : computePayable(invoiceGross(i), i.royaltyPct, i.feePct, i.serviceFeePct).payable;
+  };
 
   const [invoiceIds, setInvoiceIds] = useState<string[]>(startIds);
-  const [billDate, setBillDate] = useState(todayIso());
-  const [terms, setTerms] = useState(termsDays(franchise));
-  const [dueDate, setDueDate] = useState<string | null>(null); // null: follows bill date + terms
-  const [memo, setMemo] = useState<string | null>(null); // null: follows the invoices
-  const [location, setLocation] = useState(franchise.territory ?? '');
-  const [mailing, setMailing] = useState('');
-  const [lines, setLines] = useState<QboBillLine[]>(() => startIds.flatMap((id) => linesFor(byId.get(id)!)));
+  const [billDate, setBillDate] = useState(bill?.billDate ?? todayIso());
+  const [terms, setTerms] = useState(saved?.termsDays ?? termsDays(franchise));
+  const [memo, setMemo] = useState<string | null>(saved && saved.memo !== startMemo ? saved.memo : null); // null: follows the invoices
+  const [location, setLocation] = useState(saved ? (saved.location ?? '') : (franchise.territory ?? ''));
+  const [lines, setLines] = useState<QboBillLine[]>(() => saved?.lines ?? startIds.flatMap(linesOf));
+  const [linesShown, setLinesShown] = useState(LINES_PAGE);
 
   const accounts = accountOptions(franchise);
-  const products = useMemo(
-    () => [...new Set(invoices.flatMap((i) => i.lineItems.map((li) => li.description.split(' - ')[0].trim())))].filter(Boolean).sort(),
-    [invoices],
-  );
   const picked = invoiceIds.map((id) => byId.get(id)).filter((i): i is Invoice => !!i);
   const autoDue = addDaysIso(billDate, terms);
   const autoMemo = memoFor(picked.map((i) => i.number));
   const total = round2(lines.reduce((t, l) => t + (Number.isFinite(l.amount) ? l.amount : 0), 0));
-  const expected = round2(picked.reduce((t, i) => t + computePayable(invoiceGross(i), i.royaltyPct, i.feePct, i.serviceFeePct).payable, 0));
+  const expected = round2(picked.reduce((t, i) => t + payoutOf(i), 0));
   const off = picked.length > 0 && Math.abs(total - expected) > 0.005;
 
   /** Keeps edited lines for invoices still picked, adds lines for new ones, drops lines of removed ones. */
@@ -360,9 +265,37 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, i
     setLines((prev) => {
       const kept = prev.filter((l) => !l.invoiceId || ids.includes(l.invoiceId));
       const have = new Set(kept.map((l) => l.invoiceId));
-      const added = ids.filter((id) => !have.has(id)).flatMap((id) => linesFor(byId.get(id)!));
+      const added = ids.filter((id) => !have.has(id)).flatMap(linesOf);
       return [...kept, ...added];
     });
+  };
+  /**
+   * An invoice line's amount follows its account, worked out from that invoice's figures:
+   *   28000  → the payout for the invoice's payment line (or when it has none left); otherwise royalty + fees collected
+   *   450200 → −(royalty + service fee)      170012 territory note → −territory fee
+   * Moving a line to another account sets its amount and description to that account's share of the invoice.
+   * Lines added by hand keep the amount typed in.
+   */
+  const changeAccount = (line: QboBillLine, account: string) => {
+    const inv = line.invoiceId ? byId.get(line.invoiceId) : undefined;
+    if (!inv) return patch(line.id, { account });
+    const tpl = linesOf(inv.id);
+    const isPay = (l: Pick<QboBillLine, 'description'>) => /payment/i.test(l.description);
+    const pay = tpl.find((l) => l.account === '28000' && isPay(l))?.amount ?? 0;
+    const retained = tpl.find((l) => l.account === '28000' && !isPay(l))?.amount ?? 0;
+    const income = -(tpl.find((l) => l.account === '450200')?.amount ?? 0);
+    const territory = round2(retained - income);
+    const no = invoiceDigits(inv.number);
+    const next =
+      account === '450200'
+        ? { amount: -income, description: `${no} Royalty/Service Fee` }
+        : account === '28000'
+          ? // The payment line, or the invoice's payment line moved away and coming back.
+            isPay(line) || !lines.some((l) => l.id !== line.id && l.invoiceId === inv.id && l.account === '28000' && isPay(l))
+            ? { amount: pay, description: `${no} Payment` }
+            : { amount: retained, description: `${no} Royalty/Service Fee` }
+          : { amount: -territory, description: `Invoice ${no} Territory Sales` };
+    patch(line.id, { account, ...next });
   };
   const patch = (id: string, change: Partial<QboBillLine>) =>
     setLines((prev) =>
@@ -374,26 +307,31 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, i
         return next;
       }),
     );
+  // A new line goes on top, so it is in view even when only the first page of lines is shown.
   const addLine = () =>
-    setLines((prev) => [...prev, { id: newId(), account: '28000', description: '', amount: 0, billable: false, customerId: picked[0]?.companyId }]);
+    setLines((prev) => [{ id: newId(), account: '28000', description: '', amount: 0, billable: false, customerId: picked[0]?.companyId }, ...prev]);
 
   const valid = !!billDate && picked.length > 0 && lines.length > 0 && lines.every((l) => l.account && Number.isFinite(l.amount));
   const submit = () =>
-    onCreate({
+    onSubmit({
       invoiceIds,
       billDate,
       qbo: {
         termsDays: terms,
-        dueDate: dueDate ?? autoDue,
+        // The due date always follows bill date + payment due; there is no separate due date field.
+        dueDate: autoDue,
         memo: memo ?? autoMemo,
         ...(location && { location }),
-        ...(mailing.trim() && { mailingAddress: mailing.trim() }),
+        // No mailing address field; an edited bill keeps one it already had.
+        ...(saved?.mailingAddress && { mailingAddress: saved.mailingAddress }),
         lines,
       },
     });
 
-  const th = { px: 1, py: 1, fontSize: 12, fontWeight: 600, color: colors.ink600, textAlign: 'left', whiteSpace: 'nowrap', bgcolor: colors.surfaceAlt, borderBottom: `1px solid ${colors.line}` } as const;
-  const td = { px: 0.75, py: 0.75, borderBottom: `1px solid ${colors.lineSoft}`, verticalAlign: 'middle' } as const;
+  // SoT §9/§4/§3: white 44px header in 12/500/18 #5B5B5F, 48px rows (32px inline inputs, §6), one #E6E6E7 rule.
+  // Header text sits 16px in, level with the text inside the inputs below (6px cell + 10px input padding).
+  const th = { height: 44, px: 2, py: 0, fontSize: 12, fontWeight: 500, lineHeight: '18px', color: polish.headText, textAlign: 'left', whiteSpace: 'nowrap', bgcolor: colors.paper, borderBottom: `1px solid ${colors.line}` } as const;
+  const td = { px: 0.75, py: 1, borderBottom: `1px solid ${colors.line}`, verticalAlign: 'middle' } as const;
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
@@ -402,7 +340,7 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, i
         <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 2 }}>
           <Box>
             <Typography component="h2" sx={{ fontSize: 20, fontWeight: 700, lineHeight: '28px', color: colors.ink }}>
-              Create a New Bill
+              {editing ? 'Edit Bill' : 'Create a New Bill'}
             </Typography>
           </Box>
           <Tooltip title="Close">
@@ -412,61 +350,68 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, i
           </Tooltip>
         </Box>
 
-        {/* Bill details: already filled in, so they read as a compact summary; click a value to change it. */}
-        <Section title="Bill">
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, minmax(0, 1fr))' }, columnGap: 3, rowGap: 2 }}>
+        {/* Bill details: prefilled fields on a soft grey card; the franchise's own fields are locked. */}
+        <Box component="section" sx={{ mt: 3, mb: 1, bgcolor: colors.surface, borderRadius: '12px', px: 2.5, py: 2.5 }}>
+          <Typography component="h3" sx={{ fontSize: 16, fontWeight: 700, lineHeight: '24px', color: colors.ink, mb: 2 }}>
+            Bill details
+          </Typography>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, minmax(0, 1fr))' }, columnGap: 2, rowGap: 2 }}>
             <Summary label="Bill Number" required locked>
-              <LockedValue value={billNumber} why="Numbered automatically for this franchise" />
+              <Tooltip title="Numbered automatically for this franchise" placement="top-start">
+                <TextField fullWidth value={billNumber} sx={FIELD_SX} slotProps={{ htmlInput: { readOnly: true, 'aria-label': 'Bill Number' } }} />
+              </Tooltip>
             </Summary>
             <Box sx={{ gridColumn: { sm: 'span 2' }, minWidth: 0 }}>
               <Summary label="Vendor" required locked>
-                <LockedValue value={vendorName(franchise)} why="The franchise this bill pays" />
+                <Tooltip title="The franchise this bill pays" placement="top-start">
+                  <TextField fullWidth value={vendorName(franchise)} sx={FIELD_SX} slotProps={{ htmlInput: { readOnly: true, 'aria-label': 'Vendor' } }} />
+                </Tooltip>
               </Summary>
             </Box>
             <Summary icon={CalendarTodayOutlined} label="Bill Date" required>
-              <InlineDate value={billDate} onChange={(v) => v && setBillDate(v)} label="Bill Date" />
+              <TextField fullWidth type="date" value={billDate} onChange={(e) => e.target.value && setBillDate(e.target.value)} sx={FIELD_SX} slotProps={{ htmlInput: { 'aria-label': 'Bill Date' } }} />
             </Summary>
-            {/* QuickBooks calls this Terms ("Net 10"); on screen it says when the franchise gets paid. */}
+            {/* QuickBooks calls this Terms ("Net 10"); the bill's due date follows from it, so it is not shown here. */}
             <Summary icon={HandshakeOutlined} label="Payment due">
-              <InlineSelect value={String(terms)} onChange={(v) => setTerms(Number(v))} label="Payment due" options={TERMS_OPTIONS.map((d) => ({ value: String(d), label: payWithinLabel(d) }))} />
-            </Summary>
-            <Summary
-              icon={EventOutlined}
-              label="Due Date"
-              aside={
-                dueDate && dueDate !== autoDue ? (
-                  <ButtonBase onClick={() => setDueDate(null)} sx={{ fontSize: 12, color: colors.greenText, fontFamily: 'inherit' }}>
-                    Reset
-                  </ButtonBase>
-                ) : undefined
-              }
-            >
-              <InlineDate value={dueDate ?? autoDue} onChange={(v) => setDueDate(v || null)} label="Due Date" />
+              <TextField select fullWidth value={String(terms)} onChange={(e) => setTerms(Number(e.target.value))} sx={FIELD_SX} slotProps={{ htmlInput: { 'aria-label': 'Payment due' } }}>
+                {TERMS_OPTIONS.map((d) => (
+                  <MenuItem key={d} value={String(d)} sx={{ fontSize: 14 }}>
+                    {payWithinLabel(d)}
+                  </MenuItem>
+                ))}
+              </TextField>
             </Summary>
             <Summary icon={PlaceOutlined} label="Location">
-              <InlineSelect
+              <TextField
+                select
+                fullWidth
                 value={location}
-                onChange={setLocation}
-                label="Location"
-                options={[{ value: '', label: 'None' }, ...(franchise.territory ? [{ value: franchise.territory, label: franchise.territory }] : [])]}
-              />
+                onChange={(e) => setLocation(e.target.value)}
+                sx={FIELD_SX}
+                slotProps={{ select: { displayEmpty: true }, htmlInput: { 'aria-label': 'Location' } }}
+              >
+                <MenuItem value="" sx={{ fontSize: 14 }}>
+                  None
+                </MenuItem>
+                {franchise.territory && (
+                  <MenuItem value={franchise.territory} sx={{ fontSize: 14 }}>
+                    {franchise.territory}
+                  </MenuItem>
+                )}
+              </TextField>
             </Summary>
-            <Box sx={{ gridColumn: { sm: 'span 2' }, minWidth: 0 }}>
-              <Summary icon={MailOutlineRounded} label="Mailing Address">
-                <InlineText value={mailing} onChange={setMailing} label="Mailing Address" placeholder="Add address" />
-              </Summary>
-            </Box>
             <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
-              <Summary icon={NotesRounded} label="Memo">
-                <InlineText value={memo ?? autoMemo} onChange={(v) => setMemo(v)} label="Memo" placeholder="Add memo" />
+              <Summary icon={StickyNote2Outlined} label="Memo">
+                <TextField fullWidth value={memo ?? autoMemo} placeholder="Add memo" onChange={(e) => setMemo(e.target.value)} sx={FIELD_SX} slotProps={{ htmlInput: { 'aria-label': 'Memo' } }} />
               </Summary>
             </Box>
           </Box>
-        </Section>
+        </Box>
 
         {/* Invoices */}
         <Section
           title="Invoices"
+          last={!picked.length}
           aside={
             billable.length > 0 && (
               <ButtonBase
@@ -507,7 +452,20 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, i
                 );
               }}
               renderInput={(params) => <TextField {...params} placeholder={picked.length ? '' : 'Pick invoices'} />}
-              slotProps={{ chip: { size: 'small' } }}
+              renderTags={(value, getTagProps) => {
+                const rest = value.length - CHIPS_SHOWN;
+                return [
+                  ...value.slice(0, CHIPS_SHOWN).map((i, index) => {
+                    const { key, ...tag } = getTagProps({ index });
+                    return <Chip key={key} size="small" label={invoiceNumber(i)} {...tag} />;
+                  }),
+                  rest > 0 && (
+                    <Tooltip key="more" title={`${rest} more ${rest === 1 ? 'invoice' : 'invoices'}`}>
+                      <Chip size="small" label={`+${rest}`} sx={{ bgcolor: colors.paper, border: `1px solid ${colors.line}`, fontWeight: 600, color: colors.ink700 }} />
+                    </Tooltip>
+                  ),
+                ];
+              }}
               sx={{
                 '& .MuiOutlinedInput-root': {
                   minHeight: 44,
@@ -523,117 +481,65 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, i
           </Field>
         </Section>
 
-        {/* Line items */}
+        {/* Line items: only once an invoice is picked, since the lines come from the invoices. */}
+        {picked.length > 0 && (
         <Section
           title="Line Items"
           last
           aside={
-            <Button variant="text" size="small" startIcon={<AddRounded />} onClick={addLine} disabled={!picked.length} sx={{ color: colors.greenText, fontWeight: 500, textTransform: 'none' }}>
+            <Button variant="text" size="small" startIcon={<AddRounded />} onClick={addLine} sx={{ color: colors.greenText, fontWeight: 500, textTransform: 'none' }}>
               Add line
             </Button>
           }
         >
           {lines.length === 0 ? (
             <Box sx={{ py: 3, textAlign: 'center', fontSize: 14, color: colors.ink600, border: `1px dashed ${colors.line}`, borderRadius: '8px' }}>
-              Pick invoices above and their lines fill in here.
+              No lines. Use Add line to add one.
             </Box>
           ) : (
             <Box sx={{ border: `1px solid ${colors.line}`, borderRadius: '8px', overflowX: 'auto' }}>
-              <Box component="table" sx={{ borderCollapse: 'collapse', minWidth: 1260, width: '100%' }}>
+              <Box component="table" sx={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: '100%' }}>
                 <thead>
                   <tr>
-                    <Box component="th" sx={{ ...th, width: 132 }}>
-                      Type<Box component="span" sx={{ color: colors.red }}>*</Box>
+                    <Box component="th" sx={{ ...th, width: 108, pl: 1.5 }}>Invoice</Box>
+                    <Box component="th" sx={{ ...th, width: 200 }}>Customer/Project</Box>
+                    <Box component="th" sx={th}>Category/Account</Box>
+                    <Box component="th" sx={{ ...th, width: 110, textAlign: 'right' }}>
+                      <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                        Amount
+                        <Tooltip title="These amounts come from the invoice and can't be changed. To adjust the bill, use Add line.">
+                          <InfoOutlined aria-label="About line amounts" sx={{ fontSize: 14, color: colors.ink500, cursor: 'help' }} />
+                        </Tooltip>
+                      </Box>
                     </Box>
-                    <Box component="th" sx={{ ...th, width: 250 }}>Category/Account</Box>
-                    <Box component="th" sx={{ ...th, width: 170 }}>Product/Service</Box>
-                    <Box component="th" sx={{ ...th, width: 80, textAlign: 'right' }}>Quantity</Box>
-                    <Box component="th" sx={{ ...th, width: 96, textAlign: 'right' }}>Rate</Box>
-                    <Box component="th" sx={{ ...th, width: 210 }}>Description</Box>
-                    <Box component="th" sx={{ ...th, width: 110, textAlign: 'right' }}>Amount</Box>
-                    <Box component="th" sx={{ ...th, width: 70, textAlign: 'center' }}>Billable</Box>
-                    <Box component="th" sx={{ ...th, width: 190 }}>Customer/Project</Box>
                     <Box component="th" sx={{ ...th, width: 44 }} aria-label="Remove" />
                   </tr>
                 </thead>
                 <tbody>
-                  {lines.map((l) => (
+                  {lines.slice(0, linesShown).map((l, i, shown) => {
+                    // One rule per invoice: lines of the same invoice run together, the rule falls after its last line.
+                    const cell = l.invoiceId && shown[i + 1]?.invoiceId === l.invoiceId ? { ...td, borderBottom: 0 } : td;
+                    return (
                     <tr key={l.id}>
-                      <Box component="td" sx={{ ...td, pl: 1.25, fontSize: 13, color: colors.ink700, whiteSpace: 'nowrap' }}>
-                        Category Details
+                      {/* Invoice tag on the first line of each invoice's group (as in bill view B); a dash marks a line added by hand. */}
+                      <Box component="td" sx={{ ...cell, pl: 1.5 }}>
+                        {l.invoiceId ? (
+                          l.invoiceId !== shown[i - 1]?.invoiceId && byId.get(l.invoiceId) ? (
+                            <Tooltip title={`${customers.find((c) => c.id === byId.get(l.invoiceId!)!.companyId)?.name ?? ''} · invoice ${formatMoney(invoiceGross(byId.get(l.invoiceId)!))}`} placement="top-start">
+                              <span>
+                                <StatusChip tone="neutral" label={invoiceNumber(byId.get(l.invoiceId)!)} />
+                              </span>
+                            </Tooltip>
+                          ) : null
+                        ) : (
+                          <Tooltip title="Added by hand" placement="top-start">
+                            <Box component="span" sx={{ fontSize: 13, color: colors.ink500 }}>
+                              —
+                            </Box>
+                          </Tooltip>
+                        )}
                       </Box>
-                      <Box component="td" sx={td}>
-                        <TextField select fullWidth value={l.account} onChange={(e) => patch(l.id, { account: e.target.value })} sx={CELL_SX} aria-label="Category/Account">
-                          {accounts.map((a) => (
-                            <MenuItem key={a.code} value={a.code} sx={{ fontSize: 13 }}>
-                              {a.code} {a.name}
-                            </MenuItem>
-                          ))}
-                        </TextField>
-                      </Box>
-                      <Box component="td" sx={td}>
-                        <TextField
-                          select
-                          fullWidth
-                          value={l.productService ?? ''}
-                          onChange={(e) => patch(l.id, { productService: e.target.value || undefined })}
-                          sx={CELL_SX}
-                          slotProps={{ select: { displayEmpty: true } }}
-                          aria-label="Product/Service"
-                        >
-                          <MenuItem value="" sx={{ fontSize: 13, color: colors.ink500 }}>
-                            None
-                          </MenuItem>
-                          {products.map((p) => (
-                            <MenuItem key={p} value={p} sx={{ fontSize: 13 }}>
-                              {p}
-                            </MenuItem>
-                          ))}
-                        </TextField>
-                      </Box>
-                      <Box component="td" sx={td}>
-                        <TextField
-                          type="number"
-                          fullWidth
-                          value={l.quantity ?? ''}
-                          onChange={(e) => patch(l.id, { quantity: e.target.value === '' ? undefined : Number(e.target.value) })}
-                          sx={{ ...CELL_SX, '& input': { textAlign: 'right' } }}
-                          slotProps={{ htmlInput: { 'aria-label': 'Quantity', min: 0 } }}
-                        />
-                      </Box>
-                      <Box component="td" sx={td}>
-                        <TextField
-                          type="number"
-                          fullWidth
-                          value={l.rate ?? ''}
-                          onChange={(e) => patch(l.id, { rate: e.target.value === '' ? undefined : Number(e.target.value) })}
-                          sx={{ ...CELL_SX, '& input': { textAlign: 'right' } }}
-                          slotProps={{ htmlInput: { 'aria-label': 'Rate', step: '0.01' } }}
-                        />
-                      </Box>
-                      <Box component="td" sx={td}>
-                        <TextField fullWidth value={l.description} onChange={(e) => patch(l.id, { description: e.target.value })} sx={CELL_SX} slotProps={{ htmlInput: { 'aria-label': 'Description' } }} />
-                      </Box>
-                      <Box component="td" sx={td}>
-                        <TextField
-                          type="number"
-                          fullWidth
-                          value={Number.isFinite(l.amount) ? l.amount : ''}
-                          onChange={(e) => patch(l.id, { amount: e.target.value === '' ? Number.NaN : Number(e.target.value) })}
-                          sx={{ ...CELL_SX, '& input': { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } }}
-                          slotProps={{ htmlInput: { 'aria-label': 'Amount', step: '0.01' } }}
-                        />
-                      </Box>
-                      <Box component="td" sx={{ ...td, textAlign: 'center' }}>
-                        <Checkbox
-                          size="small"
-                          checked={!!l.billable}
-                          onChange={(e) => patch(l.id, { billable: e.target.checked })}
-                          slotProps={{ input: { 'aria-label': 'Billable' } }}
-                          sx={{ '&.Mui-checked': { color: colors.green } }}
-                        />
-                      </Box>
-                      <Box component="td" sx={td}>
+                      <Box component="td" sx={cell}>
                         <TextField
                           select
                           fullWidth
@@ -653,7 +559,34 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, i
                           ))}
                         </TextField>
                       </Box>
-                      <Box component="td" sx={{ ...td, textAlign: 'center' }}>
+                      <Box component="td" sx={cell}>
+                        <TextField select fullWidth value={l.account} onChange={(e) => changeAccount(l, e.target.value)} sx={CELL_SX} aria-label="Category/Account">
+                          {accounts.map((a) => (
+                            <MenuItem key={a.code} value={a.code} sx={{ fontSize: 13 }}>
+                              {a.code} {a.name}
+                            </MenuItem>
+                          ))}
+                        </TextField>
+                      </Box>
+                      <Box component="td" sx={cell}>
+                        {/* Lines from an invoice are locked to it; only a line added by hand takes a typed amount. */}
+                        {l.invoiceId ? (
+                          <Box sx={{ height: polish.control.sm, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', px: 1.25, fontSize: 13, color: colors.ink700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                            {l.amount < 0 ? '−' : ''}
+                            {formatMoney(Math.abs(l.amount))}
+                          </Box>
+                        ) : (
+                        <TextField
+                          type="number"
+                          fullWidth
+                          value={Number.isFinite(l.amount) ? l.amount : ''}
+                          onChange={(e) => patch(l.id, { amount: e.target.value === '' ? Number.NaN : Number(e.target.value) })}
+                          sx={{ ...CELL_SX, '& input': { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } }}
+                          slotProps={{ htmlInput: { 'aria-label': 'Amount', step: '0.01' } }}
+                        />
+                        )}
+                      </Box>
+                      <Box component="td" sx={{ ...cell, textAlign: 'center' }}>
                         <Tooltip title="Remove line">
                           <IconButton size="small" aria-label="Remove line" onClick={() => setLines((prev) => prev.filter((x) => x.id !== l.id))} sx={{ color: colors.ink600, '&:hover': { color: colors.red, bgcolor: colors.redSoft } }}>
                             <DeleteOutlineRounded fontSize="small" />
@@ -661,12 +594,24 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, i
                         </Tooltip>
                       </Box>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </Box>
             </Box>
           )}
+          {lines.length > linesShown && (
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 1.25, fontSize: 13, color: colors.ink600 }}>
+              <span>
+                Showing {linesShown} of {lines.length} lines
+              </span>
+              <ButtonBase onClick={() => setLinesShown((n) => n + LINES_PAGE)} sx={{ fontSize: 13, fontWeight: 500, color: colors.greenText, fontFamily: 'inherit' }}>
+                Show {Math.min(LINES_PAGE, lines.length - linesShown)} more
+              </ButtonBase>
+            </Box>
+          )}
         </Section>
+        )}
       </Box>
 
       {/* Footer: the bill total checked against the invoices' payout, then the actions. */}
@@ -696,7 +641,7 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, i
           onClick={submit}
           sx={{ height: 38, px: 1.75, borderRadius: '8px', fontSize: 14, fontWeight: 500, textTransform: 'none', boxShadow: 'none' }}
         >
-          Create Bill
+          {editing ? 'Save changes' : 'Create Bill'}
         </Button>
       </Box>
     </Box>

@@ -20,16 +20,16 @@ const OPTIONS: { value: LayoutVariant; label: string; hint: string }[] = [
   { value: 'e', label: 'E', hint: 'Layout E: a copy of layout D' },
 ];
 
-/** A/B layout preference, kept in the URL (?layout=b) so a reload or a shared link keeps it. */
+/** Layout preference, kept in the URL (?layout=b) so a reload or a shared link keeps it; E when absent. */
 export function useLayoutVariant(): [LayoutVariant, (v: LayoutVariant) => void] {
   const [params, setParams] = useSearchParams();
   const raw = params.get('layout');
-  const variant: LayoutVariant = raw === 'b' || raw === 'c' || raw === 'd' || raw === 'e' ? raw : 'a';
+  const variant: LayoutVariant = raw === 'a' || raw === 'b' || raw === 'c' || raw === 'd' ? raw : 'e';
   const setVariant = (v: LayoutVariant) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (v === 'a') next.delete('layout');
+        if (v === 'e') next.delete('layout');
         else next.set('layout', v);
         return next;
       },

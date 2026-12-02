@@ -13,6 +13,8 @@ import { usePolish } from '../../theme/polish';
 import { PlainFilter, SheetSearch } from './SheetFilters';
 import { SheetTable, type SheetColumn } from './SheetTable';
 import { CellLink } from './CellLink';
+import { RowActionGroup, RowIcon, RowTextAction } from './RowActionGroup';
+import EditOutlined from '@mui/icons-material/EditOutlined';
 import { APPROVAL_META_E, PAYOUT_META, PAYOUT_META_E, approvalOf, periodLabel, rateLabel, rateLabelE, weekEnding } from './sheetFormat';
 
 /** One line per bill per invoice: a combined bill of 10 invoices gives 10 lines under one bill number. */
@@ -66,6 +68,8 @@ type Props = {
   onOpenInvoice: (invoiceId: string) => void;
   /** Asks to approve a bill (the page confirms first). */
   onApprove: (billId: string) => void;
+  /** Layout E: opens the bill in the Edit bill form (the pencil in the Action column). */
+  onEdit?: (billId: string) => void;
   activeId?: string | null;
   /**
    * Layout E: by bill, one row per bill with bill date (bold) and bill # (underlined) frozen on the left,
@@ -136,6 +140,7 @@ export function BillSheetTable({
   onRowClick,
   onOpenInvoice,
   onApprove,
+  onEdit,
   activeId,
   layoutE = false,
   toolbarEnd,
@@ -318,10 +323,10 @@ export function BillSheetTable({
             ),
           }
         : { id: 'customer', label: 'Customer', value: (l) => l.customer },
-      { id: 'bills', label: 'Bills', value: (l) => l.billCount },
-      { id: 'period', label: 'Period', value: (l) => periodLabel(l.bill.billDate) },
+      !layoutE && { id: 'bills', label: 'Bills', value: (l) => l.billCount },
+      !layoutE && { id: 'period', label: 'Period', value: (l) => periodLabel(l.bill.billDate) },
       { id: 'week', label: 'Week ending', defaultVisible: false, value: (l) => weekEnding(l.bill.billDate) },
-      layoutE && !!dueDateOf && { id: 'dueDate', label: 'Due date', value: (l) => formatDateShort(dueDateOf(l.bill)) },
+      layoutE && !!dueDateOf && { id: 'dueDate', label: 'Due date', defaultVisible: false, value: (l) => formatDateShort(dueDateOf(l.bill)) },
       { id: 'gross', label: layoutE ? 'Amount' : 'Gross', money: true, value: (l) => l.gross },
       has('royaltyPct') && { id: 'royalty', label: (layoutE ? rateLabelE : rateLabel)('Royalty', pcts('royaltyPct')), money: true, value: (l) => l.royalty },
       // Layout E keeps the fee columns available (hidden in Customize when the fee is 0% everywhere).
@@ -336,7 +341,7 @@ export function BillSheetTable({
           return <StatusChip tone={m.tone} label={m.label} />;
         },
       },
-      { id: 'paidOn', label: 'Paid on', value: (l) => (l.bill.paidOn ? formatDateShort(l.bill.paidOn) : undefined) },
+      { id: 'paidOn', label: 'Paid on', defaultVisible: !layoutE, value: (l) => (l.bill.paidOn ? formatDateShort(l.bill.paidOn) : undefined) },
       { id: 'invoiceDate', label: 'Invoice date', defaultVisible: false, value: (l) => formatDateShort(l.bill.invoiceDate) },
       { id: 'due', label: 'Pay date', defaultVisible: false, value: (l) => (l.bill.payDate ? formatDateShort(l.bill.payDate) : undefined) },
       // Payable sits just left of Approve, so the amount being approved reads next to the action.
@@ -372,8 +377,25 @@ export function BillSheetTable({
         render: (l) => {
           if (view === 'bill' && l.cont) return null;
           const done = !!l.bill.approvedOn;
-          // Layout E: the Approval column carries the status, so only pending bills get anything here.
-          if (layoutE && approvalOf(l.bill) !== 'pending') return null;
+          // Layout E: Edit (pencil) on every bill, then Approve while the bill is pending, as one group like the invoice tab's.
+          if (layoutE) {
+            const pending = approvalOf(l.bill) === 'pending';
+            if (!onEdit && !pending) return null;
+            return (
+              <RowActionGroup label={`Actions for bill ${l.billNo}`}>
+                {onEdit && (
+                  <RowIcon label={`Edit bill ${l.billNo}`} hoverColor={colors.ink} hoverBg={colors.paper} onClick={() => onEdit(l.bill.id)}>
+                    <EditOutlined />
+                  </RowIcon>
+                )}
+                {pending && (
+                  <RowTextAction label={`Approve bill ${l.billNo}`} hoverColor={colors.greenText} hoverBg={colors.greenTextSoft} onClick={() => onApprove(l.bill.id)}>
+                    Approve
+                  </RowTextAction>
+                )}
+              </RowActionGroup>
+            );
+          }
           // Layout D: a bill already paid to the franchise is past approval, so it gets no Approve button.
           if (polished && !done && l.bill.paidOn)
             return (
@@ -408,8 +430,27 @@ export function BillSheetTable({
         },
       },
     ];
-    return cols.filter((c): c is SheetColumn<Line> => !!c);
-  }, [lines, invoiceRates, view, onApprove, polished, layoutE, payoutMeta, dueDateOf]);
+    const kept = cols.filter((c): c is SheetColumn<Line> => !!c);
+    if (!layoutE) return kept;
+    // Layout E default order: … Royalty, Payable, Payout status, Approval, Action.
+    const payable = kept.find((c) => c.id === 'payment');
+    const rest = kept.filter((c) => c.id !== 'payment');
+    const at = rest.findIndex((c) => c.id === 'payout');
+    if (payable && at >= 0) rest.splice(at, 0, payable);
+    return rest;
+  }, [lines, invoiceRates, view, onApprove, onEdit, polished, layoutE, payoutMeta, dueDateOf]);
+
+  const groupBy = (
+    <Segments
+      label="Group by"
+      value={view}
+      onChange={setView}
+      options={[
+        ['bill', 'By bill'],
+        ['invoice', 'By invoice'],
+      ]}
+    />
+  );
 
   const billDateCol: SheetColumn<Line> = {
     id: 'date',
@@ -470,6 +511,8 @@ export function BillSheetTable({
       exportName="bills-register.csv"
       hideExport={layoutE}
       toolbarEnd={toolbarEnd}
+      // Layout E: By bill / By invoice sits just left of Customize.
+      toolbarBeforeCustomize={layoutE ? groupBy : undefined}
       customizeAs={layoutE ? 'drawer' : 'dialog'}
       emptyText="No bills match this view."
       onRowClick={(l) => onRowClick(l.bill.id)}
@@ -485,15 +528,7 @@ export function BillSheetTable({
       }}
       filters={
         <>
-          <Segments
-            label="Group by"
-            value={view}
-            onChange={setView}
-            options={[
-              ['bill', 'By bill'],
-              ['invoice', 'By invoice'],
-            ]}
-          />
+          {!layoutE && groupBy}
           <SheetSearch value={search} onChange={setSearch} placeholder="Search bill, invoice or customer" width={320} />
           <PlainFilter
             ariaLabel="Payout"

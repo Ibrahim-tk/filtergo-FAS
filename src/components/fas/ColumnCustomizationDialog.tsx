@@ -10,7 +10,6 @@ import Drawer from '@mui/material/Drawer';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
-import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
@@ -396,7 +395,7 @@ function ColumnCustomizationBody({ onClose, columns, visibleIds, order, onApply 
 
 /**
  * Layout E: a wide right-hand panel. Title and close on top; Show/Hide on the left and Rearrange on the right,
- * each scrolling on its own; "Hide all Columns" and the actions along the bottom.
+ * each scrolling on its own; the actions along the bottom.
  */
 function ColumnCustomizationSidebar({ onClose, columns, visibleIds, order, onApply }: BodyProps) {
   const draft = useColumnDraft({ columns, visibleIds, order });
@@ -448,14 +447,9 @@ function ColumnCustomizationSidebar({ onClose, columns, visibleIds, order, onApp
       </Box>
 
       <Box
-        sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap', px: 3, py: 2, borderTop: `1px solid ${colors.line}`, flexShrink: 0 }}
+        sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2, flexWrap: 'wrap', px: 3, py: 2, borderTop: `1px solid ${colors.line}`, flexShrink: 0 }}
       >
-        <FormControlLabel
-          control={<Switch checked={allHidden} onChange={(_, on) => draft.setAll(!on)} />}
-          label={<Typography sx={{ fontSize: 14, fontWeight: 500, color: colors.ink }}>Hide all Columns</Typography>}
-          sx={{ mx: 0, gap: 1 }}
-        />
-        <FooterButtons draft={draft} onClose={onClose} onApply={onApply} applyLabel="Apply to Columns" allowEmpty />
+        <FooterButtons draft={draft} onClose={onClose} onApply={onApply} applyLabel="Apply to Columns" />
       </Box>
     </Box>
   );

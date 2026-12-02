@@ -40,6 +40,7 @@ import { billInvoiceIds, nextBillId } from '../utils/bills';
 import { BillDetailDrawer } from '../components/fas/BillDetailDrawer';
 import { ApproveBillDialog } from '../components/fas/ApproveBillDialog';
 import { ApproveBillsDialog } from '../components/fas/ApproveBillsDialog';
+import { CombineBillDialog } from '../components/fas/CombineBillDialog';
 import { BillReviewDrawer } from '../components/fas/BillReviewDrawer';
 import { InvoiceDocDrawer } from '../components/fas/InvoiceDocDrawer';
 import { DrawerFooter } from '../components/fas/DrawerFooter';
@@ -58,7 +59,7 @@ import { InvoiceReconTable } from '../components/fas/InvoiceReconTable';
 import { billNumber, buildInvoiceGroups, invoiceNumberCompact, invoiceNumberQbo } from '../utils/ledger';
 import { STAT_PERIODS, STAT_PERIODS_E, STAT_PERIOD_LABEL, customRange, statPeriodRange, type DateRange, type StatPeriod } from '../utils/period';
 import { StatPeriodSegments } from '../components/fas/StatPeriodSegments';
-import { QBO_IMPORT_HEADERS, billDueDate, qboBillNumber, qboImportRows, vendorCode } from '../utils/qboBill';
+import { QBO_IMPORT_HEADERS, billDueDate, qboBillNumber, qboImportRows } from '../utils/qboBill';
 import { FranchiseMenu } from '../components/fas/FranchiseMenu';
 import { CreateBillPanel } from '../components/fas/CreateBillPanel';
 import AddRounded from '@mui/icons-material/AddRounded';
@@ -77,6 +78,7 @@ export default function InvoicesPage() {
     processInvoices,
     processInvoicesCombined,
     createBill,
+    updateBill,
     syncBills,
     resyncBill,
     markBillsPaid,
@@ -118,11 +120,16 @@ export default function InvoicesPage() {
   const [bulkApproveIds, setBulkApproveIds] = useState<string[] | null>(null);
   const [bulkConfirm, setBulkConfirm] = useState<null | { type: 'process' | 'sync'; ids: string[] }>(null);
   const [createBillIds, setCreateBillIds] = useState<string[] | null>(null);
+  /** Layout E: selected invoices waiting on the "Create one bill?" confirmation. */
+  const [combineIds, setCombineIds] = useState<string[] | null>(null);
   /** Layout E Create bill panel: the invoices it starts with; null when closed. */
   const [newBillInvoiceIds, setNewBillInvoiceIds] = useState<string[] | null>(null);
+  /** Layout E Edit bill panel (the Create bill form on an existing bill); null when closed. */
+  const [editBillId, setEditBillId] = useState<string | null>(null);
   const [period, setPeriod] = useState<PeriodKey>('30d');
 
   const selectedFranchise = franchises.find((f) => f.id === selectedFranchiseId);
+  const editBill = editBillId ? bills.find((b) => b.id === editBillId) : undefined;
 
   const franchiseInvoices = useMemo(
     () => invoices.filter((i) => i.franchiseId === selectedFranchiseId),
@@ -364,8 +371,8 @@ export default function InvoicesPage() {
    * Layout E: the bulk bar's Create bill makes one bill from the selected invoices straight away and opens it.
    * The Create a New Bill form is only for the header's "Create bill".
    */
-  const createBillFromSelection = () => {
-    const { billIds, included, skipped } = processInvoicesCombined([...invoiceSelectedIds]);
+  const createBillFromSelection = (ids: string[]) => {
+    const { billIds, included, skipped } = processInvoicesCombined(ids);
     setInvoiceSelectedIds(new Set());
     if (!billIds.length) {
       setToast(`Nothing to bill${skipped ? ` · ${skipped} skipped (unpaid or already billed)` : ''}`);
@@ -387,6 +394,13 @@ export default function InvoicesPage() {
     [createBillIds, invoices],
   );
   const createBillSummary = useMemo(() => itemize(createBillInvoices), [createBillInvoices]);
+  const combineInvoices = useMemo(
+    () =>
+      (combineIds ?? [])
+        .map((id) => invoices.find((i) => i.id === id))
+        .filter((i): i is NonNullable<typeof i> => !!i && i.paidStatus === 'paid' && i.status !== 'processed'),
+    [combineIds, invoices],
+  );
 
   const syncable = [...billSelectedIds].filter((id) => {
     const b = bills.find((x) => x.id === id);
@@ -718,7 +732,6 @@ export default function InvoicesPage() {
                         invoices={sheetInvoices}
                         layoutE={layoutE}
                         onApprove={layoutE ? (id) => processIds([id]) : undefined}
-                        franchiseCode={layoutE ? vendorCode(selectedFranchise) : undefined}
                         bills={franchiseBills}
                         companyName={companyName}
                         selectedIds={invoiceSelectedIds}
@@ -781,6 +794,7 @@ export default function InvoicesPage() {
                           setDrawerInvoiceId(id);
                         }}
                         onApprove={setApproveBillId}
+                        onEdit={layoutE ? setEditBillId : undefined}
                         activeId={drawerBillId}
                       />
                     )}
@@ -961,6 +975,7 @@ export default function InvoicesPage() {
       <BulkActionBar
         selectedCount={bulkCount}
         label={`${tab === 'bills' ? 'bill' : 'invoice'}${bulkCount === 1 ? '' : 's'} selected`}
+        floating={layoutE}
         actions={
           tab === 'bills' && variant === 'c' ? (
             <Button variant="contained" disabled={!approvableSelected.length} onClick={() => setBulkApproveIds(isPolishedLayout(layoutChoice) ? approvableSelected : [...billSelectedIds])}>
@@ -982,6 +997,11 @@ export default function InvoicesPage() {
             >
               Sync selected
             </Button>
+          ) : layoutE ? (
+            // Layout E: one action; the confirmation that follows shows the bill before it is created.
+            <Button variant="contained" onClick={() => setCombineIds([...invoiceSelectedIds])}>
+              Create bill
+            </Button>
           ) : (
             <Box sx={{ display: 'flex', gap: 1 }}>
               <Tooltip title="One bill per invoice">
@@ -1001,7 +1021,7 @@ export default function InvoicesPage() {
                   <Button
                     variant="contained"
                     disabled={!invoiceSelectedIds.size}
-                    onClick={() => (layoutE ? createBillFromSelection() : setCreateBillIds([...invoiceSelectedIds]))}
+                    onClick={() => setCreateBillIds([...invoiceSelectedIds])}
                   >
                     Create bill
                   </Button>
@@ -1126,7 +1146,7 @@ export default function InvoicesPage() {
           billNumber={qboBillNumber({ id: nextBillId(bills, selectedFranchise.id, selectedFranchise.name) }, selectedFranchise)}
           initialInvoiceIds={newBillInvoiceIds ?? []}
           invoiceNumber={(inv) => invoiceNumberQbo(inv.number)}
-          onCreate={({ invoiceIds, billDate, qbo }) => {
+          onSubmit={({ invoiceIds, billDate, qbo }) => {
             const { billId, skipped } = createBill({ franchiseId: selectedFranchise.id, invoiceIds, billDate, qbo });
             setNewBillInvoiceIds(null);
             setInvoiceSelectedIds(new Set());
@@ -1139,6 +1159,35 @@ export default function InvoicesPage() {
           }}
         />
       )}
+
+      {/* Edit bill: the same form as Create bill, started from the bill's saved fields. */}
+      {selectedFranchise && (
+        <CreateBillPanel
+          open={!!editBill}
+          onClose={() => setEditBillId(null)}
+          franchise={selectedFranchise}
+          invoices={franchiseInvoices}
+          customers={companies.filter((c) => c.franchiseId === selectedFranchise.id).map((c) => ({ id: c.id, name: c.name }))}
+          billNumber={editBill ? qboNumberOf(editBill) : ''}
+          bill={editBill}
+          invoiceNumber={(inv) => invoiceNumberQbo(inv.number)}
+          onSubmit={({ invoiceIds, billDate, qbo }) => {
+            if (!editBill) return;
+            updateBill({ billId: editBill.id, invoiceIds, billDate, qbo });
+            setEditBillId(null);
+            setToast(`Bill ${qboNumberOf(editBill)} updated`);
+          }}
+        />
+      )}
+
+      <CombineBillDialog
+        open={!!combineIds}
+        invoices={combineInvoices}
+        skipped={(combineIds?.length ?? 0) - combineInvoices.length}
+        billNumber={selectedFranchise ? qboBillNumber({ id: nextBillId(bills, selectedFranchise.id, selectedFranchise.name) }, selectedFranchise) : ''}
+        onClose={() => setCombineIds(null)}
+        onConfirm={() => combineIds && createBillFromSelection(combineIds)}
+      />
 
       <ConfirmDialog
         open={bulkConfirm?.type === 'process'}

@@ -21,12 +21,12 @@ import type { Bill, Franchise, Invoice, PayableBreakdown } from '../../types/fas
 import { usePolish } from '../../theme/polish';
 import { StatusChip } from '../ui/StatusChip';
 import { billCompanyLabel, billInvoiceIds, isCombinedBill } from '../../utils/bills';
-import { computePayable, formatDate, formatMoney, invoiceGross, lineItemTotal, round2 } from '../../utils/payable';
+import { computePayable, formatDate, formatMoney, invoiceGross, lineItemTotal } from '../../utils/payable';
 import { billBreakdown } from './BillSources';
 import { CellLink } from './CellLink';
 import { FittedPages, InvoiceDocument } from './InvoiceDocument';
 import { APPROVAL_META_E, PAYOUT_META, PAYOUT_META_E, approvalOf } from './sheetFormat';
-import { billDueDate, billLines, billMemo, billPayWithin, vendorName, type BillLineKind } from '../../utils/qboBill';
+import { billDueDate, billLines, billMemo, billPayWithin, invoiceDigits, vendorName } from '../../utils/qboBill';
 import { colors, radius } from '../../theme/tokens';
 
 /** Width of the bill details pane, the same whether or not the source invoice is open. */
@@ -212,7 +212,21 @@ function BinIcon() {
  * 24px gutters, 16/700 section titles, 13px grey labels over 14/500 values (SoT §1, §3, §8).
  */
 
-function SectionE({ title, children, last }: { title: ReactNode; children: ReactNode; last?: boolean }) {
+function SectionE({ title, children, last, boxed }: { title: ReactNode; children: ReactNode; last?: boolean; boxed?: boolean }) {
+  // Boxed: the section sits in a soft grey rounded container instead of between hairlines.
+  if (boxed)
+    return (
+      <Box component="section" sx={{ px: 3, pt: 3 }}>
+        <Box sx={{ bgcolor: colors.surface, borderRadius: '12px', px: 2.5, py: 2.25 }}>
+          <Typography component="h3" sx={{ fontSize: 16, fontWeight: 700, lineHeight: '24px', color: colors.ink, mb: 2 }}>
+            {title}
+          </Typography>
+          {children}
+        </Box>
+        {/* Divider inside the 24px gutters, so it doesn't run edge to edge. */}
+        {!last && <Box aria-hidden sx={{ mt: 3, borderTop: `1px solid ${colors.line}` }} />}
+      </Box>
+    );
   return (
     <Box component="section" sx={{ px: 3, py: 3, borderBottom: last ? 'none' : `1px solid ${colors.line}` }}>
       <Typography component="h3" sx={{ fontSize: 16, fontWeight: 700, lineHeight: '24px', color: colors.ink, mb: 2 }}>
@@ -270,58 +284,100 @@ function BillCardsB({
   const { groups, totals } = billLines(bill, invoices, f);
   const approval = APPROVAL_META_E[approvalOf(bill)];
   const payout = PAYOUT_META_E[bill.paidOn ? 'paid' : 'unpaid'];
-  const memo = billMemo(bill, (id) => invoices.find((i) => i.id === id)?.number ?? id);
   const keptPct = totals.gross ? Math.round((totals.retained / totals.gross) * 1000) / 10 : 0;
+  const lineCount = groups.reduce((t, g) => t + g.lines.length, 0);
+  const [listOpen, setListOpen] = useState(true);
 
   // Type scale: 12px grey for section and field labels, 13–14px ink for values, 16px+ for the vendor and totals.
   // Section labels in sentence case: small grey text, a step below the values.
   const caps = { fontSize: 12, fontWeight: 500, color: colors.ink600, lineHeight: '16px' } as const;
   const num = { fontVariantNumeric: 'tabular-nums', textAlign: 'right', whiteSpace: 'nowrap' } as const;
-  const th = { py: 1, px: 1, fontSize: 12, fontWeight: 600, color: colors.ink600, textAlign: 'left', borderBottom: `1px solid ${colors.ink}`, whiteSpace: 'nowrap' } as const;
+  const th = { py: 1, px: 1, fontSize: 12, fontWeight: 600, color: colors.ink600, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
   const td = { py: 1, px: 1, fontSize: 13, lineHeight: '20px', color: colors.ink, verticalAlign: 'top' } as const;
   const ref = (label: string, value: ReactNode, strong?: boolean) => (
     <Box sx={{ display: 'contents' }}>
-      <Typography sx={{ fontSize: 12, color: colors.ink600, lineHeight: '24px' }}>{label}</Typography>
-      <Typography sx={{ fontSize: 13, fontWeight: strong ? 600 : 500, color: colors.ink, lineHeight: '24px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{value}</Typography>
+      <Typography sx={{ fontSize: 12, color: colors.ink600, lineHeight: '32px' }}>{label}</Typography>
+      <Typography component="div" sx={{ fontSize: 13, fontWeight: strong ? 600 : 500, color: colors.ink, lineHeight: '20px', minHeight: 32, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.75, fontVariantNumeric: 'tabular-nums' }}>
+        {value}
+      </Typography>
     </Box>
   );
-  const sumRow = (label: string, value: string, opts: { strong?: boolean; big?: boolean } = {}) => (
+  const sumRow = (label: string, value: string, opts: { strong?: boolean; big?: boolean; tag?: string } = {}) => (
     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 2, px: opts.big ? 0 : 1.5, py: opts.big ? 1.25 : 0.9 }}>
-      <Typography sx={{ fontSize: opts.big ? 14 : 13, fontWeight: opts.strong ? 700 : 400, color: opts.strong ? colors.ink : colors.ink700 }}>{label}</Typography>
-      <Typography sx={{ fontSize: opts.big ? 22 : 13, fontWeight: opts.strong ? 700 : 400, color: colors.ink, fontVariantNumeric: 'tabular-nums', letterSpacing: opts.big ? '-0.01em' : 0 }}>{value}</Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, alignSelf: 'center' }}>
+        <Typography sx={{ fontSize: opts.big ? 14 : 13, fontWeight: opts.strong ? 700 : 400, color: opts.strong ? colors.ink : colors.ink700 }}>{label}</Typography>
+        {opts.tag && <StatusChip tone="neutral" label={opts.tag} />}
+      </Box>
+      <Typography sx={{ fontSize: opts.big ? 22 : 13, fontWeight: opts.strong ? 700 : 400, color: opts.big ? colors.greenText : colors.ink, fontVariantNumeric: 'tabular-nums', letterSpacing: opts.big ? '-0.01em' : 0 }}>{value}</Typography>
     </Box>
   );
 
   return (
     <Box sx={{ px: 3, py: 3 }}>
-      {/* Statement header: who is paid on the left, the bill's references on the right. */}
-      <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 250px', columnGap: 4 }}>
-        <Box sx={{ minWidth: 0 }}>
+      {/* Statement header on a grey card: who is paid on the left, the bill's references on the right. */}
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 250px', columnGap: 4, bgcolor: colors.surface, borderRadius: '12px', px: 2.5, py: 2.25 }}>
+        <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <Typography sx={caps}>Vendor</Typography>
           <Typography sx={{ mt: 0.75, fontSize: 17, fontWeight: 700, lineHeight: '24px', letterSpacing: '-0.01em', color: colors.ink, overflowWrap: 'anywhere' }}>
             {vendorName(f)}
           </Typography>
           <Typography sx={{ mt: 0.25, fontSize: 13, color: colors.ink600 }}>{invoices[0]?.territory ?? f.territory ?? EMPTY}</Typography>
           <Typography sx={{ ...caps, mt: 2.5 }}>Memo</Typography>
-          <Typography sx={{ mt: 0.5, fontSize: 14, color: colors.ink, overflowWrap: 'anywhere' }}>{memo || EMPTY}</Typography>
+          <Box sx={{ mt: 0.75, fontSize: 14, color: colors.ink, overflowWrap: 'anywhere' }}>
+            <MemoTags bill={bill} invoices={invoices} />
+          </Box>
+          {/* What the franchise receives, pinned to the card's bottom-left beside the references. */}
+          <Box sx={{ mt: 'auto', pt: 2.5 }}>
+            <Typography sx={caps}>Payable to franchise</Typography>
+            <Typography sx={{ mt: 0.5, fontSize: 24, fontWeight: 700, lineHeight: '32px', letterSpacing: '-0.01em', color: colors.greenText, fontVariantNumeric: 'tabular-nums' }}>
+              {formatMoney(totals.payable)}
+            </Typography>
+          </Box>
         </Box>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'auto auto', columnGap: 2, alignContent: 'start' }}>
           {ref('Bill date', formatDate(bill.billDate))}
           {ref('Due date', formatDate(billDueDate(bill, franchise)), true)}
           {ref('Payment due', billPayWithin(bill, franchise))}
           {ref('Type', 'Category Details')}
-          {ref('Approval', approval.label)}
-          {ref('Payout', bill.paidOn ? `${payout.label} ${formatDate(bill.paidOn)}` : payout.label)}
+          {ref('Approval', <StatusChip tone={approval.tone} label={approval.label} />)}
+          {ref(
+            'Payout',
+            <>
+              <StatusChip tone={payout.tone} label={payout.label} />
+              {bill.paidOn && formatDate(bill.paidOn)}
+            </>,
+          )}
         </Box>
       </Box>
 
-      {/* Fees: the same coloured tags as view A. */}
-      <Box sx={{ mt: 2.5, pt: 1.75, borderTop: `1px solid ${colors.line}`, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
-        <FeeRatesLine invoices={invoices} />
+      {/* Line items heading: line count, and one toggle that shows or hides the ledger (open by default). */}
+      <Box sx={{ mt: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
+        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
+          <Typography component="h3" sx={{ fontSize: 16, fontWeight: 700, lineHeight: '24px', color: colors.ink }}>
+            Line items
+          </Typography>
+          <Tooltip title={`${lineCount} ${lineCount === 1 ? 'line' : 'lines'} across ${groups.length} ${groups.length === 1 ? 'invoice' : 'invoices'}`}>
+            <span>
+              <StatusChip tone="neutral" label={lineCount} />
+            </span>
+          </Tooltip>
+        </Box>
+        <Tooltip title={listOpen ? 'Hide line items' : 'Show line items'}>
+          <IconButton
+            size="small"
+            onClick={() => setListOpen((v) => !v)}
+            aria-expanded={listOpen}
+            aria-label={listOpen ? 'Hide line items' : 'Show line items'}
+            sx={{ width: 28, height: 28, border: `1px solid ${colors.line}`, borderRadius: '6px', color: colors.ink700 }}
+          >
+            <KeyboardArrowDownRounded sx={{ fontSize: 20, transition: 'transform 150ms ease', transform: listOpen ? 'rotate(180deg)' : 'none' }} />
+          </IconButton>
+        </Tooltip>
       </Box>
 
       {/* Ledger: Invoice is its own column (shown once per invoice); debits and credits in their own columns. */}
-      <Box component="table" sx={{ mt: 3, width: '100%', borderCollapse: 'collapse' }}>
+      <Collapse in={listOpen} timeout={160} unmountOnExit>
+      <Box component="table" sx={{ mt: 1.5, width: '100%', borderCollapse: 'collapse' }}>
         <thead>
           <tr>
             <Box component="th" sx={{ ...th, width: 120 }}>Invoice</Box>
@@ -359,19 +415,21 @@ function BillCardsB({
                     </Tooltip>
                   </Box>
                   <Box component="td" sx={{ ...td, borderBottom: rule, color: colors.ink700 }}>{l.qboDescription}</Box>
-                  <Box component="td" sx={{ ...td, ...num, borderBottom: rule, color: l.amount < 0 ? colors.ink700 : colors.ink }}>{signedMoney(l.amount)}</Box>
+                  <Box component="td" sx={{ ...td, ...num, borderBottom: rule }}>{signedMoney(l.amount)}</Box>
                 </tr>
               );
             }),
           )}
         </tbody>
       </Box>
+      </Collapse>
 
       {/* Summary: invoice total, minus royalty & fees, equals the bill. */}
       <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
         <Box sx={{ width: { xs: '100%', sm: 300 } }}>
           {sumRow('Invoice total', formatMoney(totals.gross))}
-          {sumRow(`Royalty & fees (${keptPct}%)`, signedMoney(-totals.retained))}
+          <Box sx={{ mx: 1.5, borderTop: `1px solid ${colors.line}` }} />
+          {sumRow('Royalty & fees', signedMoney(-totals.retained), { tag: `${keptPct}%` })}
           <Box sx={{ borderTop: `1px solid ${colors.line}` }} />
           {sumRow('Bill total', formatMoney(totals.payable), { strong: true, big: true })}
         </Box>
@@ -390,17 +448,48 @@ function rateText(pcts: number[]): string {
 }
 
 /** View A: the fee rates on this bill's invoices as coloured tags; a fee at 0% gets a grey tag. */
-function FeeRatesLine({ invoices }: { invoices: Invoice[] }) {
+function FeeRatesLine({ invoices, onGrey }: { invoices: Invoice[]; /** On a grey container, 0% tags get a white fill and border. */ onGrey?: boolean }) {
   const rows: { fee: string; rate: string; tone: React.ComponentProps<typeof StatusChip>['tone'] }[] = [
     { fee: 'Royalty', rate: rateText(invoices.map((i) => i.royaltyPct)), tone: 'info' },
-    { fee: 'Territory fee', rate: rateText(invoices.map((i) => i.feePct)), tone: 'warning' },
-    { fee: 'Service fee', rate: rateText(invoices.map((i) => i.serviceFeePct ?? 0)), tone: 'brand' },
+    { fee: 'Territory', rate: rateText(invoices.map((i) => i.feePct)), tone: 'warning' },
+    { fee: 'Service', rate: rateText(invoices.map((i) => i.serviceFeePct ?? 0)), tone: 'brand' },
   ];
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
       {rows.map((r) => (
-        <StatusChip key={r.fee} tone={r.rate === '0%' ? 'neutral' : r.tone} label={`${r.fee} ${r.rate}`} />
+        <StatusChip
+          key={r.fee}
+          tone={r.rate === '0%' ? 'neutral' : r.tone}
+          label={`${r.fee} ${r.rate}`}
+          sx={onGrey && r.rate === '0%' ? ON_GREY_TAG : undefined}
+        />
       ))}
+    </Box>
+  );
+}
+
+/** On the grey details card, neutral tags get a white fill and a hairline border. */
+const ON_GREY_TAG = { bgcolor: colors.paper, boxShadow: `inset 0 0 0 1px ${colors.line}` } as const;
+
+/** Memo as tags: the first invoice number, then "+N" for the rest (all listed on hover). A typed memo shows as text. */
+function MemoTags({ bill, invoices }: { bill: Bill; invoices: Invoice[] }) {
+  const numberOf = (id: string) => invoices.find((i) => i.id === id)?.number ?? id;
+  const ids = bill.invoiceIds?.length ? bill.invoiceIds : [bill.invoiceId];
+  const auto = billMemo({ invoiceId: bill.invoiceId, invoiceIds: bill.invoiceIds }, numberOf);
+  const memo = billMemo(bill, numberOf);
+  if (memo !== auto) return <>{memo || EMPTY}</>;
+  const nums = ids.map((id) => invoiceDigits(numberOf(id)));
+  const rest = nums.slice(1);
+  return (
+    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+      <StatusChip tone="neutral" label={`Invoice ${nums[0]}`} sx={ON_GREY_TAG} />
+      {rest.length > 0 && (
+        <Tooltip title={rest.join(', ')}>
+          <span>
+            <StatusChip tone="neutral" label={`+${rest.length}`} sx={ON_GREY_TAG} />
+          </span>
+        </Tooltip>
+      )}
     </Box>
   );
 }
@@ -424,23 +513,15 @@ function BillCardsA({
   const payout = PAYOUT_META_E[bill.paidOn ? 'paid' : 'unpaid'];
   const f = franchise ?? { id: bill.franchiseId, name: franchiseName(bill.franchiseId), territory: '' };
   const pairGrid = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 4, rowGap: 2 } as const;
-  // Which invoices show their lines: all of them for a short bill, none (folded rows) past FOLD_AFTER.
-  const groupIds = invoices.map((i) => i.id);
-  const [open, setOpen] = useState<Set<string>>(() => (groupIds.length > FOLD_AFTER ? new Set() : new Set(groupIds)));
-  /** The heading's dropdown: closed hides the line items entirely. */
+  const lineCount = billLines(bill, invoices, f).groups.reduce((t, g) => t + g.lines.length, 0);
+  /** The heading's dropdown: line items start open; it hides or shows them all at once. */
   const [listOpen, setListOpen] = useState(true);
-  const toggle = (id: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
 
   return (
     <Box>
       {/* The two status tags ride beside the heading, which frees two fields in the grid. */}
       <SectionE
+        boxed
         title={
           <Box component="span" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5, flexWrap: 'wrap' }}>
             Bill details
@@ -467,12 +548,15 @@ function BillCardsA({
           <Pair label="Balance due">
             <Box component="span" sx={{ fontWeight: 700 }}>{formatMoney(bill.paidOn ? 0 : bill.amount)}</Box>
           </Pair>
-          <Pair label="Type">Category Details</Pair>
+          {/* Memo as tags: the first invoice, then +N for the rest (listed on hover). */}
+          <Pair label="Memo">
+            <MemoTags bill={bill} invoices={invoices} />
+          </Pair>
           {bill.paidOn && <Pair label="Paid on">{formatDate(bill.paidOn)}</Pair>}
           {/* Fee rates in one line instead of a table: zero rates read grey. */}
           <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
             <Pair label="Fees">
-              <FeeRatesLine invoices={invoices} />
+              <FeeRatesLine invoices={invoices} onGrey />
             </Pair>
           </Box>
         </Box>
@@ -481,8 +565,15 @@ function BillCardsA({
       <SectionE
         title={
           <Box component="span" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
-            Line items
-            {/* One dropdown toggle opens or folds every invoice's lines. */}
+            <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
+              Line items
+              <Tooltip title={`${lineCount} ${lineCount === 1 ? 'line' : 'lines'} across ${invoices.length} ${invoices.length === 1 ? 'invoice' : 'invoices'}`}>
+                <span>
+                  <StatusChip tone="neutral" label={lineCount} />
+                </span>
+              </Tooltip>
+            </Box>
+            {/* The only toggle: it shows or hides every invoice's lines together. */}
             <Tooltip title={listOpen ? 'Hide line items' : 'Show line items'}>
               <IconButton
                 size="small"
@@ -499,40 +590,28 @@ function BillCardsA({
         last
       >
         <Collapse in={listOpen} timeout={160} unmountOnExit>
-          <BillLinesTableA bill={bill} invoices={invoices} franchise={f} companyName={companyName} onOpenInvoice={onOpenInvoice} open={open} onToggle={toggle} />
+          <BillLinesTableA bill={bill} invoices={invoices} franchise={f} companyName={companyName} onOpenInvoice={onOpenInvoice} />
         </Collapse>
       </SectionE>
     </Box>
   );
 }
 
-/** Lines that move money out of the franchise's share read in grey. */
-const MUTED_KIND: Partial<Record<BillLineKind, true>> = { royaltyIncome: true, territoryNote: true };
-
-/** Past this many invoices, each invoice starts folded to one row (its lines open on click). */
-const FOLD_AFTER = 3;
-
-/** View A lines: numbered invoice rows with their account lines, folded when there are many; totals underneath. */
+/** View A lines: numbered invoice rows, each followed by its account lines (no per-row folding). */
 function BillLinesTableA({
   bill,
   invoices,
   franchise,
   companyName,
   onOpenInvoice,
-  open,
-  onToggle: toggle,
 }: {
   bill: Bill;
   invoices: Invoice[];
   franchise: Pick<Franchise, 'id' | 'name'>;
   companyName: (id: string) => string;
   onOpenInvoice: (invoiceId: string) => void;
-  open: Set<string>;
-  onToggle: (invoiceId: string) => void;
 }) {
   const { groups } = billLines(bill, invoices, franchise);
-  // Per-invoice toggles only matter when there is more than one invoice; the heading's toggle covers one.
-  const foldable = groups.length > 1;
 
   const th = { py: 1.25, px: 1, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
   const td = { py: 1.25, px: 1, fontSize: 13, lineHeight: '20px', color: colors.ink800, verticalAlign: 'middle' } as const;
@@ -552,53 +631,38 @@ function BillLinesTableA({
         </thead>
         <tbody>
           {groups.map((g, gi) => {
-            const isOpen = open.has(g.invoice.id);
             const last = gi === groups.length - 1;
             const rule = last ? 'none' : `1px solid ${colors.line}`;
-            const payout = round2(g.lines.filter((l) => l.kind === 'payment').reduce((t, l) => t + l.amount, 0));
             return (
               <Fragment key={g.invoice.id}>
                 <tr>
-                  <Box component="td" sx={{ ...td, color: colors.ink600, borderBottom: isOpen ? 'none' : rule, verticalAlign: 'top', pt: 1.75 }}>
+                  <Box component="td" sx={{ ...td, color: colors.ink600, borderBottom: 'none', verticalAlign: 'top', pt: 1.75 }}>
                     {gi + 1}.
                   </Box>
-                  <Box component="td" colSpan={2} sx={{ ...td, borderBottom: isOpen ? 'none' : rule, pt: 1.5 }}>
+                  <Box component="td" colSpan={2} sx={{ ...td, borderBottom: 'none', pt: 1.5 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                      {foldable && (
-                        <IconButton
-                          size="small"
-                          onClick={() => toggle(g.invoice.id)}
-                          aria-expanded={isOpen}
-                          aria-label={`${isOpen ? 'Hide' : 'Show'} lines for ${g.invoice.number}`}
-                          sx={{ width: 24, height: 24, ml: -0.5, color: colors.ink600 }}
-                        >
-                          <ChevronRightRounded sx={{ fontSize: 18, transition: 'transform 150ms ease', transform: isOpen ? 'rotate(90deg)' : 'none' }} />
-                        </IconButton>
-                      )}
                       <CellLink pill color={colors.gray900} label={`Open invoice ${g.invoice.number}`} onClick={() => onOpenInvoice(g.invoice.id)}>
                         {g.invoice.number}
                       </CellLink>
-                      <Typography noWrap sx={{ fontSize: 13, color: colors.ink600, minWidth: 0 }}>
+                      <Typography noWrap sx={{ fontSize: 13, color: colors.ink800, minWidth: 0 }}>
                         <Box component="span" aria-hidden sx={{ color: colors.ink500, mr: 1 }}>
                           ·
                         </Box>
                         {companyName(g.invoice.companyId)}
-                        {!isOpen && ` · ${g.lines.length} lines · ${formatMoney(payout)} to franchise`}
                       </Typography>
                     </Box>
                   </Box>
-                  <Box component="td" sx={{ ...num, fontWeight: 600, color: colors.ink, borderBottom: isOpen ? 'none' : rule, pt: 1.5 }}>
+                  <Box component="td" sx={{ ...num, fontWeight: 600, color: colors.ink, borderBottom: 'none', pt: 1.5 }}>
                     {formatMoney(g.gross)}
                   </Box>
                 </tr>
-                {isOpen &&
-                  g.lines.map((l, i) => {
+                {g.lines.map((l, i) => {
                     const end = i === g.lines.length - 1;
                     const b = end ? rule : 'none';
                     return (
                       <tr key={`${l.kind}-${i}`}>
                         <Box component="td" sx={{ ...td, borderBottom: b }} />
-                        <Box component="td" sx={{ ...td, pl: foldable ? 5 : 1, py: 0.75, pb: end ? 1.5 : 0.75, borderBottom: b, color: MUTED_KIND[l.kind] ? colors.ink600 : colors.ink800 }}>
+                        <Box component="td" sx={{ ...td, pl: 1, py: 0.75, pb: end ? 1.5 : 0.75, borderBottom: b, color: colors.ink600 }}>
                           {l.label}
                         </Box>
                         <Box component="td" sx={{ ...td, py: 0.75, pb: end ? 1.5 : 0.75, borderBottom: b, color: colors.ink600, whiteSpace: 'nowrap' }}>
@@ -608,7 +672,7 @@ function BillLinesTableA({
                             </span>
                           </Tooltip>
                         </Box>
-                        <Box component="td" sx={{ ...num, py: 0.75, pb: end ? 1.5 : 0.75, borderBottom: b, color: l.amount < 0 ? colors.ink600 : colors.ink800, fontWeight: l.kind === 'payment' ? 600 : 400 }}>
+                        <Box component="td" sx={{ ...num, py: 0.75, pb: end ? 1.5 : 0.75, borderBottom: b, color: colors.ink800, fontWeight: 400 }}>
                           {signedMoney(l.amount)}
                         </Box>
                       </tr>
@@ -633,7 +697,7 @@ function SummaryStripA({ bill, invoices, franchise }: { bill: Bill; invoices: In
   const pct = totals.gross ? `${Math.round((totals.retained / totals.gross) * 1000) / 10}%` : '';
   const cells = [
     { label: 'Invoice total', value: formatMoney(totals.gross), tone: colors.ink },
-    { label: `Royalty & fees${pct ? ` (${pct})` : ''}`, value: signedMoney(-totals.retained), tone: colors.ink700 },
+    { label: 'Royalty & fees', tag: pct, value: signedMoney(-totals.retained), tone: colors.ink },
     { label: 'Bill total', value: formatMoney(totals.payable), tone: colors.greenText },
   ];
   return (
@@ -648,9 +712,13 @@ function SummaryStripA({ bill, invoices, franchise }: { bill: Bill; invoices: In
     >
       {cells.map((c, i) => (
         <Box key={c.label} sx={{ px: 3, py: 1.5, minWidth: 0, ...(i > 0 && { borderLeft: `1px solid ${colors.line}` }) }}>
-          <Typography noWrap sx={{ fontSize: 12, lineHeight: '16px', color: colors.ink600 }}>
-            {c.label}
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, height: 22 }}>
+            <Typography noWrap sx={{ fontSize: 12, lineHeight: '16px', color: colors.ink600 }}>
+              {c.label}
+            </Typography>
+            {/* On the grey strip the tag takes the white on-grey look of the fee tags. */}
+            {c.tag && <StatusChip tone="neutral" label={c.tag} sx={ON_GREY_TAG} />}
+          </Box>
           <Typography noWrap sx={{ mt: 0.25, fontSize: 18, fontWeight: 700, lineHeight: '24px', color: c.tone, fontVariantNumeric: 'tabular-nums' }}>
             {c.value}
           </Typography>
@@ -679,7 +747,7 @@ export function BillReviewDrawer({
   // The source invoice starts hidden; each newly opened bill starts that way again.
   const [docOpen, setDocOpen] = useState(false);
   /** Layout E: A = the earlier panel (status, totals, grouped lines), B = QuickBooks fields only. Kept while stepping bills. */
-  const [viewE, setViewE] = useState<'a' | 'b'>('b');
+  const [viewE, setViewE] = useState<'a' | 'b'>('a');
   const isOpen = !!bill;
   // Layout D: a bill already paid to the franchise needs no approval, so it shows the payout instead.
   const polished = usePolish();

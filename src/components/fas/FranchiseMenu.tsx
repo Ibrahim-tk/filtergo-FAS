@@ -15,7 +15,7 @@ import { colors, radius, shadows } from '../../theme/tokens';
 
 /**
  * Layout E: franchise picker in the page header, replacing the franchise column.
- * Outlined 36px trigger ("FA0001 ▾") with a searchable list of franchises and their territory.
+ * Outlined 36px trigger ("FA0001 ▾") with a searchable list of franchises and their names.
  */
 export function FranchiseMenu({
   franchises,
@@ -31,7 +31,7 @@ export function FranchiseMenu({
   const current = franchises.find((f) => f.id === value);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? franchises.filter((f) => `${f.name} ${f.territory}`.toLowerCase().includes(q)) : franchises;
+    return q ? franchises.filter((f) => `${f.name} ${f.vendorName ?? ''} ${f.territory}`.toLowerCase().includes(q)) : franchises;
   }, [franchises, query]);
 
   const close = () => {
@@ -63,7 +63,7 @@ export function FranchiseMenu({
         autoFocus={false}
         slotProps={{
           paper: {
-            sx: { mt: 0.5, width: 280, borderRadius: `${radius.md}px`, border: `1px solid ${colors.line}`, boxShadow: shadows.menu },
+            sx: { mt: 0.5, width: 320, borderRadius: `${radius.md}px`, border: `1px solid ${colors.line}`, boxShadow: shadows.menu },
           },
           list: { sx: { py: 0.5, maxHeight: 360 } },
         }}
@@ -103,8 +103,8 @@ export function FranchiseMenu({
               <Typography sx={{ fontSize: 14, fontWeight: f.id === value ? 600 : 500, color: colors.ink }} noWrap>
                 {f.name}
               </Typography>
-              <Typography sx={{ fontSize: 12, color: colors.ink600 }} noWrap>
-                {f.territory}
+              <Typography sx={{ fontSize: 12, color: colors.ink600 }} noWrap title={f.vendorName}>
+                {f.vendorName ?? f.territory}
               </Typography>
             </Box>
             {f.id === value && <CheckRounded sx={{ fontSize: 16, color: colors.green, flexShrink: 0 }} />}

@@ -48,7 +48,7 @@ type Props = {
   statsHeader?: ReactNode;
   /** Shows the franchise's royalty and territory fee as tags beside the territory (layout B). */
   showRates?: boolean;
-  /** Layout E: under the number, "Legal name · area"; no company-count tag. */
+  /** Layout E: under the number, just the legal name; no company-count tag. */
   legalLine?: boolean;
 };
 
@@ -470,17 +470,9 @@ export function FranchiseDetailHeader({
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.75, minWidth: 0 }}>
             {legalLine ? (
-              <Tooltip title={[franchise.vendorName, franchise.territory].filter(Boolean).join(' · ')} placement="bottom">
-                <Typography sx={{ fontSize: 13, color: colors.ink600, lineHeight: 1.4, minWidth: 0 }} noWrap>
-                  {franchise.vendorName && (
-                    <Box component="span" sx={{ color: colors.ink700, fontWeight: 500 }}>
-                      {franchise.vendorName}
-                    </Box>
-                  )}
-                  {franchise.vendorName && franchise.territory ? ' · ' : ''}
-                  {franchise.territory}
-                </Typography>
-              </Tooltip>
+              <Typography sx={{ fontSize: 13, color: colors.ink700, fontWeight: 500, lineHeight: 1.4, minWidth: 0 }} noWrap title={franchise.vendorName}>
+                {franchise.vendorName ?? franchise.territory}
+              </Typography>
             ) : (
               <Typography sx={{ fontSize: 13, color: colors.ink600, lineHeight: 1.4 }} noWrap>
                 {franchise.territory}

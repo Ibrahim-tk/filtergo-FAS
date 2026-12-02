@@ -70,6 +70,8 @@ type Props<T> = {
   exportName: string;
   /** Hides the toolbar's Export button (layout E bills export from the page header instead). */
   hideExport?: boolean;
+  /** Toolbar controls just left of Customize (layout E puts its By bill / By invoice switch here). */
+  toolbarBeforeCustomize?: ReactNode;
   /** Extra toolbar controls after Customize (layout E puts its Export menu here). */
   toolbarEnd?: ReactNode;
   /** `drawer` (layout E): Customize opens as a right sidebar instead of the centred dialog. */
@@ -123,6 +125,7 @@ export function SheetTable<T>({
   noun,
   exportName,
   hideExport = false,
+  toolbarBeforeCustomize,
   toolbarEnd,
   customizeAs = 'dialog',
   emptyText,
@@ -249,6 +252,7 @@ export function SheetTable<T>({
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', py: 1.25, borderBottom: `1px solid ${colors.line}`, flexShrink: 0 }}>
         {filters}
         <Box sx={{ flex: 1 }} />
+        {toolbarBeforeCustomize}
         <Tooltip title="Columns">
           {customizeAs === 'drawer' ? (
             // Layout E: the Signal prototypes' Customize button (2×2 grid icon, white outlined).

@@ -53,6 +53,11 @@ type FasActions = {
    * fields as entered (terms, due date, memo, lines). The bill total is the sum of its lines.
    */
   createBill: (input: { franchiseId: string; invoiceIds: string[]; billDate: string; qbo: QboBillMeta }) => { billId: string | null; skipped: number };
+  /**
+   * Layout E Edit bill: saves the same fields as Create bill onto an existing bill. Invoices taken off the bill
+   * go back to unbilled (unless another bill covers them); added ones must be paid and unbilled.
+   */
+  updateBill: (input: { billId: string; invoiceIds: string[]; billDate: string; qbo: QboBillMeta }) => void;
   syncBills: (billIds: string[]) => void;
   resyncBill: (billId: string) => void;
   /** Records that the franchise has been paid for these bills (set per invoice, never per bill). */
@@ -564,6 +569,69 @@ export function FasProvider({ children }: { children: ReactNode }) {
     [invoices, bills, franchises],
   );
 
+  const updateBill = useCallback(
+    ({ billId: id, invoiceIds, billDate, qbo }: { billId: string; invoiceIds: string[]; billDate: string; qbo: QboBillMeta }) => {
+      const bill = bills.find((b) => b.id === id);
+      if (!bill) return;
+      const own = new Set(billInvoiceIds(bill));
+      const eligible = invoiceIds
+        .map((iid) => invoices.find((i) => i.id === iid))
+        .filter((inv): inv is Invoice => !!inv && inv.franchiseId === bill.franchiseId && inv.paidStatus === 'paid' && (own.has(inv.id) || inv.status !== 'processed'))
+        .sort((a, b) => a.invoiceDate.localeCompare(b.invoiceDate));
+      if (!eligible.length) return;
+      // Invoices already on the bill keep their share of its figures (an installment bill covers only part of its
+      // invoice); invoices added in the edit count in full.
+      const ownGross = invoices.filter((i) => own.has(i.id)).reduce((t, i) => t + invoiceGross(i), 0);
+      let gross = 0;
+      let royalty = 0;
+      let fees = 0;
+      let service = 0;
+      for (const inv of eligible) {
+        if (own.has(inv.id) && ownGross > 0) {
+          const share = invoiceGross(inv) / ownGross;
+          gross += bill.gross * share;
+          royalty += bill.royalty * share;
+          fees += bill.fees * share;
+          service += (bill.service ?? 0) * share;
+          continue;
+        }
+        const p = computePayable(invoiceGross(inv), inv.royaltyPct, inv.feePct, inv.serviceFeePct);
+        gross += p.gross;
+        royalty += p.royalty;
+        fees += p.fees;
+        service += p.service;
+      }
+      const companyIds = Array.from(new Set(eligible.map((i) => i.companyId)));
+      const next: Bill = {
+        ...bill,
+        invoiceId: eligible[0].id,
+        invoiceIds: eligible.length > 1 ? eligible.map((i) => i.id) : undefined,
+        companyId: companyIds[0],
+        companyIds: eligible.length > 1 ? companyIds : undefined,
+        gross: round2(gross),
+        royalty: round2(royalty),
+        fees: round2(fees),
+        service: service > 0 ? round2(service) : undefined,
+        amount: round2(qbo.lines.reduce((t, l) => t + l.amount, 0)),
+        invoiceDate: eligible[0].invoiceDate,
+        billDate,
+        qbo,
+      };
+      const kept = new Set(eligible.map((i) => i.id));
+      // Invoices dropped from this bill go back to unbilled unless another bill still covers them.
+      const otherBilled = new Set(bills.filter((b) => b.id !== id).flatMap((b) => billInvoiceIds(b)));
+      setBills((prev) => prev.map((b) => (b.id === id ? next : b)));
+      setInvoices((prev) =>
+        prev.map((inv) => {
+          if (kept.has(inv.id)) return inv.status === 'processed' ? inv : { ...inv, status: 'processed' };
+          if (own.has(inv.id) && !otherBilled.has(inv.id)) return { ...inv, status: 'unprocessed' };
+          return inv;
+        }),
+      );
+    },
+    [invoices, bills],
+  );
+
   const syncBills = useCallback((billIds: string[]) => {
     const today = new Date().toISOString().slice(0, 10);
     setBills((prev) =>
@@ -698,6 +766,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       processInvoices,
       processInvoicesCombined,
       createBill,
+      updateBill,
       syncBills,
       resyncBill,
       markBillsPaid,
@@ -729,6 +798,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       processInvoices,
       processInvoicesCombined,
       createBill,
+      updateBill,
       syncBills,
       resyncBill,
       deleteBill,
