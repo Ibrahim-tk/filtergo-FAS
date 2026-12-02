@@ -688,7 +688,7 @@ export default function InvoicesPage() {
                               key="outstandingPaid"
                               dotColumn={colors.blue}
                               info="The total amount from paid invoices that hasn't been added to a bill yet, across all dates."
-                              status="Open balance"
+                              status="Ending balance"
                               value={formatMoney(eStats.outstandingPaid)}
                               valueColor={colors.greenText}
                             />,
