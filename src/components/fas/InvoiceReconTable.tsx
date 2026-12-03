@@ -21,7 +21,7 @@ import SearchRounded from '@mui/icons-material/SearchRounded';
 import type { Bill, Franchise, Invoice } from '../../types/fas';
 import { TableCheckbox } from '../ui/TableCheckbox';
 import { StatusChip, type StatusTone } from '../ui/StatusChip';
-import { downloadCsv, formatDateShort, formatMoney, invoiceGross, round2, toCsv } from '../../utils/payable';
+import { downloadCsv, formatDate, formatMoney, invoiceGross, round2, toCsv } from '../../utils/payable';
 import { billInvoiceIds } from '../../utils/bills';
 import { colors, layout, radius } from '../../theme/tokens';
 import { filterSelectProps } from './filterSelect';
@@ -328,7 +328,7 @@ export function InvoiceReconTable({
                             : f.kind === 'money'
                               ? formatMoney(Number(v))
                               : f.kind === 'date'
-                                ? formatDateShort(String(v))
+                                ? formatDate(String(v))
                                 : String(v)}
                         </TableCell>
                       );

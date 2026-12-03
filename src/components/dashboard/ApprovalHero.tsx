@@ -5,7 +5,7 @@ import Typography from '@mui/material/Typography';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import { colors } from '../../theme/tokens';
 import type { ApprovalGroup } from '../../utils/dashboard';
-import { formatDate, formatDateShort, formatMoney, round2 } from '../../utils/payable';
+import { formatDate, formatMoney, round2 } from '../../utils/payable';
 import { CardHeading, TextAction, tabular } from './HairlineGrid';
 
 const VISIBLE = 6;
@@ -116,7 +116,7 @@ export function ApprovalHero({ groups, age, franchiseName, lastApprovedOn, onApp
                     {franchiseName(g.franchiseId)}
                   </Typography>
                   <Typography sx={{ fontSize: 12, color: colors.ink600, ...tabular }} noWrap>
-                    {g.bills.length} {g.bills.length === 1 ? 'bill' : 'bills'} · oldest {formatDateShort(g.oldest)}
+                    {g.bills.length} {g.bills.length === 1 ? 'bill' : 'bills'} · oldest {formatDate(g.oldest)}
                     {g.hasFailed && <Box component="span" sx={{ color: colors.red }}> · sync failed</Box>}
                   </Typography>
                 </Box>

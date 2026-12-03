@@ -9,7 +9,7 @@ import CalendarTodayOutlined from '@mui/icons-material/CalendarTodayOutlined';
 import { colors, radius } from '../../theme/tokens';
 import { STAT_PERIODS, STAT_PERIODS_E, STAT_PERIOD_LABEL, statPeriodRange, todayIso, type DateRange, type StatPeriod } from '../../utils/period';
 import Tooltip from '@mui/material/Tooltip';
-import { formatDateShort } from '../../utils/payable';
+import { formatDate } from '../../utils/payable';
 
 type Props = {
   value: StatPeriod;
@@ -62,8 +62,8 @@ export function StatPeriodSegments({ value, onChange, variantE = false, custom =
   const customOn = !!custom;
   const customLabel = custom
     ? custom.from === custom.to
-      ? formatDateShort(custom.from)
-      : `${formatDateShort(custom.from)} – ${formatDateShort(custom.to)}`
+      ? formatDate(custom.from)
+      : `${formatDate(custom.from)} – ${formatDate(custom.to)}`
     : 'Custom';
   const valid = !!draft.from && !!draft.to && draft.from <= draft.to;
 

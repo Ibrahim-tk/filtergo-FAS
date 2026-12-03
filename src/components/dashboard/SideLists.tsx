@@ -5,7 +5,7 @@ import Typography from '@mui/material/Typography';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import { colors } from '../../theme/tokens';
 import type { ReadyToBillRow } from '../../utils/dashboard';
-import { formatDateShort, formatMoney } from '../../utils/payable';
+import { formatDate, formatMoney } from '../../utils/payable';
 import { CardHeading, tabular } from './HairlineGrid';
 
 const rowSx = (last: boolean) =>
@@ -80,7 +80,7 @@ export function ReadyToBillList({
                   {franchiseName(r.franchiseId)}
                 </Typography>
                 <Typography sx={{ fontSize: 12, color: colors.ink600, ...tabular }} noWrap>
-                  {r.count} {r.count === 1 ? 'invoice' : 'invoices'} · oldest {formatDateShort(r.oldest)}
+                  {r.count} {r.count === 1 ? 'invoice' : 'invoices'} · oldest {formatDate(r.oldest)}
                 </Typography>
               </Box>
               <Typography sx={{ fontSize: 14, fontWeight: 600, color: colors.ink, ...tabular }}>{formatMoney(r.gross)}</Typography>

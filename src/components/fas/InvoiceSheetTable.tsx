@@ -6,7 +6,7 @@ import { todayIso } from '../../utils/period';
 import Box from '@mui/material/Box';
 import type { Bill, Invoice, PayableBreakdown } from '../../types/fas';
 import { StatusChip, type StatusTone } from '../ui/StatusChip';
-import { computePayable, formatDateShort, invoiceGross, round2 } from '../../utils/payable';
+import { computePayable, formatDate, invoiceGross, round2 } from '../../utils/payable';
 import { PAYOUT_META, PAYOUT_META_E, periodLabel, rateColE, rateLabel, rateLabelE, weekEnding, type Payout } from './sheetFormat';
 import { billInvoiceIds } from '../../utils/bills';
 import { colors } from '../../theme/tokens';
@@ -84,7 +84,7 @@ function paymentOf(inv: Invoice, today = todayIso()): { label: string; tone: Sta
   const late = inv.dueDate ? daysSince(inv.dueDate, today) : 0;
   // Only two statuses; how late an unpaid invoice is shows in its tooltip.
   return late > 0
-    ? { label: 'Unpaid', tone: 'yellow', tip: `Overdue ${late} ${late === 1 ? 'day' : 'days'} (due ${formatDateShort(inv.dueDate)})` }
+    ? { label: 'Unpaid', tone: 'yellow', tip: `Overdue ${late} ${late === 1 ? 'day' : 'days'} (due ${formatDate(inv.dueDate)})` }
     : { label: 'Unpaid', tone: 'yellow' };
 }
 
@@ -227,7 +227,8 @@ export function InvoiceSheetTable({
             },
           }
         : { id: 'payment', label: 'Payment status', value: (r) => (r.inv.paidStatus === 'paid' ? 'Paid' : 'Unpaid'), render: (r) => chip(r.inv.paidStatus === 'paid' ? { label: 'Paid', tone: 'success' } : { label: 'Unpaid', tone: 'warning' }) },
-      { id: 'share', label: layoutE ? 'Franchise' : 'Franchise share', money: true, strong: true, value: (r) => r.split.payable },
+      // Layout E: the franchise amount reads at regular weight (the total row stays bold).
+      { id: 'share', label: layoutE ? 'Franchise' : 'Franchise share', money: true, strong: true, ...(layoutE && { weight: 400 }), value: (r) => r.split.payable },
       has('royaltyPct') && { id: 'royalty', ...(layoutE ? rateColE('Royalty', pcts('royaltyPct')) : { label: rl('Royalty', pcts('royaltyPct')) }), money: true, value: (r) => r.split.royalty },
       // Layout E keeps the fee columns available in Customize, but shows Territory by default only when the franchise charges it.
       layoutE
@@ -241,7 +242,7 @@ export function InvoiceSheetTable({
         value: (r) => round2(r.split.royalty + r.split.fees + r.split.service),
       },
       { id: 'billing', label: 'Billing status', value: (r) => billingMeta[r.billing].label, render: (r) => chip(billingMeta[r.billing]) },
-      { id: 'due', label: 'Due date', defaultVisible: false, value: (r) => formatDateShort(r.inv.dueDate) },
+      { id: 'due', label: 'Due date', defaultVisible: false, value: (r) => formatDate(r.inv.dueDate) },
       { id: 'territoryName', label: 'Territory name', defaultVisible: false, value: (r) => r.inv.territory },
       // Layout E: view (opens the invoice) and approve (bills a paid, unbilled invoice), like QuickBooks' View/Edit · Approve.
       layoutE && {
@@ -280,7 +281,7 @@ export function InvoiceSheetTable({
   const pinned: SheetColumn<Row>[] = [
     // Layout E: QuickBooks' own column names (Date, No.).
     // Layout E: the date leads the row in bold ink, like the Bills tab's Bill date.
-    { id: 'date', label: 'Invoice date', width: 120, ...(layoutE && { weight: 600, color: colors.ink }), value: (r) => formatDateShort(r.inv.invoiceDate) },
+    { id: 'date', label: 'Invoice date', width: 120, ...(layoutE && { weight: 600, color: colors.ink }), value: (r) => formatDate(r.inv.invoiceDate) },
     {
       id: 'num',
       label: 'Invoice #',

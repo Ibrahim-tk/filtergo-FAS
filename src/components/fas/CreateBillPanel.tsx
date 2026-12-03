@@ -57,7 +57,7 @@ type Props = {
   invoices: Invoice[];
   /** The franchise's customers, for Customer/Project. */
   customers: { id: string; name: string }[];
-  /** FG-00001-174: the number the new bill will get (or the edited bill's number). */
+  /** 12032026_001: the number the new bill will get (or the edited bill's number). */
   billNumber: string;
   /**
    * The bill being edited. The same form then reads "Edit Bill", starts from the bill's saved fields and saves

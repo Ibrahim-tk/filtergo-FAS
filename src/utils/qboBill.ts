@@ -4,7 +4,7 @@ import { invoiceGross, round2 } from './payable';
 import { isOtherFranchise } from './other';
 
 /**
- * A bill in QuickBooks' bill import shape (layout E): FG-XXXXX-NNN numbers, the franchise as the vendor,
+ * A bill in QuickBooks' bill import shape (layout E): Date_Count numbers (12032026_001), the franchise as the vendor,
  * Net terms with a due date, a memo listing the invoices, and per-invoice account lines.
  */
 
@@ -33,14 +33,32 @@ export function billVendor(b: Partial<Pick<Bill, 'qbo'>>, f: Franchise): string 
   return b.qbo?.vendor?.trim() || vendorName(f);
 }
 
-/** The bill's running number for its franchise, from its ID (BILL_FA0012_14 → 14). */
-function billSeq(b: Pick<Bill, 'id'>): number {
-  return Number(/(\d+)$/.exec(b.id)?.[1] ?? 0);
+/** "2026-12-03" → "12032026", the date part of a bill number. */
+function billNumberDate(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return `${m}${d}${y}`;
 }
 
-/** QuickBooks bill number: FG-00012-014 (franchise number, then the franchise's bill count). */
-export function qboBillNumber(b: Pick<Bill, 'id'>, f: Pick<Franchise, 'id' | 'name'>): string {
-  return `${vendorCode(f)}-${String(billSeq(b)).padStart(3, '0')}`;
+/** The next bill number for a bill date: that date, then one more than the highest count already used on it. */
+export function nextBillNumber(bills: Pick<Bill, 'number'>[], billDate: string): string {
+  const prefix = `${billNumberDate(billDate)}_`;
+  const max = bills.reduce((m, b) => (b.number?.startsWith(prefix) ? Math.max(m, Number(b.number.slice(prefix.length)) || 0) : m), 0);
+  return `${prefix}${String(max + 1).padStart(3, '0')}`;
+}
+
+/** Numbers new bills in the order given, after the numbers the existing bills already use. */
+export function numberBills<T extends Pick<Bill, 'billDate'> & Partial<Pick<Bill, 'number'>>>(newBills: T[], existing: Pick<Bill, 'number'>[]): T[] {
+  const used: Pick<Bill, 'number'>[] = [...existing];
+  return newBills.map((b) => {
+    const numbered = { ...b, number: b.number ?? nextBillNumber(used, b.billDate) };
+    used.push(numbered);
+    return numbered;
+  });
+}
+
+/** QuickBooks bill number (Date_Count, 12032026_001); a bill without one yet shows its date with no count. */
+export function qboBillNumber(b: Pick<Bill, 'billDate'> & Partial<Pick<Bill, 'number'>>): string {
+  return b.number ?? `${billNumberDate(b.billDate)}_—`;
 }
 
 export function termsDays(f?: Pick<Franchise, 'termsDays'>): number {
@@ -126,8 +144,10 @@ const MORE_ACCOUNTS: QboAccount[] = [
 ];
 
 /** The accounts a franchise bill can post to: the three bill accounts first, then the rest of the chart. */
-export function accountOptions(f: Pick<Franchise, 'id' | 'name'>): QboAccount[] {
-  return [ACCOUNTS.clearing, ACCOUNTS.royalties, territoryNoteAccount(f), ...MORE_ACCOUNTS];
+/** Account picker options; without a franchise (brand-wide defaults) the territory note account is the generic one. */
+export function accountOptions(f?: Pick<Franchise, 'id' | 'name'>): QboAccount[] {
+  const note = f ? territoryNoteAccount(f) : { code: '170012', name: 'Territory Note Receivable', short: 'Territory note' };
+  return [ACCOUNTS.clearing, ACCOUNTS.royalties, note, ...MORE_ACCOUNTS];
 }
 
 export function accountByCode(code: string, f: Pick<Franchise, 'id' | 'name'>): QboAccount {
@@ -343,7 +363,7 @@ export function qboImportRows(
       continue;
     }
     const invs = invoices as Invoice[];
-    const number = qboBillNumber(bill, f);
+    const number = qboBillNumber(bill);
     // Lines from Create bill carry their own product, quantity, rate, billable and customer.
     const stored = bill.qbo?.lines ?? [];
     const lines = stored.length

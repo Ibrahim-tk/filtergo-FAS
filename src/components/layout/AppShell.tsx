@@ -25,9 +25,9 @@ export function AppShell({ crumbs, activeNavId, topBarActions, children }: AppSh
     .sort((a, b) => b.path.length - a.path.length)
     .find((n) => (n.path === '/' ? pathname === '/' : pathname.startsWith(n.path)));
   const active = navItems.find((n) => n.id === (activeNavId ?? routeMatch?.id));
-  // Design-audit theme: Invoices layouts D and E, Settings and the Dashboard. Every other layout and page is untouched.
+  // Design-audit theme: Invoices layouts D and E, Bills, Reports, Settings and the Dashboard.
   const [layout] = useLayoutVariant();
-  const polished = (isPolishedLayout(layout) && pathname.startsWith('/invoices')) || pathname.startsWith('/settings') || pathname === '/';
+  const polished = (isPolishedLayout(layout) && pathname.startsWith('/invoices')) || ['/bills', '/reports', '/settings'].some((p) => pathname.startsWith(p)) || pathname === '/';
 
   return (
     <PolishProvider on={polished}>

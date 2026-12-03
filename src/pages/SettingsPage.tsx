@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import InputAdornment from '@mui/material/InputAdornment';
 import MenuItem from '@mui/material/MenuItem';
 import Snackbar from '@mui/material/Snackbar';
 import Switch from '@mui/material/Switch';
@@ -15,7 +14,12 @@ import { AppShell } from '../components/layout/AppShell';
 import { WorkspaceBody, WorkspaceShell } from '../components/ui/WorkspaceShell';
 import { AuditLogList, DataTable, type DataColumn } from '../components/fas';
 import { filterSelectProps } from '../components/fas/filterSelect';
+import { BillScheduleCard } from '../components/fas/BillScheduleCard';
+import { LineItemsPreset } from '../components/fas/LineItemsPreset';
+import { accountOptions } from '../utils/qboBill';
+import { standardPreset } from '../utils/preset';
 import { FranchiseConfigDrawer, type OverrideDraft } from '../components/fas/FranchiseConfigDrawer';
+import { FORM_FIELD_SX } from '../components/fas/formField';
 import { useFas } from '../state/fasStore';
 import type { Franchise } from '../types/fas';
 import { StatusChip } from '../components/ui/StatusChip';
@@ -43,12 +47,16 @@ const tabsSx = {
   },
 } as const;
 
+/** A secondary table value, in grey. */
+const muted = (text: ReactNode) => <Typography component="span" sx={{ fontSize: 13, color: colors.ink600 }}>{text}</Typography>;
+
 /** "15%" for a percentage rate, "$12.50" for a flat amount per invoice. */
 const rateText = (value: number, type?: string) => (type === 'amount' ? `$${value.toFixed(2)}` : `${value}%`);
 
-function clampPct(n: number) {
+/** Two decimals, within 0 and the field's max. */
+function clampRate(n: number, max: number) {
   if (Number.isNaN(n)) return 0;
-  return Math.min(100, Math.max(0, Math.round(n * 10) / 10));
+  return Math.min(max, Math.max(0, Math.round(n * 100) / 100));
 }
 
 /**
@@ -83,30 +91,37 @@ function Row({ label, children, hint, labelWidth = 220 }: { label: string; child
 /** 36px compact control height for settings (Edge preference pages, SoT §6). */
 const fieldRootSx = { height: polish.control.md, fontSize: 14 };
 
-function PctInput({
+/** Label over a 44px white number field, as in the franchise configuration's Billing terms; the unit is in the label. */
+function DefaultsField({
+  label,
   value,
   onChange,
   disabled,
   ariaLabel,
+  max,
 }: {
+  label: string;
   value: number;
   onChange: (n: number) => void;
   disabled?: boolean;
   ariaLabel: string;
+  max: number;
 }) {
   return (
-    <TextField
-      type="number"
-      size="small"
-      value={value}
-      disabled={disabled}
-      onChange={(e) => onChange(clampPct(Number(e.target.value)))}
-      slotProps={{
-        htmlInput: { min: 0, max: 100, step: 0.1, 'aria-label': ariaLabel },
-        input: { endAdornment: <InputAdornment position="end">%</InputAdornment> },
-      }}
-      sx={{ width: 120, '& .MuiOutlinedInput-root': fieldRootSx }}
-    />
+    <Box sx={{ minWidth: 0 }}>
+      <Typography sx={{ fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600, mb: 0.75 }}>{label}</Typography>
+      <TextField
+        fullWidth
+        type="number"
+        size="small"
+        placeholder="E.g., 10"
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(clampRate(Number(e.target.value), max))}
+        slotProps={{ htmlInput: { min: 0, max, step: 'any', 'aria-label': ariaLabel } }}
+        sx={FORM_FIELD_SX}
+      />
+    </Box>
   );
 }
 
@@ -120,26 +135,26 @@ const NAV: { label: string; items: { key: SectionKey; label: string; description
     label: 'Configuration',
     items: [
       { key: 'overrides', label: 'Franchises', description: '' },
-      { key: 'defaults', label: 'Brand-wide defaults', description: 'Royalty and territory rates used when a franchise has no override.' },
+      { key: 'defaults', label: 'Brand-wide defaults', description: 'Configure the default billing terms, line items and bill schedule for all franchises. Franchises inherit these settings unless they are overridden.' },
     ],
   },
   {
     label: 'Account',
     items: [
-      { key: 'profile', label: 'Profile', description: 'Shown on audit entries and exported reports.' },
-      { key: 'access', label: 'Access', description: 'Who can view or change rates.' },
+      { key: 'profile', label: 'Profile', description: 'Manage your name and email address. These details appear on audit entries and exported reports.' },
+      { key: 'access', label: 'Access', description: 'Manage who can view and edit billing settings.' },
     ],
   },
   {
     label: 'Audit log',
-    items: [{ key: 'audit', label: 'Activity', description: 'Every change to rates, profile and access.' }],
+    items: [{ key: 'audit', label: 'Activity', description: 'Review the history of changes to billing settings, profile and access.' }],
   },
 ];
 
 function ReadOnlyNote() {
   return (
     <Alert severity="info" sx={{ mb: 1.5 }}>
-      You have read-only access to rate settings. Ask an admin for write access.
+      You have view-only access to billing settings. Contact an administrator to request edit access.
     </Alert>
   );
 }
@@ -149,6 +164,12 @@ export default function SettingsPage() {
   const {
     feeDefaults,
     setFeeDefaults,
+    billSchedule,
+    setBillSchedule,
+    lastScheduledRun,
+    runScheduledBills,
+    defaultPresetLines,
+    setDefaultPresetLines,
     feeOverrides,
     upsertFeeOverride,
     setFranchiseTerms,
@@ -166,6 +187,8 @@ export default function SettingsPage() {
   const [section, setSection] = useState<SectionKey>('overrides');
   const [franchiseFilter, setFranchiseFilter] = useState('');
   const [defaults, setDefaults] = useState(feeDefaults);
+  const [schedule, setSchedule] = useState(billSchedule);
+  const [presetDraft, setPresetDraft] = useState(defaultPresetLines);
   const [profileDraft, setProfileDraft] = useState(profile);
   const [drawer, setDrawer] = useState<OverrideDraft | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -173,9 +196,14 @@ export default function SettingsPage() {
 
   const franchiseName = (id: string) => franchises.find((f) => f.id === id)?.name ?? id;
   const overriddenIds = new Set(feeOverrides.map((o) => o.franchiseId));
-  const onDefaults = franchises.filter((f) => !overriddenIds.has(f.id)).length;
-  const defaultsDirty =
-    defaults.royaltyPct !== feeDefaults.royaltyPct || defaults.feePct !== feeDefaults.feePct;
+  const scheduleDirty = JSON.stringify(schedule) !== JSON.stringify(billSchedule);
+  const presetDirty = JSON.stringify(presetDraft) !== JSON.stringify(defaultPresetLines);
+  const ratesDirty =
+    defaults.royaltyPct !== feeDefaults.royaltyPct ||
+    defaults.feePct !== feeDefaults.feePct ||
+    (defaults.serviceFeePct ?? 0) !== (feeDefaults.serviceFeePct ?? 0);
+  const defaultsDirty = ratesDirty || scheduleDirty || presetDirty;
+  const defaultsTooHigh = defaults.royaltyPct + defaults.feePct + (defaults.serviceFeePct ?? 0) > 100;
   const profileDirty = profileDraft.name !== profile.name || profileDraft.email !== profile.email;
 
   /** A franchise's own configuration: its franchise-level override if it has one, else its rates as they stand. */
@@ -193,16 +221,18 @@ export default function SettingsPage() {
       key: 'franchise',
       label: 'Franchise',
       value: (f) => f.name,
-      render: (f) => <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{f.name}</Typography>,
+      render: (f) => <Typography sx={{ fontSize: 13, fontWeight: 600, color: colors.ink }}>{f.name}</Typography>,
     },
-    { key: 'location', label: 'Location', value: (f) => f.territory || '—' },
-    { key: 'royalty', label: 'Royalty', align: 'right', value: (f) => ratesOf(f).royaltyPct, render: (f) => rateText(ratesOf(f).royaltyPct, ratesOf(f).royaltyType) },
-    { key: 'territory', label: 'Territory ($)', align: 'right', value: (f) => ratesOf(f).feePct, render: (f) => rateText(ratesOf(f).feePct, 'amount') },
+    // The franchise name leads in bold; the other columns read in grey.
+    { key: 'location', label: 'Location', value: (f) => f.territory || '—', render: (f) => muted(f.territory || '—') },
+    { key: 'royalty', label: 'Royalty', align: 'right', value: (f) => ratesOf(f).royaltyPct, render: (f) => muted(rateText(ratesOf(f).royaltyPct, ratesOf(f).royaltyType)) },
+    { key: 'territory', label: 'Territory', align: 'right', value: (f) => ratesOf(f).feePct, render: (f) => muted(rateText(ratesOf(f).feePct, ratesOf(f).feeType)) },
+    { key: 'service', label: 'Service', align: 'right', value: (f) => ratesOf(f).serviceFeePct ?? 0, render: (f) => muted(rateText(ratesOf(f).serviceFeePct ?? 0, ratesOf(f).serviceType)) },
     {
       key: 'source',
       label: 'Rates',
-      value: (f) => (overriddenIds.has(f.id) ? 'Custom' : 'Brand defaults'),
-      render: (f) => <StatusChip tone={overriddenIds.has(f.id) ? 'info' : 'neutral'} label={overriddenIds.has(f.id) ? 'Custom' : 'Brand defaults'} />,
+      value: (f) => (overriddenIds.has(f.id) ? 'Overridden' : 'Brand defaults'),
+      render: (f) => <StatusChip tone={overriddenIds.has(f.id) ? 'info' : 'neutral'} label={overriddenIds.has(f.id) ? 'Overridden' : 'Brand defaults'} />,
     },
   ];
 
@@ -217,15 +247,21 @@ export default function SettingsPage() {
     activeItem.key === 'defaults' && !readOnly ? (
       <>
         {defaultsDirty && (
-          <Button variant="outlined" color="secondary" onClick={() => setDefaults(feeDefaults)}>
+          <Button variant="outlined" color="secondary" onClick={() => {
+            setDefaults(feeDefaults);
+            setSchedule(billSchedule);
+            setPresetDraft(defaultPresetLines);
+          }}>
             Reset
           </Button>
         )}
         <Button
           variant="contained"
-          disabled={!defaultsDirty}
+          disabled={!defaultsDirty || defaultsTooHigh}
           onClick={() => {
-            setFeeDefaults(defaults);
+            if (ratesDirty) setFeeDefaults(defaults);
+            if (scheduleDirty) setBillSchedule(schedule);
+            if (presetDirty) setDefaultPresetLines(presetDraft);
             setToast('Brand-wide defaults saved');
           }}
         >
@@ -354,7 +390,7 @@ export default function SettingsPage() {
                   </Typography>
                   <Typography sx={{ fontSize: 14, lineHeight: '20px', color: colors.ink600, mt: 0.5 }}>
                     {activeItem.key === 'overrides'
-                      ? `Rates and line items for each franchise. ${onDefaults} of ${franchises.length} franchises use the brand-wide rates.`
+                      ? 'Configure billing terms and line items for each franchise, or override the brand-wide defaults.'
                       : activeItem.description}
                   </Typography>
                 </Box>
@@ -372,6 +408,7 @@ export default function SettingsPage() {
                     exportName="franchise-configuration.csv"
                     emptyText="No franchises."
                     onRowClick={readOnly ? undefined : (f) => setDrawer(configOf(f))}
+                    rowArrow
                     hideCustomize
                     insetX={0}
                     filters={
@@ -396,22 +433,42 @@ export default function SettingsPage() {
               {activeItem.key === 'defaults' && (
                 <Box sx={{ pt: 1 }}>
                   {readOnly && <ReadOnlyNote />}
-                  <Row label="Royalty">
-                    <PctInput
-                      ariaLabel="Default royalty percent"
-                      value={defaults.royaltyPct}
-                      disabled={readOnly}
-                      onChange={(royaltyPct) => setDefaults((d) => ({ ...d, royaltyPct }))}
-                    />
-                  </Row>
-                  <Row label="Territory">
-                    <PctInput
-                      ariaLabel="Default territory percent"
-                      value={defaults.feePct}
-                      disabled={readOnly}
-                      onChange={(feePct) => setDefaults((d) => ({ ...d, feePct }))}
-                    />
-                  </Row>
+                  {/* Billing terms: the franchise configuration's grey card, without payment terms. */}
+                  <Box sx={{ mt: 2, bgcolor: colors.surface, borderRadius: '12px', px: 2.5, pt: 2.25, pb: 2.5 }}>
+                    <Typography component="h3" sx={{ fontSize: 16, fontWeight: 700, lineHeight: '24px', color: colors.ink }}>
+                      Billing terms
+                    </Typography>
+                    <Typography sx={{ mt: 0.25, fontSize: 13, color: colors.ink600 }}>
+                      Applied to all new bills for franchises that have not been overridden.
+                    </Typography>
+                    <Box sx={{ mt: 2, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' }, columnGap: 2, rowGap: 2 }}>
+                      <DefaultsField label="Royalty (%)" ariaLabel="Default royalty percent" max={100} value={defaults.royaltyPct} disabled={readOnly} onChange={(royaltyPct) => setDefaults((d) => ({ ...d, royaltyPct }))} />
+                      <DefaultsField label="Territory (%)" ariaLabel="Default territory percent" max={100} value={defaults.feePct} disabled={readOnly} onChange={(feePct) => setDefaults((d) => ({ ...d, feePct }))} />
+                      <DefaultsField label="Service (%)" ariaLabel="Default service percent" max={100} value={defaults.serviceFeePct ?? 0} disabled={readOnly} onChange={(serviceFeePct) => setDefaults((d) => ({ ...d, serviceFeePct }))} />
+                    </Box>
+                    {defaultsTooHigh && (
+                      <Typography sx={{ mt: 1, fontSize: 12, color: colors.red }}>The royalty, territory and service percentages together cannot exceed 100%.</Typography>
+                    )}
+                  </Box>
+                  <LineItemsPreset
+                    sx={{ mt: 3 }}
+                    lines={presetDraft}
+                    onChange={setPresetDraft}
+                    accounts={accountOptions()}
+                    onReset={() => setPresetDraft(standardPreset())}
+                    disabled={readOnly}
+                    description="The line items added for each invoice on a bill, and the account each line posts to. Applies to all franchises that have not been overridden."
+                  />
+                  <BillScheduleCard
+                    value={schedule}
+                    onChange={setSchedule}
+                    disabled={readOnly}
+                    lastRun={lastScheduledRun}
+                    onRunNow={() => {
+                      const { created, included } = runScheduledBills();
+                      setToast(created ? `Created ${created} ${created === 1 ? 'bill' : 'bills'} from ${included} remaining ${included === 1 ? 'invoice' : 'invoices'}` : 'No remaining invoices to bill');
+                    }}
+                  />
                 </Box>
               )}
 
@@ -435,7 +492,7 @@ export default function SettingsPage() {
                       sx={textFieldSx}
                     />
                   </Row>
-                  <Row label="Role" hint="Set by your organization.">
+                  <Row label="Role" hint="Assigned by your organization's administrator.">
                     <Typography sx={{ fontSize: 14, color: colors.ink, fontWeight: 500 }}>{profileDraft.role}</Typography>
                   </Row>
                 </Box>
@@ -445,22 +502,22 @@ export default function SettingsPage() {
                 <Box sx={{ pt: 1 }}>
                   {!isAdmin && (
                     <Alert severity="warning" sx={{ mb: 2 }}>
-                      Only admins can change access levels. Turn on Admin below to simulate admin privileges in this
-                      prototype.
+                      Only administrators can change access levels. Turn on Administrator below to simulate administrator
+                      access in this prototype.
                     </Alert>
                   )}
-                  <Row label="Admin" hint="Prototype toggle.">
-                    <Tooltip title={isAdmin ? 'Turn off admin' : 'Turn on admin'}>
+                  <Row label="Administrator" hint="Simulates administrator access in this prototype.">
+                    <Tooltip title={isAdmin ? 'Turn off administrator access' : 'Turn on administrator access'}>
                       <Switch
                         checked={isAdmin}
                         onChange={(_, v) => setIsAdmin(v)}
-                        slotProps={{ input: { 'aria-label': 'I am an admin' } }}
+                        slotProps={{ input: { 'aria-label': 'Administrator access' } }}
                       />
                     </Tooltip>
                   </Row>
                   <Row
-                    label="Rate settings access"
-                    hint="Read-only users can view rates but cannot change franchise configurations or defaults."
+                    label="Billing settings access"
+                    hint="View-only users can view billing settings but cannot edit franchise configurations or brand-wide defaults."
                   >
                     <TextField
                       select
@@ -471,11 +528,11 @@ export default function SettingsPage() {
                         setSettingsAccess(e.target.value as 'read' | 'write');
                         setToast('Access updated');
                       }}
-                      slotProps={{ htmlInput: { 'aria-label': 'Rate settings access' } }}
+                      slotProps={{ htmlInput: { 'aria-label': 'Billing settings access' } }}
                       sx={{ width: 200, '& .MuiOutlinedInput-root': fieldRootSx }}
                     >
-                      <MenuItem value="write">Write</MenuItem>
-                      <MenuItem value="read">Read-only</MenuItem>
+                      <MenuItem value="write">Edit</MenuItem>
+                      <MenuItem value="read">View only</MenuItem>
                     </TextField>
                   </Row>
                 </Box>

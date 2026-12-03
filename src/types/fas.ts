@@ -55,6 +55,8 @@ export type Franchise = {
 
 export type Bill = {
   id: string;
+  /** QuickBooks bill number, Date_Count (12032026_001): the bill date, then that date's count across the brand. Set once, when the bill is created. */
+  number?: string;
   /** First (or only) source invoice. */
   invoiceId: string;
   /** All source invoices when several were combined into one bill. */
@@ -127,6 +129,23 @@ export type FeeDefaults = {
   royaltyPct: number;
   feePct: number;
   serviceFeePct?: number;
+};
+
+export type BillOccurrence = 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'custom';
+
+/** Brand-wide schedule: on each run, every franchise gets one bill for its remaining (paid, unbilled) invoices. */
+export type BillSchedule = {
+  occurrence: BillOccurrence;
+  /** Weekly and every two weeks: 0 = Sunday … 6 = Saturday. */
+  weekday: number;
+  /** Custom: the weekdays it runs on every week (0 = Sunday … 6 = Saturday). */
+  weekdays: number[];
+  /** Monthly: day of the month, 1–28, or 0 for the last day. */
+  monthDay: number;
+  /** First date the schedule can run, YYYY-MM-DD. */
+  startDate: string;
+  /** Time of day the run happens, HH:MM (24-hour, local). */
+  time: string;
 };
 
 /** One line of a franchise's line items preset (Settings): which account each part of an invoice posts to. */

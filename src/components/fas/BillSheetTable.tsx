@@ -5,7 +5,7 @@ import Button from '@mui/material/Button';
 import Tooltip from '@mui/material/Tooltip';
 import type { Bill } from '../../types/fas';
 import { StatusChip } from '../ui/StatusChip';
-import { formatDateShort, round2 } from '../../utils/payable';
+import { formatDate, round2 } from '../../utils/payable';
 import { billInvoiceIds } from '../../utils/bills';
 import { billNumber } from '../../utils/ledger';
 import { colors, radius } from '../../theme/tokens';
@@ -89,7 +89,7 @@ type Props = {
   layoutE?: boolean;
   /** "Other": no Royalty, Territory or Service columns. */
   feeless?: boolean;
-  /** Layout E: the QuickBooks bill number (FG-00012-014) instead of the invoice-based one. */
+  /** Layout E: the QuickBooks bill number (12032026_001) instead of the invoice-based one. */
   billNumberOf?: (bill: Bill) => string;
   /** Layout E: bill date plus the franchise's terms. */
   dueDateOf?: (bill: Bill) => string;
@@ -329,7 +329,7 @@ export function BillSheetTable({
         },
       },
       // By invoice, the bill date leads the scrolling columns instead of being frozen.
-      view === 'invoice' && { id: 'billDate', label: 'Bill date', weight: 400, color: colors.gray500, value: (l) => formatDateShort(l.bill.billDate) },
+      view === 'invoice' && { id: 'billDate', label: 'Bill date', weight: 400, color: colors.gray500, value: (l) => formatDate(l.bill.billDate) },
       layoutE
         ? {
             id: 'customer',
@@ -348,7 +348,7 @@ export function BillSheetTable({
       !layoutE && { id: 'bills', label: 'Bills', value: (l) => l.billCount },
       !layoutE && { id: 'period', label: 'Period', value: (l) => periodLabel(l.bill.billDate) },
       { id: 'week', label: 'Week ending', defaultVisible: false, value: (l) => weekEnding(l.bill.billDate) },
-      layoutE && !!dueDateOf && { id: 'dueDate', label: 'Due date', defaultVisible: false, value: (l) => formatDateShort(dueDateOf(l.bill)) },
+      layoutE && !!dueDateOf && { id: 'dueDate', label: 'Due date', defaultVisible: false, value: (l) => formatDate(dueDateOf(l.bill)) },
       { id: 'gross', label: layoutE ? 'Amount' : 'Gross', money: true, value: (l) => l.gross },
       has('royaltyPct') && { id: 'royalty', ...(layoutE ? rateColE('Royalty', pcts('royaltyPct')) : { label: rateLabel('Royalty', pcts('royaltyPct')) }), money: true, value: (l) => l.royalty },
       // Layout E keeps the fee columns available (hidden in Customize when the fee is 0% everywhere).
@@ -363,9 +363,9 @@ export function BillSheetTable({
           return <StatusChip tone={m.tone} label={m.label} />;
         },
       },
-      { id: 'paidOn', label: 'Paid on', defaultVisible: !layoutE, value: (l) => (l.bill.paidOn ? formatDateShort(l.bill.paidOn) : undefined) },
-      { id: 'invoiceDate', label: 'Invoice date', defaultVisible: false, value: (l) => formatDateShort(l.bill.invoiceDate) },
-      { id: 'due', label: 'Pay date', defaultVisible: false, value: (l) => (l.bill.payDate ? formatDateShort(l.bill.payDate) : undefined) },
+      { id: 'paidOn', label: 'Paid on', defaultVisible: !layoutE, value: (l) => (l.bill.paidOn ? formatDate(l.bill.paidOn) : undefined) },
+      { id: 'invoiceDate', label: 'Invoice date', defaultVisible: false, value: (l) => formatDate(l.bill.invoiceDate) },
+      { id: 'due', label: 'Pay date', defaultVisible: false, value: (l) => (l.bill.payDate ? formatDate(l.bill.payDate) : undefined) },
       // Payable sits just left of Approve, so the amount being approved reads next to the action.
       { id: 'payment', label: 'Payable', money: true, strong: true, value: (l) => l.payment },
       // Layout E: approval is its own one-word status; the Action column then only offers Approve.
@@ -377,9 +377,9 @@ export function BillSheetTable({
           if (view === 'bill' && l.cont) return null;
           const m = APPROVAL_META_E[approvalOf(l.bill)];
           const tip = l.bill.approvedOn
-            ? `Approved ${formatDateShort(l.bill.approvedOn)}`
+            ? `Approved ${formatDate(l.bill.approvedOn)}`
             : l.bill.paidOn
-              ? `Paid to the franchise ${formatDateShort(l.bill.paidOn)}`
+              ? `Paid to the franchise ${formatDate(l.bill.paidOn)}`
               : '';
           return (
             <Tooltip title={tip}>
@@ -424,7 +424,7 @@ export function BillSheetTable({
           // Layout D: a bill already paid to the franchise is past approval, so it gets no Approve button.
           if (polished && !done && l.bill.paidOn)
             return (
-              <Tooltip title={`Paid to the franchise ${formatDateShort(l.bill.paidOn)}; no approval needed`}>
+              <Tooltip title={`Paid to the franchise ${formatDate(l.bill.paidOn)}; no approval needed`}>
                 <Box component="span" aria-label={`Bill ${l.billNo} already paid out`} sx={{ fontSize: 13, color: colors.ink500 }}>
                   Paid out
                 </Box>
@@ -432,7 +432,7 @@ export function BillSheetTable({
             );
           if (done)
             return (
-              <Tooltip title={`Approved ${formatDateShort(l.bill.approvedOn!)}`}>
+              <Tooltip title={`Approved ${formatDate(l.bill.approvedOn!)}`}>
                 <span aria-label={`Bill ${l.billNo} approved`}>
                   <StatusChip tone="success" label="Approved" />
                 </span>
@@ -484,7 +484,7 @@ export function BillSheetTable({
     // Layout E: the date leads the row in bold.
     weight: layoutE ? 600 : 400,
     color: layoutE ? colors.ink : colors.gray500,
-    value: (l) => formatDateShort(l.bill.billDate),
+    value: (l) => formatDate(l.bill.billDate),
   };
   // Layout D, by invoice: a combined bill's invoices sit together and the bill number shows once.
   const markCombined = polished && view === 'invoice';

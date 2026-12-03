@@ -12,7 +12,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import type { Invoice } from '../../types/fas';
-import { formatDateShort, formatMoney, round2 } from '../../utils/payable';
+import { formatDate, formatMoney, round2 } from '../../utils/payable';
 import { billNumberFor, unbilledInstallments, type InvoiceGroup } from '../../utils/ledger';
 import { BillInvoiceItems } from './BillInvoiceItems';
 import { GroupStatusChip } from './BillLedgerTable';
@@ -149,7 +149,7 @@ export function InvoiceLedgerDrawer({
               />
               <Row label="Billed so far" value={`${formatMoney(g.billed.amount)} of ${formatMoney(g.plan.amount)}`} />
               {g.planned > 1 && <Row label="Bills" value={`${g.bills.length}/${g.planned} billed`} />}
-              <Row label="Paid to franchise" value={g.paid && g.paidOn ? `Paid ${formatDateShort(g.paidOn)}` : 'Unpaid'} />
+              <Row label="Paid to franchise" value={g.paid && g.paidOn ? `Paid ${formatDate(g.paidOn)}` : 'Unpaid'} />
             </Section>
 
             <Section title="Calculation">
@@ -185,7 +185,7 @@ export function InvoiceLedgerDrawer({
                       <TableRow key={b.id} hover onClick={() => onOpenBill(b.id)} sx={{ cursor: 'pointer' }}>
                         {g.planned > 1 && <TableCell sx={cellSx}>{b.installment?.index ?? 1}</TableCell>}
                         <TableCell sx={{ ...cellSx, color: colors.ink700, fontWeight: 500 }}>{billNumberFor(g.invoiceNumbers[0], b.installment?.index ?? 1)}</TableCell>
-                        <TableCell sx={cellSx}>{formatDateShort(b.billDate)}</TableCell>
+                        <TableCell sx={cellSx}>{formatDate(b.billDate)}</TableCell>
                         <TableCell align="right" sx={cellSx}>
                           {formatMoney(b.gross)}
                         </TableCell>
@@ -235,8 +235,8 @@ export function InvoiceLedgerDrawer({
             <Section title={invoices.length > 1 ? 'Source invoices' : 'Source invoice'} last>
               {invoices.length === 1 && (
                 <Box sx={{ mb: 1.5 }}>
-                  <Row label="Invoice date" value={formatDateShort(invoices[0].invoiceDate)} />
-                  <Row label="Due date" value={formatDateShort(invoices[0].dueDate)} />
+                  <Row label="Invoice date" value={formatDate(invoices[0].invoiceDate)} />
+                  <Row label="Due date" value={formatDate(invoices[0].dueDate)} />
                   <Row label="Source" value={invoices[0].source} />
                 </Box>
               )}

@@ -170,6 +170,8 @@ export const theme = createTheme({
         },
         input: { padding: '8px 14px', height: 20 },
         inputSizeSmall: { padding: '6px 12px' },
+        // A start icon brings its own 8px gap, so the text drops its left padding (else the gap doubles to 20px).
+        inputAdornedStart: { paddingLeft: 0 },
         adornedStart: { paddingLeft: 12 },
         adornedEnd: { paddingRight: 12 },
         multiline: { padding: '8px 14px' },

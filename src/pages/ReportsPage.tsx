@@ -198,20 +198,21 @@ export default function ReportsPage() {
     <AppShell crumbs={[{ label: 'Reports' }]}>
       <WorkspaceShell>
         <WorkspaceHeader
+          gutter={4}
           title="Reports"
           subtitle="Royalty, paid and outstanding amounts by franchise."
           actions={<PeriodMenu value={period} onChange={setPeriod} />}
         />
 
         <WorkspaceBody scroll={false}>
-          {/* Stat row — same cells and dividers as the Dashboard */}
-          <Box sx={{ flexShrink: 0, px: 1, borderBottom: `1px solid ${colors.line}` }}>
+          {/* Stat row — same cells and dividers as the Dashboard; 32px gutter like FAS and Settings. */}
+          <Box sx={{ flexShrink: 0, px: 4, borderBottom: `1px solid ${colors.line}` }}>
             <Box
               sx={{
                 display: 'grid',
                 gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' },
                 '& > *': { borderLeft: { xs: 'none', md: `1px solid ${colors.line}` }, py: 2, px: 1.5 },
-                '& > :first-of-type': { borderLeft: 'none' },
+                '& > :first-of-type': { borderLeft: 'none', pl: 0 },
               }}
             >
               <Kpi
@@ -246,6 +247,7 @@ export default function ReportsPage() {
           <Box sx={{ flex: 1, minHeight: 0 }}>
             <DataTable
               fill
+              insetX={4}
               title="Franchise report"
               noun={['franchise', 'franchises']}
               columns={columns}

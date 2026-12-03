@@ -62,7 +62,7 @@ import { billNumber, buildInvoiceGroups, invoiceNumberCompact, invoiceNumberQbo 
 import { STAT_PERIODS, STAT_PERIODS_E, STAT_PERIOD_LABEL, customRange, statPeriodRange, type DateRange, type StatPeriod } from '../utils/period';
 import { StatPeriodSegments } from '../components/fas/StatPeriodSegments';
 import { PeriodNavigator } from '../components/fas/PeriodNavigator';
-import { QBO_IMPORT_HEADERS, billDueDate, qboBillNumber, qboImportRows } from '../utils/qboBill';
+import { QBO_IMPORT_HEADERS, billDueDate, nextBillNumber, qboBillNumber, qboImportRows } from '../utils/qboBill';
 import { FranchiseMenu } from '../components/fas/FranchiseMenu';
 import { CreateBillPanel } from '../components/fas/CreateBillPanel';
 import AddRounded from '@mui/icons-material/AddRounded';
@@ -71,6 +71,9 @@ type WorkspaceTab = 'invoices' | 'bills' | 'reports';
 
 /** Header "Create bill" button is temporarily hidden; set to true to show it again. */
 const SHOW_CREATE_BILL = false;
+
+/** Today as YYYY-MM-DD in local time. */
+const todayIso = () => new Date().toLocaleDateString('en-CA');
 
 export default function InvoicesPage() {
   const {
@@ -280,15 +283,16 @@ export default function InvoicesPage() {
   const reviewIndex = drawerBillId ? reviewOrder.indexOf(drawerBillId) : -1;
 
   const invoiceNumberOf = (id: string) => getInvoice(id)?.number ?? id;
-  /** Layout E numbers bills the QuickBooks way (FG-00012-014); other layouts keep the invoice-based number. */
+  /** Layout E numbers bills the QuickBooks way (Date_Count, 12032026_001); other layouts keep the invoice-based number. */
   const layoutE = layoutChoice === 'e';
   const franchiseOf = useCallback((id: string) => pageFranchises.find((f) => f.id === id), [pageFranchises]);
+  /** A bill's number; a bill created this moment isn't in the list yet, so it gets the next number for today. */
   const qboNumberOf = useCallback(
     (b: Pick<Bill, 'id' | 'franchiseId'>) => {
-      const f = franchiseOf(b.franchiseId);
-      return f ? qboBillNumber(b, f) : b.id;
+      const bill = bills.find((x) => x.id === b.id);
+      return bill ? qboBillNumber(bill) : nextBillNumber(bills, todayIso());
     },
-    [franchiseOf],
+    [bills],
   );
   const dueDateOf = useCallback((b: Bill) => billDueDate(b, franchiseOf(b.franchiseId)), [franchiseOf]);
   /** Downloads bills in QuickBooks' bill import format (layout E). */
@@ -1139,7 +1143,7 @@ export default function InvoicesPage() {
               <Typography sx={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' }}>
                 {selectedFranchise
                   ? layoutE
-                    ? qboBillNumber({ id: nextBillId(bills, selectedFranchise.id, selectedFranchise.name) }, selectedFranchise)
+                    ? nextBillNumber(bills, todayIso())
                     : nextBillId(bills, selectedFranchise.id, selectedFranchise.name)
                   : 'Bill'}
               </Typography>
@@ -1222,7 +1226,7 @@ export default function InvoicesPage() {
           franchise={selectedFranchise}
           invoices={franchiseInvoices}
           customers={companies.filter((c) => c.franchiseId === selectedFranchise.id).map((c) => ({ id: c.id, name: c.name }))}
-          billNumber={qboBillNumber({ id: nextBillId(bills, selectedFranchise.id, selectedFranchise.name) }, selectedFranchise)}
+          billNumber={nextBillNumber(bills, todayIso())}
           initialInvoiceIds={newBillInvoiceIds ?? []}
           invoiceNumber={(inv) => invoiceNumberQbo(inv.number)}
           onSubmit={({ invoiceIds, billDate, qbo }) => {
@@ -1263,7 +1267,7 @@ export default function InvoicesPage() {
         open={!!combineIds}
         invoices={combineInvoices}
         skipped={(combineIds?.length ?? 0) - combineInvoices.length}
-        billNumber={selectedFranchise ? qboBillNumber({ id: nextBillId(bills, selectedFranchise.id, selectedFranchise.name) }, selectedFranchise) : ''}
+        billNumber={selectedFranchise ? nextBillNumber(bills, todayIso()) : ''}
         onClose={() => setCombineIds(null)}
         onConfirm={() => combineIds && createBillFromSelection(combineIds)}
       />

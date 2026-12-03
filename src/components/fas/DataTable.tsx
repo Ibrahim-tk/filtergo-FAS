@@ -14,6 +14,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
+import NorthEastRounded from '@mui/icons-material/NorthEastRounded';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import ViewColumnOutlined from '@mui/icons-material/ViewColumnOutlined';
@@ -49,6 +50,8 @@ type Props<T> = {
   toolbarActions?: ReactNode;
   hideCustomize?: boolean;
   hideExport?: boolean;
+  /** Clickable rows show a grey up-right arrow at the row's end on hover. */
+  rowArrow?: boolean;
   defaultSort?: { key: string; dir: 'asc' | 'desc' };
   insetX?: number;
   /** Replaces the footer's left side (count/sort) — e.g. a prominent total. */
@@ -113,7 +116,9 @@ export function DataTable<T>({
   toolbarActions,
   hideCustomize,
   hideExport,
+  rowArrow,
 }: Props<T>) {
+  const showArrow = rowArrow && !!onRowClick;
   const polished = usePolish();
   const headSx = polished ? polishedHeadSx : baseHeadSx;
   const cellSx = polished ? polishedCellSx : baseCellSx;
@@ -173,7 +178,6 @@ export function DataTable<T>({
   };
 
   const [one, many] = noun;
-  const sortLabel = colByKey.get(sortKey)?.label ?? sortKey;
 
   return (
     <Box sx={{ px: insetX, ...(fill && { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }) }}>
@@ -278,6 +282,7 @@ export function DataTable<T>({
                     </TableCell>
                   </Tooltip>
                 ))}
+                {showArrow && <TableCell sx={{ ...headSx, width: 36 }} aria-hidden />}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -293,6 +298,8 @@ export function DataTable<T>({
                     sx={{
                       cursor: onRowClick ? 'pointer' : 'default',
                       '&.Mui-selected, &.Mui-selected:hover': { bgcolor: colors.greenSoft },
+                      // The arrow slides in from the bottom-left on hover, like the link cells.
+                      '&:hover .row-arrow': { opacity: 1, transform: 'translate(0, 0)' },
                     }}
                   >
                     {visible.map((c) => (
@@ -300,6 +307,23 @@ export function DataTable<T>({
                         {c.render ? c.render(r) : c.value(r)}
                       </TableCell>
                     ))}
+                    {showArrow && (
+                      <TableCell align="right" sx={{ ...cellSx, width: 36, pl: 0 }}>
+                        <NorthEastRounded
+                          className="row-arrow"
+                          aria-hidden
+                          sx={{
+                            fontSize: 16,
+                            color: colors.ink500,
+                            verticalAlign: 'middle',
+                            opacity: 0,
+                            transform: 'translate(-3px, 3px)',
+                            transition: 'opacity 150ms ease, transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+                            '@media (prefers-reduced-motion: reduce)': { transform: 'none', transition: 'opacity 150ms ease' },
+                          }}
+                        />
+                      </TableCell>
+                    )}
                   </TableRow>
                 );
               })}
@@ -328,9 +352,6 @@ export function DataTable<T>({
               {footerNote}
             </Box>
           )}
-          <Box component="span" sx={{ ml: 1.5, color: colors.ink500 }}>
-            Sorted by {sortLabel} {sortDir === 'asc' ? '↑' : '↓'}
-          </Box>
         </Typography>
         )}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>

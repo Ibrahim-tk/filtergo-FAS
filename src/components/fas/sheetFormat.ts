@@ -1,12 +1,12 @@
 import type { StatusTone } from '../ui/StatusChip';
-import { formatDateShort } from '../../utils/payable';
+import { formatDate } from '../../utils/payable';
 
-/** "2026-06-25" → "06/27/26": the Saturday that closes the week. */
+/** "2026-06-25" → "06/27/2026": the Saturday that closes the week. */
 export function weekEnding(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
   const date = new Date(y, m - 1, d);
   date.setDate(date.getDate() + (6 - date.getDay()));
-  return formatDateShort(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`);
+  return formatDate(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`);
 }
 
 /** "2026-06-25" → "Jun 2026" (the sheet's YY.MM, written out). */

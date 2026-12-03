@@ -24,7 +24,7 @@ import { syncBtnSx } from './rowActions';
 import type { Bill, BillStatus } from '../../types/fas';
 import { TableCheckbox } from '../ui/TableCheckbox';
 import { StatusChip, type StatusTone } from '../ui/StatusChip';
-import { downloadCsv, formatDateShort, formatMoney, round2, toCsv } from '../../utils/payable';
+import { downloadCsv, formatDate, formatMoney, round2, toCsv } from '../../utils/payable';
 import { billNumber, buildInvoiceGroups, unbilledInstallments, type InvoiceGroup } from '../../utils/ledger';
 import { colors, layout, radius } from '../../theme/tokens';
 import { filterSelectProps } from './filterSelect';
@@ -234,7 +234,7 @@ export function BillLedgerTable({
       case 'company':
         return g.companyLabel;
       case 'invoiceDate':
-        return formatDateShort(g.invoiceDate);
+        return formatDate(g.invoiceDate);
       case 'gross':
         return formatMoney(g.plan.gross);
       case 'royalty':
@@ -242,7 +242,7 @@ export function BillLedgerTable({
       case 'fees':
         return formatMoney(g.plan.fees);
       case 'payDate':
-        return g.paid && g.paidOn ? formatDateShort(g.paidOn) : dash;
+        return g.paid && g.paidOn ? formatDate(g.paidOn) : dash;
       default:
         return null;
     }
@@ -301,7 +301,7 @@ export function BillLedgerTable({
       case 'billId':
         return b ? billNumber(b, invoiceNumber) : muted('Not billed yet');
       case 'billDate':
-        return b ? formatDateShort(b.billDate) : muted('—');
+        return b ? formatDate(b.billDate) : muted('—');
       case 'billAmount':
         return b ? formatMoney(amount) : muted(formatMoney(amount));
       default:

@@ -1,4 +1,4 @@
-import { formatDateShort } from './payable';
+import { formatDate } from './payable';
 
 /**
  * Quick period for stat strips: today, this week (Monday to Sunday), this month, or all time.
@@ -41,7 +41,7 @@ export function statPeriodRange(period: StatPeriod, now = new Date()) {
             })();
   const from = iso(start);
   const to = iso(end);
-  const label = period === 'all' ? 'All time' : from === to ? formatDateShort(from) : `${formatDateShort(from)} – ${formatDateShort(to)}`;
+  const label = period === 'all' ? 'All time' : from === to ? formatDate(from) : `${formatDate(from)} – ${formatDate(to)}`;
   const contains = (d?: string) => !!d && d >= from && d <= to;
   return { from, to, label, contains };
 }
@@ -52,7 +52,7 @@ export type DateRange = { from: string; to: string };
 /** Same shape as statPeriodRange, for a custom range; swaps the ends if they come in reversed. */
 export function customRange({ from, to }: DateRange) {
   const [a, b] = from <= to ? [from, to] : [to, from];
-  const label = a === b ? formatDateShort(a) : `${formatDateShort(a)} – ${formatDateShort(b)}`;
+  const label = a === b ? formatDate(a) : `${formatDate(a)} – ${formatDate(b)}`;
   const contains = (d?: string) => !!d && d >= a && d <= b;
   return { from: a, to: b, label, contains };
 }
@@ -86,14 +86,8 @@ export function shiftWindow(unit: Exclude<PeriodUnit, 'all'> | 'custom', range: 
   return { from: move(range.from), to: move(range.to) };
 }
 
-/** "Wed, Dec 2, 2026", "Nov 30 – Dec 6, 2026", "December 2026"; the year shows once unless the range crosses one. */
+/** "12/02/2026", "11/30/2026 – 12/06/2026", or "December 2026" for a month. */
 export function windowLabel(unit: Exclude<PeriodUnit, 'all'> | 'custom', { from, to }: DateRange) {
-  const a = fromIso(from);
-  const b = fromIso(to);
-  if (unit === 'month') return a.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-  if (from === to) return a.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-  const sameYear = a.getFullYear() === b.getFullYear();
-  const left = a.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
-  const right = b.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  return `${left} – ${right}`;
+  if (unit === 'month') return fromIso(from).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  return from === to ? formatDate(from) : `${formatDate(from)} – ${formatDate(to)}`;
 }

@@ -107,6 +107,7 @@ export default function BillsPage() {
     <AppShell crumbs={[{ label: 'Bills' }]}>
       <WorkspaceShell>
         <WorkspaceHeader
+          gutter={4}
           title="Bills"
           subtitle="Track amounts owed to franchises, sync them to QuickBooks and fix failures."
           actions={
@@ -123,14 +124,14 @@ export default function BillsPage() {
           }
         />
 
-        {/* Stat row — same cells and dividers as the Dashboard; click a status to filter the table */}
-        <Box sx={{ flexShrink: 0, px: 1, borderBottom: `1px solid ${colors.line}` }}>
+        {/* Stat row — same cells and dividers as the Dashboard; click a status to filter the table. 32px gutter like FAS and Settings. */}
+        <Box sx={{ flexShrink: 0, px: 4, borderBottom: `1px solid ${colors.line}` }}>
           <Box
             sx={{
               display: 'grid',
               gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(5, minmax(0, 1fr))' },
               '& > * > *': { borderLeft: { xs: 'none', md: `1px solid ${colors.line}` }, py: 2, px: 1.5 },
-              '& > :first-of-type > *': { borderLeft: 'none' },
+              '& > :first-of-type > *': { borderLeft: 'none', pl: 0 },
             }}
           >
             {statCell('', 'All bills', String(stats.total), 'across all franchises', 'Show every bill')}

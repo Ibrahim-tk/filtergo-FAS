@@ -20,22 +20,12 @@ export function formatMoney(n: number): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
 }
 
-/** Format ISO date (YYYY-MM-DD) for US display, e.g. Nov 12, 2026. */
-export function formatDate(iso: string): string {
-  if (!iso || iso === '—') return iso;
-  const [y, m, d] = iso.split('-').map(Number);
-  if (!y || !m || !d) return iso;
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(
-    new Date(y, m - 1, d),
-  );
-}
-
-/** Short US date used in layout B tables: MM/DD/YY. */
-export function formatDateShort(iso?: string): string {
-  if (!iso) return '';
+/** The app's one date format, American numeric: YYYY-MM-DD → MM/DD/YYYY ("—" and empty pass through). */
+export function formatDate(iso?: string): string {
+  if (!iso || iso === '—') return iso ?? '';
   const [y, m, d] = iso.split('-');
   if (!y || !m || !d) return iso;
-  return `${m.padStart(2, '0')}/${d.padStart(2, '0')}/${y.slice(-2)}`;
+  return `${m.padStart(2, '0')}/${d.slice(0, 2).padStart(2, '0')}/${y}`;
 }
 
 export function round2(n: number): number {
