@@ -12,7 +12,10 @@ import { PipelineStrip } from '../components/dashboard/PipelineStrip';
 import { ApprovalHero } from '../components/dashboard/ApprovalHero';
 import { AttentionList, ReadyToBillList } from '../components/dashboard/SideLists';
 import { useFas } from '../state/fasStore';
-import { approvalAge, approvalGroups, attention, lastApproval, pipeline, readyToBillByFranchise } from '../utils/dashboard';
+import { approvalAge, approvalGroups, attention, lastApproval, paymentAttention, paymentPipeline, pipeline, readyToBillByFranchise, unpaidByFranchise } from '../utils/dashboard';
+import { billDueDate } from '../utils/qboBill';
+import { useRole } from '../state/auth';
+import type { Bill } from '../types/fas';
 import { billNumber } from '../utils/ledger';
 import { formatMoney } from '../utils/payable';
 import { STAT_PERIOD_LABEL, type StatPeriod } from '../utils/period';
@@ -21,6 +24,8 @@ import { colors } from '../theme/tokens';
 /**
  * Finance-officer home. The two jobs are reconciling payments (paid invoices → bills → payout)
  * and approving bills, so the page opens on the pipeline, then the approval queue, then exceptions.
+ * The accountant (Scott) gets the same page about payments only: what awaits approval, is ready to pay,
+ * is overdue and was paid out; payment exceptions; and unpaid bills by franchise. No invoice figures or links.
  */
 export default function DashboardPage() {
   const { invoices, bills, franchises, franchiseName, companyName, getInvoice, approveBills, profile } = useFas();
@@ -38,6 +43,32 @@ export default function DashboardPage() {
   const invoiceNumberOf = (id: string) => getInvoice(id)?.number ?? id;
   const approveBillsList = approveIds ? bills.filter((b) => approveIds.includes(b.id)) : null;
   const firstName = profile.name.split(' ')[0] || 'there';
+
+  const payments = useRole() === 'accountant';
+  const dueOf = useMemo(() => {
+    const byId = new Map(franchises.map((f) => [f.id, f]));
+    return (b: Bill) => billDueDate(b, byId.get(b.franchiseId));
+  }, [franchises]);
+  const pay = useMemo(() => paymentPipeline(bills, period, dueOf), [bills, period, dueOf]);
+  const payIssues = useMemo(() => paymentAttention(bills, dueOf), [bills, dueOf]);
+  const unpaid = useMemo(() => unpaidByFranchise(bills, franchises, dueOf), [bills, franchises, dueOf]);
+  const paySubline = [
+    pay.overdue.count > 0 && (
+      <span key="o">
+        <strong>{formatMoney(pay.overdue.amount)}</strong> overdue across {pay.overdue.count} {pay.overdue.count === 1 ? 'bill' : 'bills'}
+      </span>
+    ),
+    pay.readyToPay.count > 0 && (
+      <span key="r">
+        <strong>{formatMoney(pay.readyToPay.amount)}</strong> ready to pay
+      </span>
+    ),
+    groups.length > 0 && (
+      <span key="a">
+        <strong>{groups.length} {groups.length === 1 ? 'franchise has' : 'franchises have'}</strong> bills to approve
+      </span>
+    ),
+  ].filter(Boolean);
 
   const subline = [
     groups.length > 0 && (
@@ -76,15 +107,20 @@ export default function DashboardPage() {
                 Hi {firstName}
               </Typography>
               <Typography sx={{ fontSize: 14, lineHeight: '20px', color: colors.ink700, mt: 0.25, '& strong': { color: colors.ink, fontWeight: 600 } }}>
-                {subline.length
-                  ? subline.flatMap((s, i) => (i ? [<span key={`sep${i}`}> · </span>, s] : [s]))
-                  : 'Everything is reconciled and approved.'}
+                {payments
+                  ? paySubline.length
+                    ? paySubline.flatMap((s, i) => (i ? [<span key={`sep${i}`}> · </span>, s] : [s]))
+                    : 'Every bill is approved and paid on time.'
+                  : subline.length
+                    ? subline.flatMap((s, i) => (i ? [<span key={`sep${i}`}> · </span>, s] : [s]))
+                    : 'Everything is reconciled and approved.'}
               </Typography>
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexShrink: 0 }}>
               <StatPeriodSegments value={period} onChange={setPeriod} />
               <InvoicesPageActions
                 hideActions
+                paymentsOnly={payments}
                 franchises={franchises}
                 invoices={invoices}
                 bills={bills}
@@ -98,6 +134,17 @@ export default function DashboardPage() {
 
           <PipelineStrip
             data={flow}
+            rangeLabel={pay.rangeLabel}
+            cells={
+              payments
+                ? [
+                    { key: 'awaitingApproval', value: pay.awaitingApproval, label: 'Awaiting approval', dot: colors.purple, noun: ['bill', 'bills'], scope: 'open', onClick: () => document.getElementById('approvals')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
+                    { key: 'readyToPay', value: pay.readyToPay, label: 'Ready to pay', dot: colors.blue, noun: ['bill', 'bills'], scope: 'open', to: '/invoices' },
+                    { key: 'overdue', value: pay.overdue, label: 'Overdue', dot: colors.red, noun: ['bill', 'bills'], scope: 'open', to: '/invoices' },
+                    { key: 'paidOut', value: pay.paidOut, label: 'Paid to franchises', dot: colors.green, noun: ['bill', 'bills'], scope: 'period' },
+                  ]
+                : undefined
+            }
             periodLabel={period === 'all' ? 'all time' : STAT_PERIOD_LABEL[period].toLowerCase()}
             onShowApprovals={() => document.getElementById('approvals')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
           />
@@ -110,11 +157,17 @@ export default function DashboardPage() {
                 franchiseName={franchiseName}
                 lastApprovedOn={lastApproval(bills)}
                 onApprove={setApproveIds}
+                viewAllTo={payments ? '/invoices' : undefined}
               />
             </GridCell>
             <GridCell flex={1} last sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <AttentionList
-                items={[
+                items={payments ? [
+                  { label: 'Failed QuickBooks syncs', value: payIssues.failedSyncs, to: '/invoices' },
+                  { label: 'Overdue bills', value: payIssues.overdue, to: '/invoices' },
+                  { label: 'Approved bills unpaid over 14 days', value: payIssues.staleApproved, to: '/invoices' },
+                  { label: 'Bills awaiting approval over 14 days', value: payIssues.staleAwaiting, to: '/invoices' },
+                ] : [
                   { label: 'Failed QuickBooks syncs', value: issues.failedSyncs, to: '/bills?status=failed' },
                   { label: 'Customer invoices past due', value: issues.overdueCustomer, to: '/invoices?layout=d&tab=invoices' },
                   { label: 'Paid invoices unbilled over 14 days', value: issues.staleUnbilled, to: '/invoices?layout=d&tab=invoices' },
@@ -122,7 +175,22 @@ export default function DashboardPage() {
                 ]}
               />
               <Box sx={{ borderTop: `1px solid ${colors.line}`, mx: -4, px: 4, pt: 3 }}>
-                <ReadyToBillList rows={toBill.rows} upToDate={toBill.upToDate} franchiseName={franchiseName} />
+                {payments ? (
+                  <ReadyToBillList
+                    rows={unpaid.rows}
+                    upToDate={unpaid.upToDate}
+                    franchiseName={franchiseName}
+                    title="Unpaid by franchise"
+                    sub="Bills not yet paid to the franchise"
+                    noun={['bill', 'bills']}
+                    oldestLabel="oldest due"
+                    emptyText="Every bill is paid."
+                    upToDateLabel="paid up"
+                    linkTo={(id) => `/invoices?franchise=${encodeURIComponent(id)}`}
+                  />
+                ) : (
+                  <ReadyToBillList rows={toBill.rows} upToDate={toBill.upToDate} franchiseName={franchiseName} />
+                )}
               </Box>
             </GridCell>
           </GridRow>

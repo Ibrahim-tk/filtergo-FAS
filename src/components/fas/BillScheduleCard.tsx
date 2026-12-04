@@ -8,7 +8,7 @@ import Typography from '@mui/material/Typography';
 import type { BillOccurrence, BillSchedule } from '../../types/fas';
 import { colors } from '../../theme/tokens';
 import type { ScheduledRun } from '../../state/fasStore';
-import { formatRun, nextRun } from '../../utils/billSchedule';
+import { SCHEDULE_TZ_LABEL, describeSchedule, formatRun, nextRun } from '../../utils/billSchedule';
 import { StatusChip } from '../ui/StatusChip';
 import { FORM_FIELD_SX } from './formField';
 
@@ -77,27 +77,40 @@ const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 =
 const monthDayLabel = (d: number) => (d === 0 ? 'Last day' : ordinal(d));
 
 /**
- * Brand-wide bill schedule, in the Billing terms card style: Occurrence, Day, Start date, then Time.
- * On each run every franchise gets one bill for its remaining (paid, unbilled) invoices.
- * The run details (next run, last run, Run now) sit under the grey box.
+ * Bill schedule: Occurrence, Day, Start date, then Time. On each run every franchise it covers gets one bill for
+ * its remaining (paid, unbilled) invoices. Used for the global schedule and for a franchise's own schedule; with
+ * `inherited`, the fields give way to a one-line summary of the schedule being followed.
+ * The run details (next run, last run, Run now) sit underneath.
  */
 export function BillScheduleCard({
   value,
   onChange,
   disabled,
   lastRun,
+  nextAfter,
   onRunNow,
+  description = 'Automatically creates one bill per franchise for all paid, unbilled invoices.',
+  headerAction,
+  inherited,
+  sx,
 }: {
   value: BillSchedule;
   onChange: (next: BillSchedule) => void;
   disabled?: boolean;
   lastRun: ScheduledRun | null;
+  /** The run the next one is counted from; the last run's time when not given. */
+  nextAfter?: string | null;
   onRunNow: () => void;
+  description?: string;
+  headerAction?: ReactNode;
+  /** Following another schedule (a franchise on the global one): a summary line instead of the fields. */
+  inherited?: string;
+  sx?: object;
 }) {
   const set = (patch: Partial<BillSchedule>) => onChange({ ...value, ...patch });
   const off = disabled;
   // The next run comes after the last one, so a run that just happened isn't shown again.
-  const next = nextRun(value, lastRun?.at ?? null);
+  const next = nextRun(value, nextAfter === undefined ? (lastRun?.at ?? null) : nextAfter);
 
   const field = (label: string, control: ReactNode) => (
     <Box sx={{ minWidth: 0 }}>
@@ -164,13 +177,20 @@ export function BillScheduleCard({
 
   return (
     <>
-      <Box sx={{ mt: 3 }}>
-        <Typography component="h3" sx={{ fontSize: 16, fontWeight: 700, lineHeight: '24px', color: colors.ink }}>
-          Bill schedule
-        </Typography>
-        <Typography sx={{ mt: 0.25, fontSize: 13, color: colors.ink600 }}>
-          Automatically creates one bill per franchise for all paid, unbilled invoices.
-        </Typography>
+      <Box sx={{ mt: 3, ...sx }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
+          <Typography component="h3" sx={{ fontSize: 16, fontWeight: 700, lineHeight: '24px', color: colors.ink }}>
+            Bill schedule
+          </Typography>
+          {headerAction}
+        </Box>
+        <Typography sx={{ mt: 0.25, fontSize: 13, color: colors.ink600 }}>{description}</Typography>
+        {inherited ? (
+          <Box sx={{ mt: 2, px: 2, py: 1.5, borderRadius: '8px', bgcolor: colors.surfaceAlt }}>
+            <Typography sx={{ fontSize: 12, color: colors.ink600 }}>{inherited}</Typography>
+            <Typography sx={{ mt: 0.25, fontSize: 14, fontWeight: 500, color: colors.ink }}>{describeSchedule(value)}</Typography>
+          </Box>
+        ) : (
         <Box sx={{ mt: 2, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }, columnGap: 2, rowGap: 2 }}>
           {field(
             'Occurrence',
@@ -201,7 +221,7 @@ export function BillScheduleCard({
             />,
           )}
           {field(
-            'Time',
+            `Time (${SCHEDULE_TZ_LABEL})`,
             <TextField
               fullWidth
               size="small"
@@ -209,11 +229,12 @@ export function BillScheduleCard({
               value={value.time}
               disabled={off}
               onChange={(e) => e.target.value && set({ time: e.target.value })}
-              slotProps={{ htmlInput: { 'aria-label': 'Time', step: 300 } }}
+              slotProps={{ htmlInput: { 'aria-label': 'Time, Pacific Time', step: 300 } }}
               sx={FORM_FIELD_SX}
             />,
           )}
         </Box>
+        )}
       </Box>
       <Box sx={{ mt: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap' }}>
         <Box sx={{ minWidth: 0 }}>

@@ -63,3 +63,26 @@ export function approvalOf(b: { approvedOn?: string; paidOn?: string }): Approva
   return b.approvedOn || b.paidOn ? 'approved' : 'pending';
 }
 
+
+/** A bill's payment status (Scott's payments view): paid, overdue, approved and due, or still awaiting approval. */
+export type PaymentStatus = 'paid' | 'overdue' | 'ready' | 'awaiting';
+
+export const PAYMENT_META: Record<PaymentStatus, { label: string; tone: StatusTone }> = {
+  paid: { label: 'Paid', tone: 'success' },
+  overdue: { label: 'Overdue', tone: 'error' },
+  ready: { label: 'Ready to pay', tone: 'info' },
+  awaiting: { label: 'Awaiting approval', tone: 'warning' },
+};
+
+/**
+ * `due` and `today` are YYYY-MM-DD. Every unpaid bill is in exactly one bucket: awaiting approval (it can't be
+ * paid yet), or, once approved, ready to pay until its due date and overdue after it.
+ */
+export function paymentStatusOf(b: { approvedOn?: string; paidOn?: string }, due: string, today: string): PaymentStatus {
+  if (b.paidOn) return 'paid';
+  if (approvalOf(b) !== 'approved') return 'awaiting';
+  return due < today ? 'overdue' : 'ready';
+}
+
+/** Whole days from `from` to `to` (YYYY-MM-DD). */
+export const daysBetween = (from: string, to: string) => Math.round((new Date(`${to}T00:00:00`).getTime() - new Date(`${from}T00:00:00`).getTime()) / 86400000);

@@ -18,7 +18,7 @@ type Props = {
   invoices: Invoice[];
   /** Selected invoices left out (unpaid or already billed). */
   skipped: number;
-  /** Number the new bill will get (12032026_001). */
+  /** Number the new bill will get (FG-00012-008). */
   billNumber: string;
   onConfirm: () => void;
   onClose: () => void;

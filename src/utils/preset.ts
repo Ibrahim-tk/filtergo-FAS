@@ -15,5 +15,5 @@ export function standardPreset(f?: Pick<Franchise, 'id' | 'name'>): PresetLine[]
   ];
 }
 
-/** A copy of a preset with fresh line IDs, so a franchise's edits never touch the brand-wide lines. */
+/** A copy of a preset with fresh line IDs, so a franchise's edits never touch the global lines. */
 export const copyPreset = (lines: PresetLine[]): PresetLine[] => lines.map((l) => ({ ...l, id: presetId() }));

@@ -6,6 +6,7 @@ import { TopBar, type Crumb } from './TopBar';
 import { navItems } from './navConfig';
 import { isPolishedLayout, useLayoutVariant } from './LayoutVariantToggle';
 import { PolishProvider } from '../../theme/polish';
+import { useRole } from '../../state/auth';
 
 type AppShellProps = {
   crumbs: Crumb[];
@@ -20,6 +21,8 @@ export function AppShell({ crumbs, activeNavId, topBarActions, children }: AppSh
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [platform, setPlatform] = useState<Platform>('web');
+  // Franchise accounts see only FAS in the rail.
+  const items = useRole() === 'franchise' ? navItems.filter((n) => n.id === 'invoices') : navItems;
 
   const routeMatch = [...navItems]
     .sort((a, b) => b.path.length - a.path.length)
@@ -33,6 +36,7 @@ export function AppShell({ crumbs, activeNavId, topBarActions, children }: AppSh
     <PolishProvider on={polished}>
     <Box sx={{ display: 'flex', height: '100dvh', overflow: 'hidden', bgcolor: 'background.default' }}>
       <Sidebar
+        items={items}
         activeId={active?.id}
         onNavigate={(item) => navigate(item.path)}
         platform={platform}

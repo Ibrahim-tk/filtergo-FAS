@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../state/auth';
+import { DEMO_USERS, LOGIN_PICKS, findDemoUser } from '../data/users';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
@@ -53,6 +54,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
+  /** Shown under the password when a demo account's password is wrong. */
+  const [error, setError] = useState('');
   const [slide, setSlide] = useState(0);
 
   useEffect(() => {
@@ -60,12 +63,17 @@ export default function LoginPage() {
     return () => window.clearInterval(t);
   }, []);
 
-  // Dummy auth: any email/password (even blank) signs in and stores a token.
+  // Dummy auth: any email/password (even blank) signs in and stores a token; demo accounts (Scott) need their password.
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
+    setError('');
     window.setTimeout(() => {
-      login(email, password, remember);
+      if (!login(email, password, remember)) {
+        setSubmitting(false);
+        setError('The email or password is incorrect.');
+        return;
+      }
       navigate(from, { replace: true });
     }, 400);
   };
@@ -128,7 +136,46 @@ export default function LoginPage() {
       </Box>
 
       {/* Right — auth module */}
-      <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100dvh', px: { xs: 3, sm: 6 }, py: 5 }}>
+      <Box sx={{ position: 'relative', display: 'flex', flexDirection: 'column', minHeight: '100dvh', px: { xs: 3, sm: 6 }, py: 5 }}>
+        {/* Demo accounts: picking one fills in its email and password. */}
+        <Box
+          role="radiogroup"
+          aria-label="Sign in as"
+          sx={{ position: 'absolute', top: { xs: 16, sm: 24 }, right: { xs: 16, sm: 24 }, display: 'flex', alignItems: 'center', height: 36, p: '2px', gap: '2px', borderRadius: '8px', border: `1px solid ${colors.line}`, bgcolor: colors.paper }}
+        >
+          {LOGIN_PICKS.map((name) => {
+            const user = DEMO_USERS.find((u) => u.name === name);
+            if (!user) return null;
+            const on = findDemoUser(email)?.name === name;
+            return (
+              <ButtonBase
+                key={name}
+                role="radio"
+                aria-checked={on}
+                onClick={() => {
+                  setEmail(user.email);
+                  setPassword(user.password);
+                  setError('');
+                }}
+                sx={{
+                  height: 30,
+                  px: 2,
+                  borderRadius: '6px',
+                  fontFamily: 'inherit',
+                  fontSize: 14,
+                  fontWeight: 500,
+                  color: on ? colors.paper : colors.ink700,
+                  bgcolor: on ? colors.green : 'transparent',
+                  transition: 'background-color 120ms ease, color 120ms ease',
+                  '&:hover': { color: on ? colors.paper : colors.ink, bgcolor: on ? colors.green : colors.surface },
+                  '&:focus-visible': { outline: `2px solid ${colors.green}`, outlineOffset: 1 },
+                }}
+              >
+                {user.pickLabel ?? name}
+              </ButtonBase>
+            );
+          })}
+        </Box>
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }}>
           <Box sx={{ width: '100%', maxWidth: 400 }}>
             <Box component="img" src={logo} alt="FilterGo" sx={{ height: 28, display: 'block', mx: 'auto', mb: 5 }} />
@@ -173,7 +220,12 @@ export default function LoginPage() {
                   autoComplete="current-password"
                   placeholder="Enter your password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setError('');
+                  }}
+                  error={!!error}
+                  helperText={error || undefined}
                   sx={fieldSx}
                   slotProps={{
                     input: {

@@ -18,6 +18,7 @@ export function AccountSelect({
   options,
   ariaLabel,
   display = 'short',
+  disabled,
   sx,
 }: {
   value: string;
@@ -25,6 +26,7 @@ export function AccountSelect({
   options: QboAccount[];
   ariaLabel: string;
   display?: 'short' | 'full';
+  disabled?: boolean;
   sx?: SxProps<Theme>;
 }) {
   const current = options.find((a) => a.code === value) ?? { code: value, name: value, short: value };
@@ -34,6 +36,7 @@ export function AccountSelect({
       size="small"
       fullWidth
       disableClearable
+      disabled={disabled}
       options={options}
       value={current}
       onChange={(_, a) => a && onChange(a.code)}

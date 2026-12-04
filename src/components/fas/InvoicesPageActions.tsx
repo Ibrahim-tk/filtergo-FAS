@@ -28,6 +28,8 @@ type Props = {
   companyName: (id: string) => string;
   onProcessAll: (invoiceIds: string[]) => void;
   onSyncAll: (billIds: string[]) => void;
+  /** Accountant role: no invoice exports (Invoices, the invoice-based Report); bills only. */
+  paymentsOnly?: boolean;
   /** Show only the Export menu. */
   hideActions?: boolean;
   /**
@@ -91,6 +93,7 @@ export function InvoicesPageActions({
   onSyncAll,
   hideActions,
   qboExport,
+  paymentsOnly = false,
   invoiceNumber = (n) => n,
   toolbar = false,
 }: Props) {
@@ -229,7 +232,7 @@ export function InvoicesPageActions({
           Export (.csv)
         </Typography>
         {/* Layout E: plain text items, no icons or captions. */}
-        <Item icon={qboExport ? undefined : <ReceiptLongOutlined fontSize="small" />} primary="Invoices" disabled={!invoices.length} onClick={exportInvoices} />
+        {!paymentsOnly && <Item icon={qboExport ? undefined : <ReceiptLongOutlined fontSize="small" />} primary="Invoices" disabled={!invoices.length} onClick={exportInvoices} />}
         {qboExport ? (
           <Item
             primary="Bills"
@@ -243,7 +246,7 @@ export function InvoicesPageActions({
           <Item icon={<RequestQuoteOutlined fontSize="small" />} primary="Bills" disabled={!bills.length} onClick={exportBills} />
         )}
         {/* MUI Menu takes no Fragment children, so Report is its own conditional. */}
-        {!qboExport && <Item icon={<StorefrontOutlined fontSize="small" />} primary="Report" onClick={exportSummary} />}
+        {!qboExport && !paymentsOnly && <Item icon={<StorefrontOutlined fontSize="small" />} primary="Report" onClick={exportSummary} />}
       </Menu>
 
       <Menu

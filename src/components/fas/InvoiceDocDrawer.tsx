@@ -34,6 +34,8 @@ type Props = {
   onRatesChange?: (rates: FeeDefaults) => void;
   /** Layout E: records the customer's payment on an unpaid invoice (moves it from Open receivables to Open balance). */
   onMarkPaid?: () => void;
+  /** View only (franchise owners): no Process bill or billing hint; a billed invoice still offers Open bill. */
+  readOnly?: boolean;
 };
 
 const RATE_FIELDS: { key: keyof FeeDefaults; label: string }[] = [
@@ -80,7 +82,7 @@ function InvoiceRates({ invoice, editable, onChange }: { invoice: Invoice; edita
 const PANEL_W = 760;
 
 /** Layout C invoice panel: the invoice itself, as the customer received it, with its one action. */
-export function InvoiceDocDrawer({ invoice, franchiseName, companyName, onClose, canProcess, onProcess, onOpenBill, layoutE = false, onRatesChange, onMarkPaid }: Props) {
+export function InvoiceDocDrawer({ invoice, franchiseName, companyName, onClose, canProcess, onProcess, onOpenBill, layoutE = false, onRatesChange, onMarkPaid, readOnly = false }: Props) {
   const btn = useActionButtonSx();
   // Layout D: a 24px header gutter and an 8px-radius close button (SoT §8, §5).
   const polished = usePolish();
@@ -124,8 +126,9 @@ export function InvoiceDocDrawer({ invoice, franchiseName, companyName, onClose,
             <InvoiceDocument invoice={invoice} from={franchiseName} billTo={companyName} bare={layoutE} showTax={layoutE} />
           </FittedPages>
 
+          {!(readOnly && !(processed && onOpenBill)) && (
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1.5, mx: 3, py: 2, borderTop: `1px solid ${colors.line}`, flexShrink: 0 }}>
-            {!processed && !paid && (
+            {!readOnly && !processed && !paid && (
               <Typography sx={{ fontSize: 13, color: colors.ink600, mr: 'auto' }}>Can be billed once the customer has paid.</Typography>
             )}
             {!processed && !paid && onMarkPaid && (
@@ -140,11 +143,14 @@ export function InvoiceDocDrawer({ invoice, franchiseName, companyName, onClose,
                 </Button>
               )
             ) : (
-              <Button variant="contained" disabled={!canProcess} onClick={onProcess} sx={btn.action}>
-                {layoutE ? 'Process bill' : 'Process into bill'}
-              </Button>
+              !readOnly && (
+                <Button variant="contained" disabled={!canProcess} onClick={onProcess} sx={btn.action}>
+                  {layoutE ? 'Process bill' : 'Process into bill'}
+                </Button>
+              )
             )}
           </Box>
+          )}
         </Box>
       )}
     </Drawer>

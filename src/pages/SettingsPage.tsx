@@ -16,11 +16,11 @@ import { AuditLogList, DataTable, type DataColumn } from '../components/fas';
 import { filterSelectProps } from '../components/fas/filterSelect';
 import { BillScheduleCard } from '../components/fas/BillScheduleCard';
 import { LineItemsPreset } from '../components/fas/LineItemsPreset';
-import { accountOptions } from '../utils/qboBill';
-import { standardPreset } from '../utils/preset';
+import { accountOptions, ownVendor, vendorName, vendorOptions } from '../utils/qboBill';
 import { FranchiseConfigDrawer, type OverrideDraft } from '../components/fas/FranchiseConfigDrawer';
 import { FORM_FIELD_SX } from '../components/fas/formField';
 import { useFas } from '../state/fasStore';
+import { useAuth, useRole } from '../state/auth';
 import type { Franchise } from '../types/fas';
 import { StatusChip } from '../components/ui/StatusChip';
 import { colors, radius, shadows } from '../theme/tokens';
@@ -134,8 +134,8 @@ const NAV: { label: string; items: { key: SectionKey; label: string; description
   {
     label: 'Configuration',
     items: [
+      { key: 'defaults', label: 'Global', description: 'Configure the default billing terms, line items and bill schedule for all franchises. Franchises inherit these settings unless they are overridden.' },
       { key: 'overrides', label: 'Franchises', description: '' },
-      { key: 'defaults', label: 'Brand-wide defaults', description: 'Configure the default billing terms, line items and bill schedule for all franchises. Franchises inherit these settings unless they are overridden.' },
     ],
   },
   {
@@ -173,6 +173,7 @@ export default function SettingsPage() {
     feeOverrides,
     upsertFeeOverride,
     setFranchiseTerms,
+    setFranchiseVendor,
     franchises,
     audit,
     profile,
@@ -184,7 +185,7 @@ export default function SettingsPage() {
   } = useFas();
 
   const [tab, setTab] = useState(0);
-  const [section, setSection] = useState<SectionKey>('overrides');
+  const [section, setSection] = useState<SectionKey>('defaults');
   const [franchiseFilter, setFranchiseFilter] = useState('');
   const [defaults, setDefaults] = useState(feeDefaults);
   const [schedule, setSchedule] = useState(billSchedule);
@@ -192,7 +193,14 @@ export default function SettingsPage() {
   const [profileDraft, setProfileDraft] = useState(profile);
   const [drawer, setDrawer] = useState<OverrideDraft | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const readOnly = settingsAccess === 'read';
+  // The accountant role (Scott) only reads billing settings, whatever the access setting says.
+  const accountant = useRole() === 'accountant';
+  const { session } = useAuth();
+  const readOnly = accountant || settingsAccess === 'read';
+  /** Demo accounts (Tayyab, Scott) show their own name and email on Profile, read-only. */
+  const demoUser = !!session?.name;
+  /** Administrator access as shown: never for the accountant. */
+  const admin = isAdmin && !accountant;
 
   const franchiseName = (id: string) => franchises.find((f) => f.id === id)?.name ?? id;
   const overriddenIds = new Set(feeOverrides.map((o) => o.franchiseId));
@@ -224,6 +232,7 @@ export default function SettingsPage() {
       render: (f) => <Typography sx={{ fontSize: 13, fontWeight: 600, color: colors.ink }}>{f.name}</Typography>,
     },
     // The franchise name leads in bold; the other columns read in grey.
+    { key: 'vendor', label: 'Vendor (Franchise)', value: (f) => vendorName(f), render: (f) => muted(vendorName(f)) },
     { key: 'location', label: 'Location', value: (f) => f.territory || '—', render: (f) => muted(f.territory || '—') },
     { key: 'royalty', label: 'Royalty', align: 'right', value: (f) => ratesOf(f).royaltyPct, render: (f) => muted(rateText(ratesOf(f).royaltyPct, ratesOf(f).royaltyType)) },
     { key: 'territory', label: 'Territory', align: 'right', value: (f) => ratesOf(f).feePct, render: (f) => muted(rateText(ratesOf(f).feePct, ratesOf(f).feeType)) },
@@ -231,8 +240,8 @@ export default function SettingsPage() {
     {
       key: 'source',
       label: 'Rates',
-      value: (f) => (overriddenIds.has(f.id) ? 'Overridden' : 'Brand defaults'),
-      render: (f) => <StatusChip tone={overriddenIds.has(f.id) ? 'info' : 'neutral'} label={overriddenIds.has(f.id) ? 'Overridden' : 'Brand defaults'} />,
+      value: (f) => (overriddenIds.has(f.id) ? 'Overridden' : 'Global'),
+      render: (f) => <StatusChip tone={overriddenIds.has(f.id) ? 'info' : 'neutral'} label={overriddenIds.has(f.id) ? 'Overridden' : 'Global'} />,
     },
   ];
 
@@ -262,13 +271,13 @@ export default function SettingsPage() {
             if (ratesDirty) setFeeDefaults(defaults);
             if (scheduleDirty) setBillSchedule(schedule);
             if (presetDirty) setDefaultPresetLines(presetDraft);
-            setToast('Brand-wide defaults saved');
+            setToast('Global settings saved');
           }}
         >
-          Save defaults
+          Save changes
         </Button>
       </>
-    ) : activeItem.key === 'profile' ? (
+    ) : activeItem.key === 'profile' && !demoUser ? (
       <>
         {profileDirty && (
           <Button variant="outlined" color="secondary" onClick={() => setProfileDraft(profile)}>
@@ -390,7 +399,7 @@ export default function SettingsPage() {
                   </Typography>
                   <Typography sx={{ fontSize: 14, lineHeight: '20px', color: colors.ink600, mt: 0.5 }}>
                     {activeItem.key === 'overrides'
-                      ? 'Configure billing terms and line items for each franchise, or override the brand-wide defaults.'
+                      ? 'Configure billing terms and line items for each franchise, or override the Global settings.'
                       : activeItem.description}
                   </Typography>
                 </Box>
@@ -455,7 +464,7 @@ export default function SettingsPage() {
                     lines={presetDraft}
                     onChange={setPresetDraft}
                     accounts={accountOptions()}
-                    onReset={() => setPresetDraft(standardPreset())}
+                    rates={{ royaltyPct: defaults.royaltyPct, feePct: defaults.feePct, servicePct: defaults.serviceFeePct ?? 0 }}
                     disabled={readOnly}
                     description="The line items added for each invoice on a bill, and the account each line posts to. Applies to all franchises that have not been overridden."
                   />
@@ -464,6 +473,7 @@ export default function SettingsPage() {
                     onChange={setSchedule}
                     disabled={readOnly}
                     lastRun={lastScheduledRun}
+                    description="Automatically creates one bill per franchise for all paid, unbilled invoices. Franchises with their own bill schedule follow it instead."
                     onRunNow={() => {
                       const { created, included } = runScheduledBills();
                       setToast(created ? `Created ${created} ${created === 1 ? 'bill' : 'bills'} from ${included} remaining ${included === 1 ? 'invoice' : 'invoices'}` : 'No remaining invoices to bill');
@@ -477,7 +487,8 @@ export default function SettingsPage() {
                   <Row label="Name">
                     <TextField
                       size="small"
-                      value={profileDraft.name}
+                      value={demoUser ? (session?.name ?? '') : profileDraft.name}
+                      disabled={demoUser}
                       onChange={(e) => setProfileDraft((p) => ({ ...p, name: e.target.value }))}
                       slotProps={{ htmlInput: { 'aria-label': 'Name' } }}
                       sx={textFieldSx}
@@ -486,30 +497,33 @@ export default function SettingsPage() {
                   <Row label="Email">
                     <TextField
                       size="small"
-                      value={profileDraft.email}
+                      value={demoUser ? (session?.email ?? '') : profileDraft.email}
+                      disabled={demoUser}
                       onChange={(e) => setProfileDraft((p) => ({ ...p, email: e.target.value }))}
                       slotProps={{ htmlInput: { 'aria-label': 'Email' } }}
                       sx={textFieldSx}
                     />
                   </Row>
                   <Row label="Role" hint="Assigned by your organization's administrator.">
-                    <Typography sx={{ fontSize: 14, color: colors.ink, fontWeight: 500 }}>{profileDraft.role}</Typography>
+                    <Typography sx={{ fontSize: 14, color: colors.ink, fontWeight: 500 }}>{demoUser ? (session?.title ?? '') : profileDraft.role}</Typography>
                   </Row>
                 </Box>
               )}
 
               {activeItem.key === 'access' && (
                 <Box sx={{ pt: 1 }}>
-                  {!isAdmin && (
+                  {!admin && (
                     <Alert severity="warning" sx={{ mb: 2 }}>
-                      Only administrators can change access levels. Turn on Administrator below to simulate administrator
-                      access in this prototype.
+                      {accountant
+                        ? 'Your access level is assigned by an administrator. Accountants have view-only access to billing settings.'
+                        : 'Only administrators can change access levels. Turn on Administrator below to simulate administrator access in this prototype.'}
                     </Alert>
                   )}
                   <Row label="Administrator" hint="Simulates administrator access in this prototype.">
-                    <Tooltip title={isAdmin ? 'Turn off administrator access' : 'Turn on administrator access'}>
+                    <Tooltip title={accountant ? 'Assigned by an administrator' : isAdmin ? 'Turn off administrator access' : 'Turn on administrator access'}>
                       <Switch
-                        checked={isAdmin}
+                        checked={admin}
+                        disabled={accountant}
                         onChange={(_, v) => setIsAdmin(v)}
                         slotProps={{ input: { 'aria-label': 'Administrator access' } }}
                       />
@@ -517,13 +531,13 @@ export default function SettingsPage() {
                   </Row>
                   <Row
                     label="Billing settings access"
-                    hint="View-only users can view billing settings but cannot edit franchise configurations or brand-wide defaults."
+                    hint="View-only users can view billing settings but cannot edit franchise configurations or Global settings."
                   >
                     <TextField
                       select
                       size="small"
-                      value={settingsAccess}
-                      disabled={!isAdmin}
+                      value={accountant ? 'read' : settingsAccess}
+                      disabled={!admin}
                       onChange={(e) => {
                         setSettingsAccess(e.target.value as 'read' | 'write');
                         setToast('Access updated');
@@ -553,9 +567,14 @@ export default function SettingsPage() {
         onChange={setDrawer}
         onClose={() => setDrawer(null)}
         onSave={(d) => {
-          const { termsDays: days, ...override } = d;
+          const { termsDays: days, vendorCode: code, ...override } = d;
           upsertFeeOverride({ ...override, territory: override.territory || undefined });
           if (days !== undefined) setFranchiseTerms(d.franchiseId, days);
+          const f = franchises.find((x) => x.id === d.franchiseId);
+          if (f && code !== undefined) {
+            // The franchise's own vendor clears the choice; another franchise's vendor is kept on it.
+            setFranchiseVendor(f.id, code === ownVendor(f).code ? undefined : vendorOptions(franchises).find((v) => v.code === code));
+          }
           setToast(`${franchiseName(d.franchiseId)} configuration saved`);
           setDrawer(null);
         }}

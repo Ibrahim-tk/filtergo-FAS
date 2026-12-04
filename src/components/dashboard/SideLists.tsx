@@ -55,24 +55,39 @@ export function ReadyToBillList({
   rows,
   upToDate,
   franchiseName,
+  title = 'Ready to bill',
+  sub = 'Paid invoices not processed into bills',
+  noun = ['invoice', 'invoices'],
+  oldestLabel = 'oldest',
+  emptyText = 'Every paid invoice has a bill.',
+  upToDateLabel = 'up to date',
+  linkTo = (id) => `/invoices?layout=d&tab=invoices&franchise=${encodeURIComponent(id)}`,
 }: {
   rows: ReadyToBillRow[];
   upToDate: number;
   franchiseName: (id: string) => string;
+  /** The accountant's "Unpaid by franchise" list reuses this with its own wording and links. */
+  title?: string;
+  sub?: string;
+  noun?: [string, string];
+  oldestLabel?: string;
+  emptyText?: string;
+  upToDateLabel?: string;
+  linkTo?: (franchiseId: string) => string;
 }) {
   const shown = rows.slice(0, VISIBLE);
   return (
     <Box>
-      <CardHeading title="Ready to bill" sub="Paid invoices not processed into bills" />
+      <CardHeading title={title} sub={sub} />
       {rows.length === 0 ? (
-        <Typography sx={{ fontSize: 13, color: colors.ink700, py: 1 }}>Every paid invoice has a bill.</Typography>
+        <Typography sx={{ fontSize: 13, color: colors.ink700, py: 1 }}>{emptyText}</Typography>
       ) : (
         <Box>
           {shown.map((r, i) => (
             <ButtonBase
               key={r.franchiseId}
               component={RouterLink}
-              to={`/invoices?layout=d&tab=invoices&franchise=${encodeURIComponent(r.franchiseId)}`}
+              to={linkTo(r.franchiseId)}
               sx={rowSx(i === shown.length - 1)}
             >
               <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -80,7 +95,7 @@ export function ReadyToBillList({
                   {franchiseName(r.franchiseId)}
                 </Typography>
                 <Typography sx={{ fontSize: 12, color: colors.ink600, ...tabular }} noWrap>
-                  {r.count} {r.count === 1 ? 'invoice' : 'invoices'} · oldest {formatDate(r.oldest)}
+                  {r.count} {r.count === 1 ? noun[0] : noun[1]} · {oldestLabel} {formatDate(r.oldest)}
                 </Typography>
               </Box>
               <Typography sx={{ fontSize: 14, fontWeight: 600, color: colors.ink, ...tabular }}>{formatMoney(r.gross)}</Typography>
@@ -91,7 +106,7 @@ export function ReadyToBillList({
       )}
       <Typography sx={{ mt: 1.5, pt: 1.5, borderTop: `1px solid ${colors.line}`, fontSize: 13, color: colors.ink600 }}>
         {rows.length > VISIBLE ? `${rows.length - VISIBLE} more franchises · ` : ''}
-        {upToDate} {upToDate === 1 ? 'franchise' : 'franchises'} up to date
+        {upToDate} {upToDate === 1 ? 'franchise' : 'franchises'} {upToDateLabel}
       </Typography>
     </Box>
   );

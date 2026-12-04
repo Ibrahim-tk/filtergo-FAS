@@ -57,7 +57,7 @@ type Props = {
   invoices: Invoice[];
   /** The franchise's customers, for Customer/Project. */
   customers: { id: string; name: string }[];
-  /** 12032026_001: the number the new bill will get (or the edited bill's number). */
+  /** FG-00012-008: the number the new bill will get (or the edited bill's number). */
   billNumber: string;
   /**
    * The bill being edited. The same form then reads "Edit Bill", starts from the bill's saved fields and saves
@@ -374,7 +374,7 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, b
                   <TextField fullWidth value={vendor} placeholder="Who this bill pays" onChange={(e) => setVendor(e.target.value)} sx={FIELD_SX} slotProps={{ htmlInput: { 'aria-label': 'Vendor' } }} />
                 </Summary>
               ) : (
-                <Summary label="Vendor" required locked>
+                <Summary label="Vendor (Franchise)" required locked>
                   <Tooltip title="The franchise this bill pays" placement="top-start">
                     <TextField fullWidth value={vendorName(franchise)} sx={FIELD_SX} slotProps={{ htmlInput: { readOnly: true, 'aria-label': 'Vendor' } }} />
                   </Tooltip>

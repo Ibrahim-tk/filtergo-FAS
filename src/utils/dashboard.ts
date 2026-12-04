@@ -115,3 +115,56 @@ export function readyToBillByFranchise(invoices: Invoice[], franchises: Franchis
 /** Most recent approval date, for the empty state. */
 export const lastApproval = (bills: Bill[]) =>
   bills.reduce<string | undefined>((m, b) => (b.approvedOn && (!m || b.approvedOn > m) ? b.approvedOn : m), undefined);
+
+/* ---------- Accountant (payments) dashboard ---------- */
+
+export type PaymentPipeline = {
+  awaitingApproval: PipelineCell;
+  readyToPay: PipelineCell;
+  overdue: PipelineCell;
+  paidOut: PipelineCell;
+  rangeLabel: string;
+};
+
+/**
+ * Bills by where the payment stands: awaiting approval, approved and ready to pay (not yet due), approved and
+ * overdue (past the due date), and paid out in the period. `dueOf` gives a bill's due date (YYYY-MM-DD).
+ */
+export function paymentPipeline(bills: Bill[], period: StatPeriod, dueOf: (b: Bill) => string, today = todayIso()): PaymentPipeline {
+  const { contains, label } = statPeriodRange(period);
+  const cell = (list: Bill[]) => ({ amount: round2(list.reduce((s, b) => s + b.amount, 0)), count: list.length });
+  // The same buckets as FAS: awaiting approval, then (approved) ready to pay or overdue.
+  const approved = bills.filter((b) => !!b.approvedOn && !b.paidOn);
+  return {
+    awaitingApproval: cell(bills.filter(awaitingApproval)),
+    readyToPay: cell(approved.filter((b) => dueOf(b) >= today)),
+    overdue: cell(approved.filter((b) => dueOf(b) < today)),
+    paidOut: cell(bills.filter((b) => contains(b.paidOn))),
+    rangeLabel: label,
+  };
+}
+
+/** Payment exceptions to clear. */
+export function paymentAttention(bills: Bill[], dueOf: (b: Bill) => string, today = todayIso()) {
+  return {
+    failedSyncs: bills.filter((b) => b.status === 'failed').length,
+    overdue: bills.filter((b) => b.approvedOn && !b.paidOn && dueOf(b) < today).length,
+    staleApproved: bills.filter((b) => b.approvedOn && !b.paidOn && daysBetween(b.approvedOn, today) > 14).length,
+    staleAwaiting: bills.filter((b) => awaitingApproval(b) && daysBetween(b.billDate, today) > 14).length,
+  };
+}
+
+/** Unpaid bills per franchise (largest first) with the oldest due date, and how many franchises are paid up. */
+export function unpaidByFranchise(bills: Bill[], franchises: Franchise[], dueOf: (b: Bill) => string) {
+  const by = new Map<string, Bill[]>();
+  for (const b of bills) if (!b.paidOn) by.set(b.franchiseId, [...(by.get(b.franchiseId) ?? []), b]);
+  const rows: ReadyToBillRow[] = [...by.entries()]
+    .map(([franchiseId, list]) => ({
+      franchiseId,
+      count: list.length,
+      gross: round2(list.reduce((s, b) => s + b.amount, 0)),
+      oldest: list.reduce((m, b) => (dueOf(b) < m ? dueOf(b) : m), dueOf(list[0])),
+    }))
+    .sort((a, b) => b.gross - a.gross);
+  return { rows, upToDate: franchises.filter((f) => !by.has(f.id)).length };
+}

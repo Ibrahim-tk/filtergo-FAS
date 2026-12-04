@@ -75,7 +75,7 @@ export const seedAudit: AuditEntry[] = [
     id: 'aud-1',
     at: '2026-11-01T14:22:00Z',
     who: 'Daniel Mercer',
-    scope: 'Brand-wide defaults',
+    scope: 'Global',
     before: { royaltyPct: 20, feePct: 3 },
     after: { royaltyPct: 25, feePct: 0 },
   },

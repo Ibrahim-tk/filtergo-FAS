@@ -3,12 +3,14 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
 import { colors } from '../../theme/tokens';
-import type { Pipeline } from '../../utils/dashboard';
+import type { Pipeline, PipelineCell } from '../../utils/dashboard';
 import { formatMoney } from '../../utils/payable';
 import { HaloDot, tabular } from './HairlineGrid';
 
-type Cell = {
-  key: keyof Omit<Pipeline, 'rangeLabel'>;
+/** One cell of the strip; `value` replaces the pipeline lookup (the accountant's payment cells). */
+export type PipelineStripCell = {
+  key: string;
+  value?: PipelineCell;
   label: string;
   dot: string;
   noun: [string, string];
@@ -21,8 +23,21 @@ type Cell = {
  * The money's path left to right: collected from customers, waiting to be billed, waiting for
  * approval, approved but not paid to the franchise, paid out. Open work is all-time; the ends follow the period.
  */
-export function PipelineStrip({ data, periodLabel, onShowApprovals }: { data: Pipeline; periodLabel: string; onShowApprovals: () => void }) {
-  const cells: Cell[] = [
+export function PipelineStrip({
+  data,
+  periodLabel,
+  onShowApprovals,
+  cells: custom,
+  rangeLabel,
+}: {
+  data?: Pipeline;
+  periodLabel: string;
+  onShowApprovals: () => void;
+  /** Replaces the default cells (the accountant's payment pipeline). */
+  cells?: PipelineStripCell[];
+  rangeLabel?: string;
+}) {
+  const cells: PipelineStripCell[] = custom ?? [
     { key: 'collected', label: 'Collected', dot: colors.blue, noun: ['invoice', 'invoices'], scope: 'period' },
     {
       key: 'readyToBill',
@@ -50,12 +65,12 @@ export function PipelineStrip({ data, periodLabel, onShowApprovals }: { data: Pi
       aria-label="Reconciliation pipeline"
       sx={{
         display: 'grid',
-        gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(5, minmax(0, 1fr))' },
+        gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: `repeat(${cells.length}, minmax(0, 1fr))` },
         borderBottom: `1px solid ${colors.line}`,
       }}
     >
       {cells.map((c, i) => {
-        const v = data[c.key];
+        const v = c.value ?? (data ? data[c.key as keyof Omit<Pipeline, 'rangeLabel'>] : { amount: 0, count: 0 });
         const interactive = Boolean(c.to || c.onClick);
         const body = (
           <>
@@ -67,7 +82,7 @@ export function PipelineStrip({ data, periodLabel, onShowApprovals }: { data: Pi
               <Typography sx={{ mt: 0.5, fontSize: 22, fontWeight: 700, lineHeight: '30px', color: colors.ink, ...tabular }} noWrap>
                 {formatMoney(v.amount)}
               </Typography>
-              <Typography title={c.scope === 'period' ? data.rangeLabel : undefined} sx={{ fontSize: 13, lineHeight: '18px', color: colors.ink600, ...tabular }} noWrap>
+              <Typography title={c.scope === 'period' ? (rangeLabel ?? data?.rangeLabel) : undefined} sx={{ fontSize: 13, lineHeight: '18px', color: colors.ink600, ...tabular }} noWrap>
                 {v.count} {v.count === 1 ? c.noun[0] : c.noun[1]}
                 {c.scope === 'period' ? ` · ${periodLabel}` : ' · open'}
               </Typography>

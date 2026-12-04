@@ -56,13 +56,16 @@ import { colors, radius } from '../theme/tokens';
 import { LayoutVariantToggle, baseLayout, isPolishedLayout, useLayoutVariant } from '../components/layout/LayoutVariantToggle';
 import { BillLedgerTable } from '../components/fas/BillLedgerTable';
 import { Kpi } from '../components/fas/FranchiseDetailHeader';
+import { paymentStatusOf } from '../components/fas/sheetFormat';
+import { useFranchiseScope, useRole } from '../state/auth';
+import FranchiseReportPage from './FranchiseReportPage';
 import { InvoiceLedgerDrawer } from '../components/fas/InvoiceLedgerDrawer';
 import { InvoiceReconTable } from '../components/fas/InvoiceReconTable';
 import { billNumber, buildInvoiceGroups, invoiceNumberCompact, invoiceNumberQbo } from '../utils/ledger';
 import { STAT_PERIODS, STAT_PERIODS_E, STAT_PERIOD_LABEL, customRange, statPeriodRange, type DateRange, type StatPeriod } from '../utils/period';
 import { StatPeriodSegments } from '../components/fas/StatPeriodSegments';
 import { PeriodNavigator } from '../components/fas/PeriodNavigator';
-import { QBO_IMPORT_HEADERS, billDueDate, nextBillNumber, qboBillNumber, qboImportRows } from '../utils/qboBill';
+import { QBO_IMPORT_HEADERS, billDueDate, billVendorCode, nextBillNumber, qboBillNumber, qboImportRows } from '../utils/qboBill';
 import { FranchiseMenu } from '../components/fas/FranchiseMenu';
 import { CreateBillPanel } from '../components/fas/CreateBillPanel';
 import AddRounded from '@mui/icons-material/AddRounded';
@@ -75,7 +78,13 @@ const SHOW_CREATE_BILL = false;
 /** Today as YYYY-MM-DD in local time. */
 const todayIso = () => new Date().toLocaleDateString('en-CA');
 
+/** Franchise accounts get their own single-franchise report; everyone else the FAS workspace. */
 export default function InvoicesPage() {
+  const franchiseId = useFranchiseScope();
+  return franchiseId ? <FranchiseReportPage franchiseId={franchiseId} /> : <FasWorkspace />;
+}
+
+function FasWorkspace() {
   const {
     invoices,
     bills,
@@ -117,7 +126,14 @@ export default function InvoicesPage() {
   const [tabState, setTab] = useState<WorkspaceTab>(() => (searchParams.get('tab') === 'bills' ? 'bills' : 'invoices'));
   /** Layout E only: no Reports tab; landing on E from Reports shows Invoices. */
   const showReportsTab = layoutChoice !== 'e';
-  const tab: WorkspaceTab = !showReportsTab && tabState === 'reports' ? 'invoices' : tabState;
+  /**
+   * Accountant (Scott): payments only. No Invoices tab: bills with payment columns and payment stats, under
+   * "By franchise" (the franchise picked in the header) and "Consolidated" (every franchise) tabs.
+   */
+  const payments = useRole() === 'accountant';
+  const [payTab, setPayTab] = useState<'franchise' | 'consolidated'>('franchise');
+  const consolidated = payments && payTab === 'consolidated';
+  const tab: WorkspaceTab = payments ? 'bills' : !showReportsTab && tabState === 'reports' ? 'invoices' : tabState;
   const [invoiceSelectedIds, setInvoiceSelectedIds] = useState<Set<string>>(new Set());
   const [billSelectedIds, setBillSelectedIds] = useState<Set<string>>(new Set());
   const [drawerInvoiceId, setDrawerInvoiceId] = useState<string | null>(null);
@@ -216,6 +232,8 @@ export default function InvoicesPage() {
     if (!filterTablesByPeriod) return franchiseBills;
     return franchiseBills.filter((b) => activeRange.contains(b.billDate));
   }, [filterTablesByPeriod, franchiseBills, activeRange]);
+  /** Consolidated payments: every franchise's bills, filtered by the dates like a franchise's. */
+  const allSheetBills = useMemo(() => (filterTablesByPeriod ? bills.filter((b) => activeRange.contains(b.billDate)) : bills), [filterTablesByPeriod, bills, activeRange]);
   /** Layout E header: counts, open receivables (all unpaid invoices) and open balance (paid, not yet billed) for the period. */
   const eStats = useMemo(() => {
     let paid = 0;
@@ -283,18 +301,44 @@ export default function InvoicesPage() {
   const reviewIndex = drawerBillId ? reviewOrder.indexOf(drawerBillId) : -1;
 
   const invoiceNumberOf = (id: string) => getInvoice(id)?.number ?? id;
-  /** Layout E numbers bills the QuickBooks way (Date_Count, 12032026_001); other layouts keep the invoice-based number. */
+  /** Layout E numbers bills the QuickBooks way (vendor code + count, FG-00012-008); other layouts keep the invoice-based number. */
   const layoutE = layoutChoice === 'e';
   const franchiseOf = useCallback((id: string) => pageFranchises.find((f) => f.id === id), [pageFranchises]);
   /** A bill's number; a bill created this moment isn't in the list yet, so it gets the next number for today. */
   const qboNumberOf = useCallback(
     (b: Pick<Bill, 'id' | 'franchiseId'>) => {
       const bill = bills.find((x) => x.id === b.id);
-      return bill ? qboBillNumber(bill) : nextBillNumber(bills, todayIso());
+      return bill ? qboBillNumber(bill) : nextBillNumber(bills, billVendorCode(b.franchiseId, pageFranchises));
     },
-    [bills],
+    [bills, pageFranchises],
   );
   const dueDateOf = useCallback((b: Bill) => billDueDate(b, franchiseOf(b.franchiseId)), [franchiseOf]);
+  /**
+   * Payments header (accountant): paid to franchises in the selected dates; what is ready to pay, awaiting approval
+   * and overdue as of today, across all dates. For the selected franchise, or every franchise when consolidated.
+   */
+  const payStats = useMemo(() => {
+    const today = todayIso();
+    const t = { paid: 0, paidCount: 0, ready: 0, awaiting: 0, overdue: 0, overdueCount: 0 };
+    for (const b of consolidated ? bills : franchiseBills) {
+      const s = paymentStatusOf(b, dueDateOf(b), today);
+      if (s === 'paid') {
+        if (activeRange.contains(b.paidOn)) {
+          t.paid += b.amount;
+          t.paidCount += 1;
+        }
+      } else if (s === 'overdue') {
+        t.overdue += b.amount;
+        t.overdueCount += 1;
+      } else if (s === 'ready') t.ready += b.amount;
+      else t.awaiting += b.amount;
+    }
+    return { ...t, paid: round2(t.paid), ready: round2(t.ready), awaiting: round2(t.awaiting), overdue: round2(t.overdue) };
+  }, [consolidated, bills, franchiseBills, dueDateOf, activeRange]);
+  /** The header's subject: the selected franchise, or every franchise on the Consolidated tab. */
+  const headerFranchise = consolidated
+    ? { id: 'all', name: 'All franchises', territory: '', vendorName: `${franchises.length} franchises · consolidated payments`, royaltyPct: 0, feePct: 0, serviceFeePct: 0 }
+    : selectedFranchise;
   /** Downloads bills in QuickBooks' bill import format (layout E). */
   const exportQbo = (list: Bill[]) => {
     const { rows, billCount, skipped } = qboImportRows(list, franchiseOf, getInvoice, companyName);
@@ -352,6 +396,7 @@ export default function InvoicesPage() {
 
   const selectFranchise = (id: string) => {
     setSelectedFranchiseId(id);
+    setPayTab('franchise');
     setInvoiceSelectedIds(new Set());
     setBillSelectedIds(new Set());
     setDrawerInvoiceId(null);
@@ -454,6 +499,11 @@ export default function InvoicesPage() {
   };
   const unpaidSelected = [...billSelectedIds].filter((id) => !bills.find((b) => b.id === id)?.paidOn);
   // Layout D also leaves out bills already paid to the franchise; they are past approval.
+  /** Accountant: selected bills that are approved and not yet paid. */
+  const payableSelected = [...billSelectedIds].filter((id) => {
+    const b = bills.find((x) => x.id === id);
+    return !!b?.approvedOn && !b.paidOn;
+  });
   const approvableSelected = [...billSelectedIds].filter((id) => {
     const b = bills.find((x) => x.id === id);
     return !!b && !b.approvedOn && !(isPolishedLayout(layoutChoice) && b.paidOn);
@@ -466,6 +516,7 @@ export default function InvoicesPage() {
   const exportMenu = (
     <InvoicesPageActions
       hideActions
+      paymentsOnly={payments}
       toolbar={layoutE}
       franchises={franchises}
       invoices={invoices}
@@ -630,9 +681,10 @@ export default function InvoicesPage() {
               ) : (
                 <>
                   <FranchiseDetailHeader
-                    key={selectedFranchise.id}
-                    franchise={selectedFranchise}
-                    companyCount={companyCount}
+                    key={headerFranchise?.id ?? selectedFranchise.id}
+                    franchise={headerFranchise ?? selectedFranchise}
+                    hideCharges={payments}
+                    companyCount={consolidated ? companies.length : companyCount}
                     kpis={kpis}
                     companyNames={companies.filter((c) => c.franchiseId === selectedFranchise.id).map((c) => c.name)}
                     invoices={franchiseInvoices}
@@ -645,7 +697,39 @@ export default function InvoicesPage() {
                       variant === 'b' ? <StatPeriodMenu value={statPeriod} onChange={setStatPeriod} /> : undefined
                     }
                     statCells={
-                      layoutE
+                      payments
+                        ? [
+                            <Kpi
+                              key="paidOut"
+                              dotColumn={colors.green}
+                              info="Bills paid to the franchise in the selected dates."
+                              status={`Paid out · ${payStats.paidCount}`}
+                              value={formatMoney(payStats.paid)}
+                              valueColor={colors.greenText}
+                            />,
+                            <Kpi
+                              key="ready"
+                              dotColumn={colors.blue}
+                              info="Approved bills that are not yet due and haven't been paid, across all dates."
+                              status="Ready to pay"
+                              value={formatMoney(payStats.ready)}
+                            />,
+                            <Kpi
+                              key="awaiting"
+                              dotColumn={colors.amber}
+                              info="Unpaid bills that still need approval before they can be paid, across all dates."
+                              status="Awaiting approval"
+                              value={formatMoney(payStats.awaiting)}
+                            />,
+                            <Kpi
+                              key="overdue"
+                              dotColumn={colors.red}
+                              info="Approved bills past their due date that haven't been paid, across all dates."
+                              status={`Overdue · ${payStats.overdueCount}`}
+                              value={formatMoney(payStats.overdue)}
+                            />,
+                          ]
+                        : layoutE
                         ? [
                             // Layout E: the first two stats are counts for the open tab; both tabs end with the unbilled invoice amounts.
                             ...(tab === 'bills'
@@ -749,9 +833,12 @@ export default function InvoicesPage() {
                     }}
                   >
                     <Tabs
-                      value={tab}
-                      onChange={(_, v: WorkspaceTab) => {
-                        setTab(v);
+                      value={payments ? payTab : tab}
+                      onChange={(_, v) => {
+                        if (payments) {
+                          setPayTab(v as 'franchise' | 'consolidated');
+                          setBillSelectedIds(new Set());
+                        } else setTab(v as WorkspaceTab);
                         setDrawerInvoiceId(null);
                         setDrawerBillId(null);
                         setDrawerGroupKey(null);
@@ -782,9 +869,13 @@ export default function InvoicesPage() {
                         },
                       }}
                     >
-                      <Tab value="invoices" label="Invoices" disableRipple />
-                      <Tab value="bills" label="Bills" disableRipple />
-                      {showReportsTab && <Tab value="reports" label="Reports" disableRipple />}
+                      {payments
+                        ? [<Tab key="franchise" value="franchise" label="By franchise" disableRipple />, <Tab key="consolidated" value="consolidated" label="Consolidated" disableRipple />]
+                        : [
+                            <Tab key="invoices" value="invoices" label="Invoices" disableRipple />,
+                            <Tab key="bills" value="bills" label="Bills" disableRipple />,
+                            showReportsTab && <Tab key="reports" value="reports" label="Reports" disableRipple />,
+                          ]}
                     </Tabs>
                   </Box>
 
@@ -836,13 +927,15 @@ export default function InvoicesPage() {
 
                     {tab === 'bills' && variant === 'c' && (
                       <BillSheetTable
-                        key={selectedFranchise.id}
-                        bills={sheetBills}
+                        key={consolidated ? 'consolidated' : `${selectedFranchise.id}${payments ? ':pay' : ''}`}
+                        bills={consolidated ? allSheetBills : sheetBills}
+                        paymentView={payments ? payTab : undefined}
+                        franchiseName={franchiseName}
                         layoutE={layoutE}
                         feeless={isOther}
                         billNumberOf={layoutE ? qboNumberOf : undefined}
-                        dueDateOf={layoutE ? dueDateOf : undefined}
-                        countBills={franchiseBills}
+                        dueDateOf={layoutE || payments ? dueDateOf : undefined}
+                        countBills={consolidated ? bills : franchiseBills}
                         invoiceNumber={sheetInvoiceNumber}
                         invoiceCompany={sheetInvoiceCompany}
                         invoiceGross={grossOf}
@@ -859,7 +952,8 @@ export default function InvoicesPage() {
                           setDrawerInvoiceId(id);
                         }}
                         onApprove={setApproveBillId}
-                        onEdit={layoutE ? setEditBillId : undefined}
+                        onEdit={layoutE && !payments ? setEditBillId : undefined}
+                        onMarkPaid={payments ? (id) => markPaid([id]) : undefined}
                         activeId={drawerBillId}
                       />
                     )}
@@ -992,9 +1086,11 @@ export default function InvoicesPage() {
           setDrawerInvoiceId(id);
         }}
         onApprove={(b) => setApproveBillId(b.id)}
-        onDelete={(b) => setConfirm({ type: 'delete', bill: b })}
+        // Accountant: reads and pays bills; no edit or delete, and an approved bill can be marked paid.
+        onDelete={payments ? undefined : (b) => setConfirm({ type: 'delete', bill: b })}
+        onMarkPaid={payments ? (b) => markPaid([b.id]) : undefined}
         onEdit={
-          layoutChoice === 'e'
+          layoutChoice === 'e' && !payments
             ? (b) => {
                 setDrawerBillId(null);
                 setEditBillId(b.id);
@@ -1060,7 +1156,16 @@ export default function InvoicesPage() {
         label={`${tab === 'bills' ? 'bill' : 'invoice'}${bulkCount === 1 ? '' : 's'} selected`}
         floating={layoutE}
         actions={
-          tab === 'bills' && variant === 'c' ? (
+          payments ? (
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <Button variant="outlined" color="secondary" disabled={!approvableSelected.length} onClick={() => setBulkApproveIds(approvableSelected)}>
+                Approve
+              </Button>
+              <Button variant="contained" disabled={!payableSelected.length} onClick={() => markPaid(payableSelected)}>
+                Mark as paid
+              </Button>
+            </Box>
+          ) : tab === 'bills' && variant === 'c' ? (
             <Button variant="contained" disabled={!approvableSelected.length} onClick={() => setBulkApproveIds(isPolishedLayout(layoutChoice) ? approvableSelected : [...billSelectedIds])}>
               Approve
             </Button>
@@ -1143,7 +1248,7 @@ export default function InvoicesPage() {
               <Typography sx={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' }}>
                 {selectedFranchise
                   ? layoutE
-                    ? nextBillNumber(bills, todayIso())
+                    ? nextBillNumber(bills, billVendorCode(selectedFranchise.id, pageFranchises))
                     : nextBillId(bills, selectedFranchise.id, selectedFranchise.name)
                   : 'Bill'}
               </Typography>
@@ -1226,7 +1331,7 @@ export default function InvoicesPage() {
           franchise={selectedFranchise}
           invoices={franchiseInvoices}
           customers={companies.filter((c) => c.franchiseId === selectedFranchise.id).map((c) => ({ id: c.id, name: c.name }))}
-          billNumber={nextBillNumber(bills, todayIso())}
+          billNumber={nextBillNumber(bills, billVendorCode(selectedFranchise.id, pageFranchises))}
           initialInvoiceIds={newBillInvoiceIds ?? []}
           invoiceNumber={(inv) => invoiceNumberQbo(inv.number)}
           onSubmit={({ invoiceIds, billDate, qbo }) => {
@@ -1267,7 +1372,7 @@ export default function InvoicesPage() {
         open={!!combineIds}
         invoices={combineInvoices}
         skipped={(combineIds?.length ?? 0) - combineInvoices.length}
-        billNumber={selectedFranchise ? nextBillNumber(bills, todayIso()) : ''}
+        billNumber={selectedFranchise ? nextBillNumber(bills, billVendorCode(selectedFranchise.id, pageFranchises)) : ''}
         onClose={() => setCombineIds(null)}
         onConfirm={() => combineIds && createBillFromSelection(combineIds)}
       />

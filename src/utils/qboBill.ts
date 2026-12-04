@@ -1,10 +1,10 @@
-import type { Bill, Franchise, Invoice, QboBillLine } from '../types/fas';
+import type { Bill, Franchise, Invoice, QboBillLine, Vendor } from '../types/fas';
 import { billInvoiceIds } from './bills';
 import { invoiceGross, round2 } from './payable';
 import { isOtherFranchise } from './other';
 
 /**
- * A bill in QuickBooks' bill import shape (layout E): Date_Count numbers (12032026_001), the franchise as the vendor,
+ * A bill in QuickBooks' bill import shape (layout E): vendor code + count numbers (FG-00012-008), the franchise as the vendor,
  * Net terms with a due date, a memo listing the invoices, and per-invoice account lines.
  */
 
@@ -23,9 +23,30 @@ export function vendorCode(f: Pick<Franchise, 'id' | 'name'>): string {
   return isOtherFranchise(f.id) ? 'OTHER' : `FG-${franchiseDigits(f)}`;
 }
 
-/** Vendor as QuickBooks lists it: "FG-00012 Unless He Builds LLC" (just the code when no legal name is on file). */
+/** The franchise's own vendor record (FG-00012 + its legal name). */
+export function ownVendor(f: Franchise): Vendor {
+  return { code: vendorCode(f), name: f.vendorName };
+}
+
+/** The vendor its bills are made out to: the one chosen in its configuration, else its own. */
+export function franchiseVendor(f: Franchise): Vendor {
+  return f.vendor ?? ownVendor(f);
+}
+
+/** "FG-00012 Unless He Builds LLC" (just the code when no legal name is on file). */
+export function vendorLabel(v: Vendor): string {
+  return v.name ? `${v.code} ${v.name}` : v.code;
+}
+
+/** Every franchise's own vendor record, once each: the vendors a franchise's bills can be made out to. */
+export function vendorOptions(franchises: Franchise[]): Vendor[] {
+  const seen = new Set<string>();
+  return franchises.map(ownVendor).filter((v) => !seen.has(v.code) && !!seen.add(v.code));
+}
+
+/** Vendor as QuickBooks lists it: "FG-00012 Unless He Builds LLC", the chosen vendor when it isn't the franchise's own. */
 export function vendorName(f: Franchise): string {
-  return f.vendorName ? `${vendorCode(f)} ${f.vendorName}` : vendorCode(f);
+  return vendorLabel(franchiseVendor(f));
 }
 
 /** The bill's vendor: the one typed in Create bill ("Other" bills), else the franchise. */
@@ -33,32 +54,36 @@ export function billVendor(b: Partial<Pick<Bill, 'qbo'>>, f: Franchise): string 
   return b.qbo?.vendor?.trim() || vendorName(f);
 }
 
-/** "2026-12-03" → "12032026", the date part of a bill number. */
-function billNumberDate(iso: string): string {
-  const [y, m, d] = iso.split('-');
-  return `${m}${d}${y}`;
+/**
+ * The vendor code a franchise's bill numbers start with: the vendor its bills are made out to (FG-00012), so two
+ * franchises sharing one owner's vendor share one count. "Other" bills number as OTHER-001.
+ */
+export function billVendorCode(franchiseId: string, franchises: Franchise[]): string {
+  if (isOtherFranchise(franchiseId)) return 'OTHER';
+  const f = franchises.find((x) => x.id === franchiseId);
+  return f ? franchiseVendor(f).code : vendorCode({ id: franchiseId, name: franchiseId });
 }
 
-/** The next bill number for a bill date: that date, then one more than the highest count already used on it. */
-export function nextBillNumber(bills: Pick<Bill, 'number'>[], billDate: string): string {
-  const prefix = `${billNumberDate(billDate)}_`;
+/** The next bill number for a vendor: its code, then one more than the highest count it has used (FG-00012-008). */
+export function nextBillNumber(bills: Pick<Bill, 'number'>[], code: string): string {
+  const prefix = `${code}-`;
   const max = bills.reduce((m, b) => (b.number?.startsWith(prefix) ? Math.max(m, Number(b.number.slice(prefix.length)) || 0) : m), 0);
   return `${prefix}${String(max + 1).padStart(3, '0')}`;
 }
 
-/** Numbers new bills in the order given, after the numbers the existing bills already use. */
-export function numberBills<T extends Pick<Bill, 'billDate'> & Partial<Pick<Bill, 'number'>>>(newBills: T[], existing: Pick<Bill, 'number'>[]): T[] {
+/** Numbers new bills in the order given, after the numbers the existing bills already use; `codeOf` gives each bill's vendor code. */
+export function numberBills<T extends Partial<Pick<Bill, 'number'>>>(newBills: T[], existing: Pick<Bill, 'number'>[], codeOf: (b: T) => string): T[] {
   const used: Pick<Bill, 'number'>[] = [...existing];
   return newBills.map((b) => {
-    const numbered = { ...b, number: b.number ?? nextBillNumber(used, b.billDate) };
+    const numbered = { ...b, number: b.number ?? nextBillNumber(used, codeOf(b)) };
     used.push(numbered);
     return numbered;
   });
 }
 
-/** QuickBooks bill number (Date_Count, 12032026_001); a bill without one yet shows its date with no count. */
-export function qboBillNumber(b: Pick<Bill, 'billDate'> & Partial<Pick<Bill, 'number'>>): string {
-  return b.number ?? `${billNumberDate(b.billDate)}_—`;
+/** QuickBooks bill number (Vendor_Count, FG-00012-008); a bill without one yet shows a dash. */
+export function qboBillNumber(b: Partial<Pick<Bill, 'number'>>): string {
+  return b.number ?? '—';
 }
 
 export function termsDays(f?: Pick<Franchise, 'termsDays'>): number {
@@ -144,7 +169,7 @@ const MORE_ACCOUNTS: QboAccount[] = [
 ];
 
 /** The accounts a franchise bill can post to: the three bill accounts first, then the rest of the chart. */
-/** Account picker options; without a franchise (brand-wide defaults) the territory note account is the generic one. */
+/** Account picker options; without a franchise (Global) the territory note account is the generic one. */
 export function accountOptions(f?: Pick<Franchise, 'id' | 'name'>): QboAccount[] {
   const note = f ? territoryNoteAccount(f) : { code: '170012', name: 'Territory Note Receivable', short: 'Territory note' };
   return [ACCOUNTS.clearing, ACCOUNTS.royalties, note, ...MORE_ACCOUNTS];

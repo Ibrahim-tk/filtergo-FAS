@@ -47,6 +47,8 @@ export function TopBar({
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const navigate = useNavigate();
   const { session, logout } = useAuth();
+  // Demo accounts (Scott) show their own name and title; everyone else is the Home Office user.
+  const shown = session?.name ? { name: session.name, role: session.title ?? '', avatar: undefined } : user;
   const items = userMenu ?? [
     { label: 'Profile', onClick: () => navigate('/settings') },
     {
@@ -116,15 +118,15 @@ export function TopBar({
           onClick={(e) => setAnchor(e.currentTarget)}
           sx={{ display: 'flex', alignItems: 'center', gap: '12px', borderRadius: '8px', py: 0.5, pr: 0.5, textAlign: 'left' }}
         >
-          <Avatar src={user.avatar} alt={user.name} sx={{ width: 32, height: 32 }}>
-            {user.name
+          <Avatar src={shown.avatar} alt={shown.name} sx={{ width: 32, height: 32, fontSize: 14, fontWeight: 600, bgcolor: colors.greenSoft, color: colors.greenText }}>
+            {shown.name
               .split(' ')
               .map((n) => n[0])
               .join('')}
           </Avatar>
           <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
-            <Typography sx={{ fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink800 }}>{user.name}</Typography>
-            <Typography sx={{ fontSize: 12, lineHeight: '16px', color: colors.ink600 }}>{user.role}</Typography>
+            <Typography sx={{ fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink800 }}>{shown.name}</Typography>
+            <Typography sx={{ fontSize: 12, lineHeight: '16px', color: colors.ink600 }}>{shown.role}</Typography>
           </Box>
           <KeyboardArrowDownRounded sx={{ fontSize: 18, color: colors.ink700 }} />
         </ButtonBase>

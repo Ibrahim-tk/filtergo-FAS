@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { findDemoUser, type UserRole } from '../data/users';
 
 /**
- * Dummy auth for the prototype: any email/password signs in. A random token is
+ * Dummy auth for the prototype: any email/password signs in as the Home Office admin, except the demo accounts
+ * in data/users (Scott), which need their own password and carry their own role. A random token is
  * stored in the browser — localStorage when "Keep me signed in" is ticked
  * (survives closing the tab), sessionStorage otherwise (cleared with the tab).
  * Refreshing the page reads the token back, so a signed-in user stays signed in;
@@ -12,12 +14,23 @@ import { Navigate, useLocation } from 'react-router-dom';
 const STORAGE_KEY = 'fas.auth';
 const SESSION_DAYS = 7;
 
-type Session = { token: string; email: string; expiresAt: number };
+type Session = {
+  token: string;
+  email: string;
+  expiresAt: number;
+  /** Access level; sessions stored before roles existed are admins. */
+  role?: UserRole;
+  name?: string;
+  title?: string;
+  /** Franchise accounts: the one franchise they can see. */
+  franchiseId?: string;
+};
 
 type AuthValue = {
   session: Session | null;
   isAuthenticated: boolean;
-  login: (email: string, password: string, remember: boolean) => Session;
+  /** Null when a demo account's password is wrong. */
+  login: (email: string, password: string, remember: boolean) => Session | null;
   logout: () => void;
 };
 
@@ -58,11 +71,16 @@ function makeToken() {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(readSession);
 
-  const login = useCallback((email: string, _password: string, remember: boolean) => {
+  const login = useCallback((email: string, password: string, remember: boolean) => {
+    const demo = findDemoUser(email);
+    if (demo && demo.password !== password) return null;
     const next: Session = {
       token: makeToken(),
-      email: email.trim() || 'guest@filtergo.local',
+      email: demo?.email ?? (email.trim() || 'guest@filtergo.local'),
       expiresAt: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000,
+      role: demo?.role ?? 'admin',
+      ...(demo && { name: demo.name, title: demo.title }),
+      ...(demo?.franchiseId && { franchiseId: demo.franchiseId }),
     };
     clearSession();
     safe(() => (remember ? localStorage : sessionStorage).setItem(STORAGE_KEY, JSON.stringify(next)), undefined);
@@ -89,12 +107,25 @@ export function useAuth() {
   return ctx;
 }
 
+/** The signed-in user's access level (admin when signed out or on an older session). */
+export function useRole(): UserRole {
+  return useAuth().session?.role ?? 'admin';
+}
+
+/** Franchise accounts: the franchise they're limited to (undefined for Home Office users). */
+export function useFranchiseScope(): string | undefined {
+  const { session } = useAuth();
+  return session?.role === 'franchise' ? session.franchiseId : undefined;
+}
+
 /** Wrap protected pages: without a valid token, go to /login and come back afterwards. */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, session } = useAuth();
   const location = useLocation();
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   }
+  // Franchise accounts only have their FAS report; every other page sends them there.
+  if (session?.role === 'franchise' && location.pathname !== '/invoices') return <Navigate to="/invoices" replace />;
   return <>{children}</>;
 }

@@ -16,6 +16,8 @@ type Props = {
   franchiseName: (id: string) => string;
   lastApprovedOn?: string;
   onApprove: (billIds: string[]) => void;
+  /** Where "View all" goes; the accountant stays on his own FAS layout. */
+  viewAllTo?: string;
 };
 
 const AGE = [
@@ -28,7 +30,7 @@ const AGE = [
  * Bills waiting for the officer's approval: payable total, an age bar, then one row per franchise
  * (oldest first) with an inline Approve. Mirrors payment-portal's Outstanding panel.
  */
-export function ApprovalHero({ groups, age, franchiseName, lastApprovedOn, onApprove }: Props) {
+export function ApprovalHero({ groups, age, franchiseName, lastApprovedOn, onApprove, viewAllTo = '/invoices?layout=d&tab=bills' }: Props) {
   const total = round2(groups.reduce((s, g) => s + g.payable, 0));
   const billCount = groups.reduce((s, g) => s + g.bills.length, 0);
   const allIds = groups.flatMap((g) => g.bills.map((b) => b.id));
@@ -41,7 +43,7 @@ export function ApprovalHero({ groups, age, franchiseName, lastApprovedOn, onApp
         actions={
           billCount > 0 && (
             <>
-              <TextAction to="/invoices?layout=d&tab=bills">View all</TextAction>
+              <TextAction to={viewAllTo}>View all</TextAction>
               <Button variant="contained" onClick={() => onApprove(allIds)}>
                 Approve all
               </Button>
@@ -133,7 +135,7 @@ export function ApprovalHero({ groups, age, franchiseName, lastApprovedOn, onApp
           </Box>
           {groups.length > VISIBLE && (
             <Box sx={{ pt: 1.5, borderTop: `1px solid ${colors.line}` }}>
-              <TextAction to="/invoices?layout=d&tab=bills">View all {groups.length} franchises</TextAction>
+              <TextAction to={viewAllTo}>View all {groups.length} franchises</TextAction>
             </Box>
           )}
         </>

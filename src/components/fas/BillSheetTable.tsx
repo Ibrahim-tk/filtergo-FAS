@@ -21,7 +21,9 @@ import { RowActionGroup, RowIcon } from './RowActionGroup';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
-import { APPROVAL_META_E, PAYOUT_META, PAYOUT_META_E, approvalOf, type Approval, periodLabel, rateColE, rateLabel, weekEnding } from './sheetFormat';
+import PaidOutlined from '@mui/icons-material/PaidOutlined';
+import { APPROVAL_META_E, PAYMENT_META, PAYOUT_META, PAYOUT_META_E, approvalOf, daysBetween, paymentStatusOf, type Approval, periodLabel, rateColE, rateLabel, weekEnding } from './sheetFormat';
+import { todayIso } from '../../utils/period';
 
 /** Fee columns dropped for "Other" (no franchise rates; each invoice carries its own). */
 const FEE_COLUMN_IDS = new Set(['royalty', 'territory', 'service', 'retained']);
@@ -89,10 +91,18 @@ type Props = {
   layoutE?: boolean;
   /** "Other": no Royalty, Territory or Service columns. */
   feeless?: boolean;
-  /** Layout E: the QuickBooks bill number (12032026_001) instead of the invoice-based one. */
+  /** Layout E: the QuickBooks bill number (FG-00012-008) instead of the invoice-based one. */
   billNumberOf?: (bill: Bill) => string;
   /** Layout E: bill date plus the franchise's terms. */
   dueDateOf?: (bill: Bill) => string;
+  /**
+   * Payments view (the accountant role): payment columns instead of invoice ones. "consolidated" lists every
+   * franchise's bills and adds a Franchise column.
+   */
+  paymentView?: 'franchise' | 'consolidated';
+  franchiseName?: (franchiseId: string) => string;
+  /** Payments view: marks an approved, unpaid bill as paid to the franchise. */
+  onMarkPaid?: (billId: string) => void;
   /** Layout E: the Export menu, placed right of Customize. */
   toolbarEnd?: ReactNode;
 };
@@ -163,6 +173,9 @@ export function BillSheetTable({
   toolbarEnd,
   billNumberOf,
   dueDateOf,
+  paymentView,
+  franchiseName,
+  onMarkPaid,
 }: Props) {
   const polished = usePolish();
   const payoutMeta = layoutE ? PAYOUT_META_E : PAYOUT_META;
@@ -252,7 +265,7 @@ export function BillSheetTable({
       .filter((l) => !payout || (payout === 'paid') === !!l.bill.paidOn)
       .filter((l) => !typeFilter || l.type === typeFilter)
       .filter((l) => !approvalFilter || approvalOf(l.bill) === approvalFilter)
-      .filter((l) => !q || `${l.billNo} ${l.invoiceNo} ${l.customer}`.toLowerCase().includes(q));
+      .filter((l) => !q || `${l.billNo} ${l.invoiceNo} ${l.customer} ${franchiseName?.(l.bill.franchiseId) ?? ''}`.toLowerCase().includes(q));
     // Groups are ordered by their latest bill date; lines inside a group follow bill date, then number.
     const latest = new Map<string, string>();
     for (const l of kept) {
@@ -280,7 +293,7 @@ export function BillSheetTable({
           groupSize: sizes.get(groupOf(l)),
         };
       });
-  }, [lines, payout, search, typeFilter, approvalFilter, view, polished]);
+  }, [lines, payout, search, typeFilter, approvalFilter, view, polished, franchiseName]);
 
   const columns = useMemo<SheetColumn<Line>[]>(() => {
     const rates = lines.map((l) => invoiceRates(l.invoiceId));
@@ -456,6 +469,68 @@ export function BillSheetTable({
       },
     ];
     const kept = cols.filter((c): c is SheetColumn<Line> => !!c && !(feeless && FEE_COLUMN_IDS.has(c.id)));
+    if (paymentView) {
+      // Payments view: who gets paid, how much, when it's due and where the payment stands; no invoice columns.
+      const today = todayIso();
+      const due = (l: Line) => (dueDateOf ? dueDateOf(l.bill) : l.bill.billDate);
+      const status = (l: Line) => paymentStatusOf(l.bill, due(l), today);
+      const pick = (id: string) => kept.find((c) => c.id === id);
+      const pay: (SheetColumn<Line> | false | undefined)[] = [
+        paymentView === 'consolidated' && !!franchiseName && { id: 'franchise', label: 'Franchise', width: 130, weight: 500, color: colors.ink, value: (l) => franchiseName(l.bill.franchiseId) },
+        { id: 'dueDate', label: 'Due date', value: (l) => formatDate(due(l)) },
+        { id: 'payment', label: 'Amount', money: true, strong: true, value: (l) => l.payment },
+        {
+          id: 'payStatus',
+          label: 'Payment status',
+          value: (l) => PAYMENT_META[status(l)].label,
+          render: (l) => {
+            const m = PAYMENT_META[status(l)];
+            return <StatusChip tone={m.tone} label={m.label} />;
+          },
+        },
+        {
+          id: 'overdueBy',
+          label: 'Overdue by',
+          value: (l) => {
+            if (status(l) !== 'overdue') return undefined;
+            const d = daysBetween(due(l), today);
+            return `${d} ${d === 1 ? 'day' : 'days'}`;
+          },
+        },
+        { id: 'paidOn', label: 'Paid on', value: (l) => (l.bill.paidOn ? formatDate(l.bill.paidOn) : undefined) },
+        { id: 'approvedOn', label: 'Approved on', defaultVisible: false, value: (l) => (l.bill.approvedOn ? formatDate(l.bill.approvedOn) : undefined) },
+        { id: 'gross', label: 'Invoiced', money: true, defaultVisible: false, value: (l) => l.gross },
+        { id: 'retained', label: 'Royalty & fees', money: true, defaultVisible: false, value: (l) => round2(l.royalty + l.territory + l.service) },
+        pick('approval'),
+        {
+          id: 'approve',
+          label: 'Action',
+          width: 110,
+          value: (l) => PAYMENT_META[status(l)].label,
+          // Approve while pending; once approved and unpaid, mark it paid; view is always there.
+          render: (l) => (
+            <RowActionGroup label={`Actions for bill ${l.billNo}`}>
+              {approvalOf(l.bill) === 'pending' ? (
+                <RowIcon label={`Approve bill ${l.billNo}`} hoverColor={colors.greenText} hoverBg={colors.greenTextSoft} onClick={() => onApprove(l.bill.id)}>
+                  <CheckRounded />
+                </RowIcon>
+              ) : (
+                !l.bill.paidOn &&
+                onMarkPaid && (
+                  <RowIcon label={`Mark bill ${l.billNo} as paid`} hoverColor={colors.greenText} hoverBg={colors.greenTextSoft} onClick={() => onMarkPaid(l.bill.id)}>
+                    <PaidOutlined />
+                  </RowIcon>
+                )
+              )}
+              <RowIcon label={`View bill ${l.billNo}`} hoverColor={colors.ink} hoverBg={colors.paper} onClick={() => onRowClick(l.bill.id)}>
+                <VisibilityOutlined />
+              </RowIcon>
+            </RowActionGroup>
+          ),
+        },
+      ];
+      return pay.filter((c): c is SheetColumn<Line> => !!c);
+    }
     if (!layoutE) return kept;
     // Layout E default order: … Royalty, Payable, Payout status, Approval, Action.
     const payable = kept.find((c) => c.id === 'payment');
@@ -463,7 +538,7 @@ export function BillSheetTable({
     const at = rest.findIndex((c) => c.id === 'payout');
     if (payable && at >= 0) rest.splice(at, 0, payable);
     return rest;
-  }, [lines, invoiceRates, view, onApprove, onEdit, polished, layoutE, feeless, payoutMeta, dueDateOf]);
+  }, [lines, invoiceRates, view, onApprove, onEdit, polished, layoutE, feeless, payoutMeta, dueDateOf, paymentView, franchiseName, onMarkPaid, onRowClick]);
 
   const groupBy = (
     <Segments
@@ -547,7 +622,7 @@ export function BillSheetTable({
           <SheetEmpty
             icon={<SearchOffRounded />}
             title={`No results for "${search.trim()}"`}
-            description="Check the bill number, invoice number or customer name and try again."
+            description={paymentView ? 'Check the bill number or franchise and try again.' : 'Check the bill number, invoice number or customer name and try again.'}
             action={{ label: 'Clear search', onClick: () => setSearch('') }}
           />
         ) : payout || typeFilter || approvalFilter ? (
@@ -586,7 +661,7 @@ export function BillSheetTable({
       filters={
         <>
           {!layoutE && groupBy}
-          <SheetSearch value={search} onChange={setSearch} placeholder="Search bill, invoice or customer" width={320} />
+          <SheetSearch value={search} onChange={setSearch} placeholder={paymentView === 'consolidated' ? 'Search bill or franchise' : paymentView ? 'Search bill' : 'Search bill, invoice or customer'} width={320} />
           <PlainFilter
             ariaLabel="Payout"
             value={payout}

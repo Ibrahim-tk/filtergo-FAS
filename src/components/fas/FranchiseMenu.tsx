@@ -13,6 +13,7 @@ import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import type { Franchise } from '../../types/fas';
 import { colors, radius, shadows } from '../../theme/tokens';
 import { OTHER_SUBTITLE } from '../../utils/other';
+import { franchiseVendor } from '../../utils/qboBill';
 
 /**
  * Layout E: franchise picker in the page header, replacing the franchise column.
@@ -32,7 +33,7 @@ export function FranchiseMenu({
   const current = franchises.find((f) => f.id === value);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? franchises.filter((f) => `${f.name} ${f.vendorName ?? ''} ${f.territory}`.toLowerCase().includes(q)) : franchises;
+    return q ? franchises.filter((f) => `${f.name} ${franchiseVendor(f).name ?? ''} ${f.territory}`.toLowerCase().includes(q)) : franchises;
   }, [franchises, query]);
 
   const close = () => {
@@ -104,8 +105,8 @@ export function FranchiseMenu({
               <Typography sx={{ fontSize: 14, fontWeight: f.id === value ? 600 : 500, color: colors.ink }} noWrap>
                 {f.name}
               </Typography>
-              <Typography sx={{ fontSize: 12, color: colors.ink600 }} noWrap title={f.vendorName}>
-                {f.isOther ? OTHER_SUBTITLE : (f.vendorName ?? f.territory)}
+              <Typography sx={{ fontSize: 12, color: colors.ink600 }} noWrap title={franchiseVendor(f).name}>
+                {f.isOther ? OTHER_SUBTITLE : (franchiseVendor(f).name ?? f.territory)}
               </Typography>
             </Box>
             {f.id === value && <CheckRounded sx={{ fontSize: 16, color: colors.green, flexShrink: 0 }} />}

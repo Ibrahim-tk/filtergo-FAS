@@ -33,6 +33,8 @@ export type SheetColumn<T> = {
   tag?: string;
   /** Money columns are right-aligned, tabular and totalled in the footer. */
   money?: boolean;
+  /** Money column left out of the footer total (a running balance). */
+  noTotal?: boolean;
   width?: number;
   defaultVisible?: boolean;
   /** Raw value for money totals and the CSV export. */
@@ -186,7 +188,7 @@ export function SheetTable<T>({
   const someSelected = selectable.some((r) => selection!.isSelected(r));
 
   const totals = new Map<string, number>();
-  for (const c of [...pinned, ...shown]) if (c.money) totals.set(c.id, round2(rows.reduce((s, r) => s + Number(c.value(r) ?? 0), 0)));
+  for (const c of [...pinned, ...shown]) if (c.money && !c.noTotal) totals.set(c.id, round2(rows.reduce((s, r) => s + Number(c.value(r) ?? 0), 0)));
 
   // Frozen offsets: checkbox, then each pinned column at its fixed width. The browser can still
   // widen a cell (checkbox padding, long ids), so the real offsets are read back from the header;

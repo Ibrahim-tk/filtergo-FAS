@@ -26,6 +26,7 @@ import type {
   Company,
   FeeDefaults,
   FeeOverride,
+  Vendor,
   Franchise,
   Invoice,
   PresetLine,
@@ -33,11 +34,12 @@ import type {
   UserProfile,
 } from '../types/fas';
 import { computePayable, invoiceGross, round2 } from '../utils/payable';
+import { useAuth } from './auth';
 import { billInvoiceIds } from '../utils/bills';
-import { nextBillNumber, numberBills } from '../utils/qboBill';
+import { billVendorCode, nextBillNumber, numberBills } from '../utils/qboBill';
 import { standardPreset } from '../utils/preset';
 import { isOtherFranchise } from '../utils/other';
-import { isoDateTime, isRunDue } from '../utils/billSchedule';
+import { isRunDue, pacificStamp, pacificToday } from '../utils/billSchedule';
 
 type FasState = {
   franchises: Franchise[];
@@ -46,10 +48,12 @@ type FasState = {
   bills: Bill[];
   feeDefaults: FeeDefaults;
   billSchedule: BillSchedule;
-  /** Brand-wide line items preset; a franchise without its own starts from it. */
+  /** Global line items preset; a franchise without its own starts from it. */
   defaultPresetLines: PresetLine[];
   /** The latest bill schedule run (scheduled or Run now), with what it created. */
   lastScheduledRun: ScheduledRun | null;
+  /** The last run of each franchise's own bill schedule, by franchise id. */
+  franchiseRuns: Record<string, ScheduledRun>;
   feeOverrides: FeeOverride[];
   audit: AuditEntry[];
   profile: UserProfile;
@@ -86,11 +90,14 @@ type FasActions = {
   setBillSchedule: (next: BillSchedule) => void;
   setDefaultPresetLines: (lines: PresetLine[]) => void;
   /** Creates one bill per franchise for its remaining paid, unbilled invoices (what the schedule does on its day). */
-  runScheduledBills: () => ScheduledRun;
+  /** Runs the global schedule now (franchises without their own schedule), or one franchise's schedule. */
+  runScheduledBills: (franchiseId?: string) => ScheduledRun;
   upsertFeeOverride: (override: Omit<FeeOverride, 'id'> & { id?: string }) => void;
   removeFeeOverride: (id: string) => void;
   /** A franchise's payment terms in days (Net 10 when never set). */
   setFranchiseTerms: (franchiseId: string, days: number) => void;
+  /** The vendor a franchise's bills are made out to; undefined goes back to the franchise's own. */
+  setFranchiseVendor: (franchiseId: string, vendor: Vendor | undefined) => void;
   setProfile: (profile: UserProfile) => void;
   setSettingsAccess: (access: SettingsAccess) => void;
   setIsAdmin: (isAdmin: boolean) => void;
@@ -172,10 +179,10 @@ function seedApprovalQueue(bills: Bill[]): Bill[] {
  * Demo data: invoices that are fully billed and synced more than three weeks ago have been
  * paid out to the franchise. Paid status is per invoice, so every bill in the group shares it.
  */
-/** Seed bills get their Date_Count numbers in bill-date order (then by ID), keeping the list's own order. */
-function numberSeedBills(bills: Bill[]): Bill[] {
+/** Seed bills get their vendor + count numbers (FG-00012-008) in bill-date order (then by ID), keeping the list's own order. */
+function numberSeedBills(bills: Bill[], franchises: Franchise[]): Bill[] {
   const ordered = [...bills].sort((a, b) => a.billDate.localeCompare(b.billDate) || a.id.localeCompare(b.id, undefined, { numeric: true }));
-  const numberOf = new Map(numberBills(ordered, []).map((b) => [b.id, b.number]));
+  const numberOf = new Map(numberBills(ordered, [], (b) => billVendorCode(b.franchiseId, franchises)).map((b) => [b.id, b.number]));
   return bills.map((b) => ({ ...b, number: numberOf.get(b.id) }));
 }
 
@@ -366,7 +373,7 @@ function isFranchiseLevel(o: FeeOverride, franchises: Franchise[]) {
 
 /**
  * Rate hierarchy for an invoice: territory override →
- * franchise override → brand-wide default.
+ * franchise override → Global.
  */
 function rateFor(
   inv: Pick<Invoice, 'franchiseId' | 'territory'>,
@@ -402,21 +409,29 @@ export function FasProvider({ children }: { children: ReactNode }) {
     // Shown as INV_123456 (the anonymized source uses a dm_ prefix).
     seedToday(seedInvoices.map(shiftInvoice)).map((inv) => withSalesTax({ ...inv, number: inv.number.toUpperCase().replace(/^DM_/, 'INV_') }, seedFranchises)),
   );
-  const [bills, setBills] = useState(() => numberSeedBills(seedPaidOut(seedApprovalQueue(renumberSeedBills(seedCombined(seedInstallments(seedBills.map(shiftBill))), seedFranchises)))));
+  const [bills, setBills] = useState(() => numberSeedBills(seedPaidOut(seedApprovalQueue(renumberSeedBills(seedCombined(seedInstallments(seedBills.map(shiftBill))), seedFranchises))), seedFranchises));
   const [feeDefaults, setFeeDefaultsState] = useState(seedFeeDefaults);
   const [billSchedule, setBillSchedule] = useState<BillSchedule>(() => ({
     occurrence: 'weekly',
     weekday: 3,
     weekdays: [3],
     monthDay: 1,
-    startDate: new Date().toLocaleDateString('en-CA'),
+    startDate: pacificToday(),
     time: '09:00',
   }));
   const [defaultPresetLines, setDefaultPresetLines] = useState<PresetLine[]>(() => standardPreset());
   const [lastScheduledRun, setLastScheduledRun] = useState<ScheduledRun | null>(null);
+  const [franchiseRuns, setFranchiseRuns] = useState<Record<string, ScheduledRun>>({});
   const [feeOverrides, setFeeOverrides] = useState(seedFeeOverrides);
   const [audit, setAudit] = useState(seedAudit);
-  const [profile, setProfileState] = useState(seedProfile);
+  const [storedProfile, setProfileState] = useState(seedProfile);
+  // A demo account (Tayyab, Scott) is who is signed in: its name and email appear everywhere the profile does
+  // (the dashboard greeting, audit entries), instead of the default Home Office profile.
+  const { session } = useAuth();
+  const profile = useMemo<UserProfile>(
+    () => (session?.name ? { name: session.name, email: session.email, role: session.title ?? storedProfile.role } : storedProfile),
+    [session, storedProfile],
+  );
   const [settingsAccess, setSettingsAccess] = useState<SettingsAccess>('write');
   const [isAdmin, setIsAdmin] = useState(true);
 
@@ -535,7 +550,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
         setInvoices((prev) =>
           prev.map((inv) => (processedSet.has(inv.id) ? { ...inv, status: 'processed' } : inv)),
         );
-        const numbered = numberBills(newBills, bills);
+        const numbered = numberBills(newBills, bills, (b) => billVendorCode(b.franchiseId, franchises));
         setBills((prev) => [...numbered, ...prev]);
       }
 
@@ -599,43 +614,59 @@ export function FasProvider({ children }: { children: ReactNode }) {
 
       const done = new Set(eligible.map((i) => i.id));
       setInvoices((prev) => prev.map((inv) => (done.has(inv.id) ? { ...inv, status: 'processed' } : inv)));
-      const numbered = numberBills(newBills, bills);
+      const numbered = numberBills(newBills, bills, (b) => billVendorCode(b.franchiseId, franchises));
       setBills((prev) => [...numbered, ...prev]);
       return { created: newBills.length, billIds: newBills.map((b) => b.id), included: eligible.length, skipped };
     },
     [invoices, bills, franchises],
   );
 
-  /** One bill per franchise for every remaining paid, unbilled invoice ("Other" invoices have no vendor to bill). */
+  /** Franchise-level overrides that carry their own bill schedule. */
+  const ownSchedules = useMemo(
+    () => feeOverrides.filter((o): o is FeeOverride & { billSchedule: BillSchedule } => !!o.billSchedule && isFranchiseLevel(o, franchises)),
+    [feeOverrides, franchises],
+  );
+
+  /**
+   * One bill per franchise for every remaining paid, unbilled invoice ("Other" invoices have no vendor to bill).
+   * The global run covers franchises without their own schedule; a franchise run covers only that franchise.
+   */
   const runBills = useCallback(
-    (manual: boolean): ScheduledRun => {
+    (manual: boolean, franchiseId?: string): ScheduledRun => {
+      const own = new Set(ownSchedules.map((o) => o.franchiseId));
       const remaining = invoices
         .filter((i) => i.status !== 'processed' && i.paidStatus === 'paid' && !isOtherFranchise(i.franchiseId))
+        .filter((i) => (franchiseId ? i.franchiseId === franchiseId : !own.has(i.franchiseId)))
         .map((i) => i.id);
       const { created, included } = processInvoicesCombined(remaining);
-      const run = { at: isoDateTime(new Date()), created, included, manual };
-      setLastScheduledRun(run);
+      const run = { at: pacificStamp(), created, included, manual };
+      if (franchiseId) setFranchiseRuns((prev) => ({ ...prev, [franchiseId]: run }));
+      else setLastScheduledRun(run);
       return run;
     },
-    [invoices, processInvoicesCombined],
+    [invoices, processInvoicesCombined, ownSchedules],
   );
-  const runScheduledBills = useCallback(() => runBills(true), [runBills]);
+  const runScheduledBills = useCallback((franchiseId?: string) => runBills(true, franchiseId), [runBills]);
 
-  // The schedule runs once at each run time: checked whenever it changes and every minute (for a day rollover).
-  // The ref keeps React's dev double-invoke, or a stale render, from running the same day twice.
-  const ranOn = useRef<string | null>(null);
+  // Each schedule runs once at each run time: checked whenever one changes and every minute (for a day rollover).
+  // The ref keeps React's dev double-invoke, or a stale render, from running the same time twice.
+  const ranOn = useRef<Record<string, string>>({});
   const checkSchedule = useRef(() => {});
   useEffect(() => {
     checkSchedule.current = () => {
-      const last = [lastScheduledRun?.at ?? null, ranOn.current].filter(Boolean).sort().pop() ?? null;
-      if (!isRunDue(billSchedule, last)) return;
-      ranOn.current = isoDateTime(new Date());
-      runBills(false);
+      const due = (key: string, schedule: BillSchedule, lastAt: string | undefined) => {
+        const last = [lastAt ?? null, ranOn.current[key] ?? null].filter(Boolean).sort().pop() ?? null;
+        if (!isRunDue(schedule, last)) return false;
+        ranOn.current[key] = pacificStamp();
+        return true;
+      };
+      for (const o of ownSchedules) if (due(o.franchiseId, o.billSchedule, franchiseRuns[o.franchiseId]?.at)) runBills(false, o.franchiseId);
+      if (due('global', billSchedule, lastScheduledRun?.at)) runBills(false);
     };
   });
   useEffect(() => {
     checkSchedule.current();
-  }, [billSchedule]);
+  }, [billSchedule, ownSchedules]);
   useEffect(() => {
     const t = window.setInterval(() => checkSchedule.current(), 60_000);
     return () => window.clearInterval(t);
@@ -677,7 +708,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
         status: 'pending',
         invoiceDate: eligible[0].invoiceDate,
         billDate,
-        number: nextBillNumber(bills, billDate),
+        number: nextBillNumber(bills, billVendorCode(franchiseId, franchises)),
         qbo,
       };
       const done = new Set(eligible.map((i) => i.id));
@@ -820,7 +851,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
   // Audit entries are written outside state updaters so React's dev double-invoke can't log them twice.
   const setFeeDefaults = useCallback(
     (next: FeeDefaults) => {
-      pushAudit('Brand-wide defaults', feeDefaults, next);
+      pushAudit('Global', feeDefaults, next);
       setFeeDefaultsState(next);
       applyRates(feeOverrides, next);
     },
@@ -852,6 +883,8 @@ export function FasProvider({ children }: { children: ReactNode }) {
                   serviceFeePct: override.serviceFeePct ?? o.serviceFeePct,
                   territory: override.territory ?? o.territory,
                   presetLines: override.presetLines ?? o.presetLines,
+                  // Saving without a schedule (back to the global one) clears it.
+                  billSchedule: 'billSchedule' in override ? override.billSchedule : o.billSchedule,
                   royaltyType: override.royaltyType ?? o.royaltyType,
                   feeType: override.feeType ?? o.feeType,
                   serviceType: override.serviceType ?? o.serviceType,
@@ -867,6 +900,9 @@ export function FasProvider({ children }: { children: ReactNode }) {
 
   const setFranchiseTerms = useCallback((franchiseId: string, days: number) => {
     setFranchises((prev) => prev.map((f) => (f.id === franchiseId ? { ...f, termsDays: days } : f)));
+  }, []);
+  const setFranchiseVendor = useCallback((franchiseId: string, vendor: Vendor | undefined) => {
+    setFranchises((prev) => prev.map((f) => (f.id === franchiseId ? { ...f, vendor } : f)));
   }, []);
 
   const removeFeeOverride = useCallback(
@@ -888,6 +924,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       billSchedule,
       defaultPresetLines,
       lastScheduledRun,
+      franchiseRuns,
       feeOverrides,
       audit,
       profile,
@@ -911,6 +948,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       upsertFeeOverride,
       removeFeeOverride,
       setFranchiseTerms,
+      setFranchiseVendor,
       setProfile: setProfileState,
       setSettingsAccess,
       setIsAdmin,
@@ -927,6 +965,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       billSchedule,
       defaultPresetLines,
       lastScheduledRun,
+      franchiseRuns,
       feeOverrides,
       audit,
       profile,
@@ -950,6 +989,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       upsertFeeOverride,
       removeFeeOverride,
       setFranchiseTerms,
+      setFranchiseVendor,
       franchiseName,
       companyName,
       getInvoice,

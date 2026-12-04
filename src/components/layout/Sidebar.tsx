@@ -8,6 +8,7 @@ import { MaskIcon } from '../ui/MaskIcon';
 import logo from '../../assets/icons/logo.svg';
 import collapseIcon from '../../assets/icons/collapse.svg';
 import { navItems as defaultItems, type NavItem } from './navConfig';
+import { useRole } from '../../state/auth';
 
 export type Platform = 'web' | 'mob';
 
@@ -27,7 +28,7 @@ type SidebarProps = {
  * 76px dark rail · 44px icon tiles · lime (#8BEE6B) active tile · edge toggle expands to show labels.
  */
 export function Sidebar({
-  items = defaultItems,
+  items: itemsProp = defaultItems,
   activeId,
   onNavigate,
   platform = 'web',
@@ -35,6 +36,9 @@ export function Sidebar({
   showPlatformToggle = true,
   defaultExpanded = false,
 }: SidebarProps) {
+  // The accountant has no Bills page: his bills and payments are in FAS (By franchise / Consolidated).
+  const role = useRole();
+  const items = role === 'accountant' ? itemsProp.filter((i) => i.id !== 'bills') : itemsProp;
   const [expanded, setExpanded] = useState(defaultExpanded);
   const width = expanded ? layout.sidebarExpandedWidth : layout.sidebarWidth;
 

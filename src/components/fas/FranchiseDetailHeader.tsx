@@ -17,6 +17,7 @@ import { formatMoney } from '../../utils/payable';
 import { colors, radius, shadows } from '../../theme/tokens';
 import { polish, usePolish } from '../../theme/polish';
 import { OTHER_SUBTITLE } from '../../utils/other';
+import { franchiseVendor } from '../../utils/qboBill';
 
 export type FranchiseKpis = {
   paidCount: number;
@@ -51,6 +52,8 @@ type Props = {
   showRates?: boolean;
   /** Layout E: under the number, just the legal name; no company-count tag. */
   legalLine?: boolean;
+  /** Leaves out the rates menu (the accountant's view only reads payments). */
+  hideCharges?: boolean;
 };
 
 function clampPct(n: number) {
@@ -377,6 +380,7 @@ export function FranchiseDetailHeader({
   flushStats,
   gutter = 2.5,
   legalLine = false,
+  hideCharges = false,
 }: Props) {
   const [charges, setCharges] = useState<ServiceCharges>({
     royaltyPct: franchise.royaltyPct ?? 0,
@@ -474,8 +478,8 @@ export function FranchiseDetailHeader({
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.75, minWidth: 0 }}>
             {legalLine ? (
-              <Typography sx={{ fontSize: 13, color: colors.ink700, fontWeight: 500, lineHeight: 1.4, minWidth: 0 }} noWrap title={franchise.vendorName}>
-                {franchise.isOther ? OTHER_SUBTITLE : (franchise.vendorName ?? franchise.territory)}
+              <Typography sx={{ fontSize: 13, color: colors.ink700, fontWeight: 500, lineHeight: 1.4, minWidth: 0 }} noWrap title={franchiseVendor(franchise).name}>
+                {franchise.isOther ? OTHER_SUBTITLE : (franchiseVendor(franchise).name ?? franchise.territory)}
               </Typography>
             ) : (
               <Typography sx={{ fontSize: 13, color: colors.ink600, lineHeight: 1.4 }} noWrap>
@@ -491,7 +495,7 @@ export function FranchiseDetailHeader({
           sx={{ display: 'flex', alignItems: 'center', gap: 1, pr: { lg: 2.5 }, py: { lg: 2 }, justifySelf: 'end', alignSelf: { lg: 'start' } }}
         >
           {/* "Other" has no franchise rates to set or show; each invoice carries its own. */}
-          {!franchise.isOther && (
+          {!franchise.isOther && !hideCharges && (
           <>
           <ServiceChargesDropdown
             charges={charges}

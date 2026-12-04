@@ -1,42 +1,86 @@
 import type { BillSchedule } from '../types/fas';
 
+/**
+ * Every schedule runs on Pacific Time, whatever the viewer's own time zone. The math below works on "Pacific
+ * wall-clock" Dates: a Date whose UTC fields (getUTCFullYear … getUTCMinutes) read the Pacific date and time.
+ * Run stamps are the same wall clock as YYYY-MM-DDTHH:MM text, so they sort and compare as text.
+ */
+export const SCHEDULE_TIME_ZONE = 'America/Los_Angeles';
+/** Shown next to schedule times; PST or PDT on a given run. */
+export const SCHEDULE_TZ_LABEL = 'PT';
+
+const ptParts = new Intl.DateTimeFormat('en-US', {
+  timeZone: SCHEDULE_TIME_ZONE,
+  hourCycle: 'h23',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+
+/** The Pacific wall clock at a real instant. */
+export function toPacific(instant: Date): Date {
+  const p = Object.fromEntries(ptParts.formatToParts(instant).map((x) => [x.type, x.value]));
+  return new Date(Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second));
+}
+
+/** The real instant a Pacific wall-clock time stands for (PST or PDT, whichever is in force then). */
+export function fromPacific(wall: Date): Date {
+  const guess = wall.getTime();
+  const offset = (t: number) => toPacific(new Date(t)).getTime() - t;
+  const first = guess - offset(guess);
+  return new Date(guess - offset(first));
+}
+
+/** Today in Pacific Time, YYYY-MM-DD. */
+export function pacificToday(now = new Date()) {
+  return isoDateTime(toPacific(now)).slice(0, 10);
+}
+
 const parseDate = (iso: string) => {
   const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d);
+  return new Date(Date.UTC(y, m - 1, d));
 };
-const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d: Date, n: number) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + n));
+const dayOf = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 const dayMs = 24 * 60 * 60 * 1000;
 
 /** The schedule's run time on a given day. */
 function at(day: Date, time: string) {
   const [h, m] = (time || '00:00').split(':').map(Number);
-  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m);
+  return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), h, m));
 }
 
-/** YYYY-MM-DDTHH:MM in local time; sorts as text. */
-export function isoDateTime(d: Date) {
+/** YYYY-MM-DDTHH:MM of a Pacific wall-clock Date; sorts as text. */
+export function isoDateTime(wall: Date) {
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${wall.getUTCFullYear()}-${pad(wall.getUTCMonth() + 1)}-${pad(wall.getUTCDate())}T${pad(wall.getUTCHours())}:${pad(wall.getUTCMinutes())}`;
+}
+
+/** The run stamp for now, in Pacific Time. */
+export function pacificStamp(now = new Date()) {
+  return isoDateTime(toPacific(now));
 }
 
 /** The schedule's day in a given month (a "last day" or a day past the month's end clamps to its last day). */
 function monthRun(s: BillSchedule, year: number, month: number) {
-  const last = new Date(year, month + 1, 0).getDate();
-  return new Date(year, month, s.monthDay === 0 ? last : Math.min(s.monthDay, last));
+  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, s.monthDay === 0 ? last : Math.min(s.monthDay, last)));
 }
 
 /** Weekly and every two weeks: the first chosen weekday on or after the start date anchors the cycle. */
 function weeklyAnchor(s: BillSchedule) {
   const start = parseDate(s.startDate);
-  return addDays(start, (s.weekday - start.getDay() + 7) % 7);
+  return addDays(start, (s.weekday - start.getUTCDay() + 7) % 7);
 }
 
 /** Custom: the nearest chosen weekday from `d`, looking forward (dir 1) or back (dir -1) up to a week. */
 function nearestWeekday(s: BillSchedule, d: Date, dir: 1 | -1): Date | null {
   for (let i = 0; i < 7; i += 1) {
     const day = addDays(d, i * dir);
-    if (s.weekdays.includes(day.getDay())) return day;
+    if (s.weekdays.includes(day.getUTCDay())) return day;
   }
   return null;
 }
@@ -46,8 +90,8 @@ function runDayOnOrAfter(s: BillSchedule, from: Date): Date | null {
   if (s.occurrence === 'daily') return from;
   if (s.occurrence === 'custom') return nearestWeekday(s, from, 1);
   if (s.occurrence === 'monthly') {
-    const d = monthRun(s, from.getFullYear(), from.getMonth());
-    return d >= from ? d : monthRun(s, from.getFullYear(), from.getMonth() + 1);
+    const d = monthRun(s, from.getUTCFullYear(), from.getUTCMonth());
+    return d >= from ? d : monthRun(s, from.getUTCFullYear(), from.getUTCMonth() + 1);
   }
   const step = s.occurrence === 'biweekly' ? 14 : 7;
   const anchor = weeklyAnchor(s);
@@ -63,8 +107,8 @@ function runDayOnOrBefore(s: BillSchedule, to: Date): Date | null {
   if (s.occurrence === 'daily') d = to;
   else if (s.occurrence === 'custom') d = nearestWeekday(s, to, -1);
   else if (s.occurrence === 'monthly') {
-    const thisMonth = monthRun(s, to.getFullYear(), to.getMonth());
-    d = thisMonth <= to ? thisMonth : monthRun(s, to.getFullYear(), to.getMonth() - 1);
+    const thisMonth = monthRun(s, to.getUTCFullYear(), to.getUTCMonth());
+    d = thisMonth <= to ? thisMonth : monthRun(s, to.getUTCFullYear(), to.getUTCMonth() - 1);
   } else {
     const step = s.occurrence === 'biweekly' ? 14 : 7;
     const anchor = weeklyAnchor(s);
@@ -74,37 +118,66 @@ function runDayOnOrBefore(s: BillSchedule, to: Date): Date | null {
   return d && d >= start ? d : null;
 }
 
-/** The next run (date and time) from now on, after `lastRun` if there was one. */
+/** The next run from now on, after `lastRun` if there was one, as a Pacific wall-clock Date. */
 export function nextRun(s: BillSchedule, lastRun: string | null, now = new Date()): Date | null {
   if (!s.startDate) return null;
+  const wallNow = toPacific(now);
   const start = parseDate(s.startDate);
-  let day = runDayOnOrAfter(s, start > dayOf(now) ? start : dayOf(now));
+  let day = runDayOnOrAfter(s, start > dayOf(wallNow) ? start : dayOf(wallNow));
   for (let i = 0; i < 3 && day; i += 1) {
     const run = at(day, s.time);
-    if (run >= now && (!lastRun || isoDateTime(run) > lastRun)) return run;
+    if (run >= wallNow && (!lastRun || isoDateTime(run) > lastRun)) return run;
     day = runDayOnOrAfter(s, addDays(day, 1));
   }
   return null;
 }
 
-/** The latest run (date and time) that has come, or null before the first one. */
-function lastDue(s: BillSchedule, now: Date): Date | null {
+/** The latest run that has come (Pacific wall clock), or null before the first one. */
+function lastDue(s: BillSchedule, wallNow: Date): Date | null {
   if (!s.startDate) return null;
-  const day = runDayOnOrBefore(s, dayOf(now));
+  const day = runDayOnOrBefore(s, dayOf(wallNow));
   if (!day) return null;
-  if (at(day, s.time) <= now) return at(day, s.time);
+  if (at(day, s.time) <= wallNow) return at(day, s.time);
   const earlier = runDayOnOrBefore(s, addDays(day, -1));
   return earlier ? at(earlier, s.time) : null;
 }
 
-/** A run is due when the schedule's latest run time has come since the last run. */
+/** A run is due when the schedule's latest Pacific run time has come since the last run. */
 export function isRunDue(s: BillSchedule, lastRun: string | null, now = new Date()) {
-  const due = lastDue(s, now);
+  const due = lastDue(s, toPacific(now));
   return !!due && (!lastRun || lastRun < isoDateTime(due));
 }
 
-/** "12/09/2026, 9:00 AM" from a Date or a YYYY-MM-DDTHH:MM string. */
+/** PST or PDT at a Pacific wall-clock time. */
+function zoneAbbr(wall: Date) {
+  const name = new Intl.DateTimeFormat('en-US', { timeZone: SCHEDULE_TIME_ZONE, timeZoneName: 'short' })
+    .formatToParts(fromPacific(wall))
+    .find((p) => p.type === 'timeZoneName')?.value;
+  return name ?? SCHEDULE_TZ_LABEL;
+}
+
+/** "12/09/2026, 9:00 AM PST" from a Pacific wall-clock Date or a YYYY-MM-DDTHH:MM run stamp. */
 export function formatRun(d: Date | string) {
-  const date = typeof d === 'string' ? new Date(d) : d;
-  return date.toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const wall = typeof d === 'string' ? new Date(`${d}:00Z`) : d;
+  const text = wall.toLocaleString('en-US', { timeZone: 'UTC', month: '2-digit', day: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return `${text} ${zoneAbbr(wall)}`;
+}
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
+
+/** "Every week on Wednesday at 9:00 AM PT", "Every month on the last day at 9:00 AM PT", … */
+export function describeSchedule(s: BillSchedule) {
+  const [h, m] = (s.time || '00:00').split(':').map(Number);
+  const time = new Date(Date.UTC(2000, 0, 1, h, m)).toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' });
+  const days = [1, 2, 3, 4, 5, 6, 0].filter((d) => s.weekdays.includes(d)).map((d) => DAY_NAMES[d].slice(0, 3));
+  const when =
+    s.occurrence === 'daily'
+      ? 'Every day'
+      : s.occurrence === 'monthly'
+        ? `Every month on the ${s.monthDay === 0 ? 'last day' : ordinal(s.monthDay)}`
+        : s.occurrence === 'custom'
+          ? days.length ? `Every ${days.join(', ')}` : 'No days selected'
+          : `${s.occurrence === 'biweekly' ? 'Every 2 weeks' : 'Every week'} on ${DAY_NAMES[s.weekday]}`;
+  return `${when} at ${time} ${SCHEDULE_TZ_LABEL}`;
 }

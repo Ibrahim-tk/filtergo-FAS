@@ -49,13 +49,21 @@ export type Franchise = {
   vendorName?: string;
   /** Payment terms in days (Net 10 when absent). */
   termsDays?: number;
+  /**
+   * The QuickBooks vendor its bills are made out to, when it isn't the franchise's own (one owner holding several
+   * franchises: each franchise is still billed on its own, every bill in the owner's vendor name).
+   */
+  vendor?: Vendor;
   /** "Other": the bucket for invoices that belong to no franchise; rates are set per invoice, not here. */
   isOther?: boolean;
 };
 
+/** A QuickBooks vendor record: FG-00012 Unless He Builds LLC. */
+export type Vendor = { code: string; name?: string };
+
 export type Bill = {
   id: string;
-  /** QuickBooks bill number, Date_Count (12032026_001): the bill date, then that date's count across the brand. Set once, when the bill is created. */
+  /** QuickBooks bill number: the vendor code, then that vendor's count (FG-00012-008). Set once, when the bill is created. */
   number?: string;
   /** First (or only) source invoice. */
   invoiceId: string;
@@ -133,7 +141,7 @@ export type FeeDefaults = {
 
 export type BillOccurrence = 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'custom';
 
-/** Brand-wide schedule: on each run, every franchise gets one bill for its remaining (paid, unbilled) invoices. */
+/** Bill schedule (global, or a franchise's own): on each run, every franchise it covers gets one bill for its remaining (paid, unbilled) invoices. */
 export type BillSchedule = {
   occurrence: BillOccurrence;
   /** Weekly and every two weeks: 0 = Sunday … 6 = Saturday. */
@@ -144,7 +152,7 @@ export type BillSchedule = {
   monthDay: number;
   /** First date the schedule can run, YYYY-MM-DD. */
   startDate: string;
-  /** Time of day the run happens, HH:MM (24-hour, local). */
+  /** Time of day the run happens, HH:MM (24-hour, Pacific Time). */
   time: string;
 };
 
@@ -169,6 +177,8 @@ export type FeeOverride = {
   serviceFeePct?: number;
   /** The franchise's line items preset; the standard set when absent. */
   presetLines?: PresetLine[];
+  /** The franchise's own bill schedule; it follows the global schedule when absent. */
+  billSchedule?: BillSchedule;
   /** Whether each rate is a percent of the invoice (default) or a flat dollar amount per invoice. */
   royaltyType?: RateType;
   feeType?: RateType;
