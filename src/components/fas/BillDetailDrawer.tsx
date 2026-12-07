@@ -24,9 +24,10 @@ type Props = {
   companyName: (id: string) => string;
   getInvoice: (id: string) => Invoice | undefined;
   onOpenInvoice?: (invoiceId: string) => void;
-  onSync: (bill: Bill) => void;
-  onResync: (bill: Bill) => void;
-  onDelete: (bill: Bill) => void;
+  /** Sync, resync and delete are left out when the role can't change or delete bills. */
+  onSync?: (bill: Bill) => void;
+  onResync?: (bill: Bill) => void;
+  onDelete?: (bill: Bill) => void;
   /** Approval mode (layout C): replaces the QuickBooks sync status and actions with bill approval. */
   onApprove?: (bill: Bill) => void;
   /** Overrides the bill number shown in the header (layout B uses invoice number + installment). */
@@ -133,6 +134,7 @@ export function BillDetailDrawer({
                 <BillStatusCell compact status={bill.status} errorMessage={bill.errorMessage} />
               )}
               {/* Delete sits with the panel controls, away from the approve/cancel footer. */}
+              {onDelete && (
               <Tooltip title="Delete bill">
                 <IconButton
                   onClick={() => onDelete(bill)}
@@ -150,6 +152,7 @@ export function BillDetailDrawer({
                   <DeleteOutlineRounded fontSize="small" />
                 </IconButton>
               </Tooltip>
+              )}
               <Tooltip title="Close">
                 <IconButton
                   onClick={onClose}
@@ -200,7 +203,7 @@ export function BillDetailDrawer({
               <Button variant="contained" disabled={!!bill.approvedOn} onClick={() => onApprove(bill)}>
                 {bill.approvedOn ? 'Approved' : 'Approve bill'}
               </Button>
-            ) : bill.status === 'pending' ? (
+            ) : !onSync || !onResync ? null : bill.status === 'pending' ? (
               <Button variant="contained" onClick={() => onSync(bill)}>
                 Sync to QuickBooks
               </Button>

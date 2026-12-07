@@ -20,12 +20,12 @@ export function formatMoney(n: number): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
 }
 
-/** The app's one date format, American numeric: YYYY-MM-DD → MM/DD/YYYY ("—" and empty pass through). */
+/** The app's one date format, American numeric with a two-digit year: YYYY-MM-DD → MM/DD/YY ("—" and empty pass through). */
 export function formatDate(iso?: string): string {
   if (!iso || iso === '—') return iso ?? '';
   const [y, m, d] = iso.split('-');
   if (!y || !m || !d) return iso;
-  return `${m.padStart(2, '0')}/${d.slice(0, 2).padStart(2, '0')}/${y}`;
+  return `${m.padStart(2, '0')}/${d.slice(0, 2).padStart(2, '0')}/${y.slice(-2)}`;
 }
 
 export function round2(n: number): number {

@@ -15,7 +15,8 @@ type Props = {
   age: { fresh: number; aging: number; stale: number };
   franchiseName: (id: string) => string;
   lastApprovedOn?: string;
-  onApprove: (billIds: string[]) => void;
+  /** Left out when the role can't approve bills: no approve buttons. */
+  onApprove?: (billIds: string[]) => void;
   /** Where "View all" goes; the accountant stays on his own FAS layout. */
   viewAllTo?: string;
 };
@@ -44,9 +45,11 @@ export function ApprovalHero({ groups, age, franchiseName, lastApprovedOn, onApp
           billCount > 0 && (
             <>
               <TextAction to={viewAllTo}>View all</TextAction>
-              <Button variant="contained" onClick={() => onApprove(allIds)}>
-                Approve all
-              </Button>
+              {onApprove && (
+                <Button variant="contained" onClick={() => onApprove(allIds)}>
+                  Approve all
+                </Button>
+              )}
             </>
           )
         }
@@ -126,9 +129,11 @@ export function ApprovalHero({ groups, age, franchiseName, lastApprovedOn, onApp
                   {formatMoney(g.payable)}
                 </Typography>
                 <Box sx={{ width: 72, textAlign: 'right' }}>
-                  <TextAction onClick={() => onApprove(g.bills.map((b) => b.id))} ariaLabel={`Approve ${franchiseName(g.franchiseId)} bills`}>
-                    Approve
-                  </TextAction>
+                  {onApprove && (
+                    <TextAction onClick={() => onApprove(g.bills.map((b) => b.id))} ariaLabel={`Approve ${franchiseName(g.franchiseId)} bills`}>
+                      Approve
+                    </TextAction>
+                  )}
                 </Box>
               </Box>
             ))}

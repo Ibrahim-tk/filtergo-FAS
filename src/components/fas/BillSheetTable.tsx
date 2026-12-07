@@ -80,7 +80,8 @@ type Props = {
   /** Opens the invoice side panel from an invoice link. */
   onOpenInvoice: (invoiceId: string) => void;
   /** Asks to approve a bill (the page confirms first). */
-  onApprove: (billId: string) => void;
+  /** Left out when the role can't approve bills: no approve controls. */
+  onApprove?: (billId: string) => void;
   /** Layout E: opens the bill in the Edit bill form (the pencil in the Action column). */
   onEdit?: (billId: string) => void;
   activeId?: string | null;
@@ -417,7 +418,7 @@ export function BillSheetTable({
             const pending = approvalOf(l.bill) === 'pending';
             return (
               <RowActionGroup label={`Actions for bill ${l.billNo}`}>
-                {pending ? (
+                {pending && onApprove ? (
                   <RowIcon label={`Approve bill ${l.billNo}`} hoverColor={colors.greenText} hoverBg={colors.greenTextSoft} onClick={() => onApprove(l.bill.id)}>
                     <CheckRounded />
                   </RowIcon>
@@ -450,6 +451,12 @@ export function BillSheetTable({
                   <StatusChip tone="success" label="Approved" />
                 </span>
               </Tooltip>
+            );
+          if (!onApprove)
+            return (
+              <span aria-label={`Bill ${l.billNo} awaiting approval`}>
+                <StatusChip tone="warning" label="Pending" />
+              </span>
             );
           return (
             <Button
@@ -511,9 +518,11 @@ export function BillSheetTable({
           render: (l) => (
             <RowActionGroup label={`Actions for bill ${l.billNo}`}>
               {approvalOf(l.bill) === 'pending' ? (
-                <RowIcon label={`Approve bill ${l.billNo}`} hoverColor={colors.greenText} hoverBg={colors.greenTextSoft} onClick={() => onApprove(l.bill.id)}>
-                  <CheckRounded />
-                </RowIcon>
+                onApprove && (
+                  <RowIcon label={`Approve bill ${l.billNo}`} hoverColor={colors.greenText} hoverBg={colors.greenTextSoft} onClick={() => onApprove(l.bill.id)}>
+                    <CheckRounded />
+                  </RowIcon>
+                )
               ) : (
                 !l.bill.paidOn &&
                 onMarkPaid && (

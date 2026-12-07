@@ -54,6 +54,8 @@ type Props = {
   legalLine?: boolean;
   /** Leaves out the rates menu (the accountant's view only reads payments). */
   hideCharges?: boolean;
+  /** Accountant: no identity column (the franchise sits in the page header); the stat cells fill one row. */
+  statsOnly?: boolean;
 };
 
 function clampPct(n: number) {
@@ -381,6 +383,7 @@ export function FranchiseDetailHeader({
   gutter = 2.5,
   legalLine = false,
   hideCharges = false,
+  statsOnly = false,
 }: Props) {
   const [charges, setCharges] = useState<ServiceCharges>({
     royaltyPct: franchise.royaltyPct ?? 0,
@@ -390,6 +393,28 @@ export function FranchiseDetailHeader({
 
   // Layout D: both use the shared pill spec, 22px · 2px 8px · radius 16 · 12/500/18 (SoT §7).
   const polished = usePolish();
+
+  if (statsOnly) {
+    return (
+      <Box
+        sx={{
+          flexShrink: 0,
+          display: 'grid',
+          gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))', lg: 'repeat(8, minmax(0, 1fr))' },
+          rowGap: { xs: 1, lg: 0 },
+          px: { xs: gutter, lg: 0 },
+          py: { xs: 1.5, lg: 0 },
+          bgcolor: colors.rowHover,
+          borderBottom: `1px solid ${colors.line}`,
+          '& > *': { py: { lg: 2 } },
+          '& > :first-of-type::before': { display: { lg: 'none' } },
+        }}
+      >
+        {statCells}
+      </Box>
+    );
+  }
+
   const dPill = { display: 'inline-flex', alignItems: 'center', height: 22, px: 1, borderRadius: `${polish.radius.pill}px`, fontSize: 12, fontWeight: 500, lineHeight: '18px' };
   const baseTagSx = { fontSize: 11, lineHeight: '18px', px: 0.75, borderRadius: `${radius.sm}px`, bgcolor: colors.surface, color: colors.ink700, whiteSpace: 'nowrap' as const, flexShrink: 0 };
   const tagSx = polished ? { ...baseTagSx, ...dPill } : baseTagSx;

@@ -16,11 +16,13 @@ import { AuditLogList, DataTable, type DataColumn } from '../components/fas';
 import { filterSelectProps } from '../components/fas/filterSelect';
 import { BillScheduleCard } from '../components/fas/BillScheduleCard';
 import { LineItemsPreset } from '../components/fas/LineItemsPreset';
+import { PermissionMatrix, ROLES, RolesNav, type RoleScope } from '../components/fas/RolePermissions';
 import { accountOptions, ownVendor, vendorName, vendorOptions } from '../utils/qboBill';
 import { FranchiseConfigDrawer, type OverrideDraft } from '../components/fas/FranchiseConfigDrawer';
-import { FORM_FIELD_SX } from '../components/fas/formField';
+import { FORM_FIELD_SX, READONLY_FIELD_SX, franchiseShare } from '../components/fas/formField';
 import { useFas } from '../state/fasStore';
-import { useAuth, useRole } from '../state/auth';
+import { useRole } from '../state/auth';
+import { usePermissions } from '../state/permissions';
 import type { Franchise } from '../types/fas';
 import { StatusChip } from '../components/ui/StatusChip';
 import { colors, radius, shadows } from '../theme/tokens';
@@ -100,7 +102,8 @@ function DefaultsField({
   ariaLabel,
   max,
 }: {
-  label: string;
+  /** Left out inside the billing terms table, where the row names the term. */
+  label?: string;
   value: number;
   onChange: (n: number) => void;
   disabled?: boolean;
@@ -109,7 +112,7 @@ function DefaultsField({
 }) {
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Typography sx={{ fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600, mb: 0.75 }}>{label}</Typography>
+      {label && <Typography sx={{ fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600, mb: 0.75 }}>{label}</Typography>}
       <TextField
         fullWidth
         type="number"
@@ -125,23 +128,42 @@ function DefaultsField({
   );
 }
 
-const textFieldSx = { width: '100%', maxWidth: 360, '& .MuiOutlinedInput-root': fieldRootSx };
+/** Franchise (%): read-only, worked out from the royalty and territory so the three make 100%. */
+function FranchiseShareField({ royaltyPct, territoryPct, label }: { royaltyPct: number; territoryPct: number; label?: string }) {
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      {label && <Typography sx={{ fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600, mb: 0.75 }}>{label}</Typography>}
+      <Tooltip title="100% less royalty and territory" placement="top-start">
+        <TextField
+          fullWidth
+          size="small"
+          value={franchiseShare(royaltyPct, territoryPct)}
+          slotProps={{ htmlInput: { readOnly: true, tabIndex: -1, 'aria-label': 'Franchise percent, worked out from royalty and territory' } }}
+          sx={READONLY_FIELD_SX}
+        />
+      </Tooltip>
+    </Box>
+  );
+}
 
-type SectionKey = 'overrides' | 'defaults' | 'profile' | 'access' | 'audit';
+type SectionKey = 'overrides' | 'defaults' | 'roles' | 'access' | 'audit';
 
 /** Top tabs group the settings; each tab has its own left-hand section list. */
 const NAV: { label: string; items: { key: SectionKey; label: string; description: string }[] }[] = [
   {
     label: 'Configuration',
     items: [
-      { key: 'defaults', label: 'Global', description: 'Configure the default billing terms, line items and bill schedule for all franchises. Franchises inherit these settings unless they are overridden.' },
+      { key: 'defaults', label: 'Global', description: 'Configure the default billing terms, bill items and bill schedule for all franchises. Franchises inherit these settings unless they are overridden.' },
       { key: 'overrides', label: 'Franchises', description: '' },
     ],
   },
   {
+    label: 'Roles & permissions',
+    items: [{ key: 'roles', label: 'Roles & permissions', description: '' }],
+  },
+  {
     label: 'Account',
     items: [
-      { key: 'profile', label: 'Profile', description: 'Manage your name and email address. These details appear on audit entries and exported reports.' },
       { key: 'access', label: 'Access', description: 'Manage who can view and edit billing settings.' },
     ],
   },
@@ -176,12 +198,12 @@ export default function SettingsPage() {
     setFranchiseVendor,
     franchises,
     audit,
-    profile,
-    setProfile,
     settingsAccess,
     setSettingsAccess,
     isAdmin,
     setIsAdmin,
+    rolePermissions,
+    setRolePermissions,
   } = useFas();
 
   const [tab, setTab] = useState(0);
@@ -190,15 +212,23 @@ export default function SettingsPage() {
   const [defaults, setDefaults] = useState(feeDefaults);
   const [schedule, setSchedule] = useState(billSchedule);
   const [presetDraft, setPresetDraft] = useState(defaultPresetLines);
-  const [profileDraft, setProfileDraft] = useState(profile);
+  const [roleScope, setRoleScope] = useState<RoleScope>('ho');
+  const [roleId, setRoleId] = useState(ROLES[0].id);
+  const [rolesDraft, setRolesDraft] = useState(rolePermissions);
   const [drawer, setDrawer] = useState<OverrideDraft | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   // The accountant role (Scott) only reads billing settings, whatever the access setting says.
   const accountant = useRole() === 'accountant';
-  const { session } = useAuth();
-  const readOnly = accountant || settingsAccess === 'read';
-  /** Demo accounts (Tayyab, Scott) show their own name and email on Profile, read-only. */
-  const demoUser = !!session?.name;
+  // Settings → Roles & permissions decide what this account can change; "View only" access (Account → Access)
+  // still holds every billing setting read-only on top of that.
+  const { can } = usePermissions();
+  const viewOnly = settingsAccess === 'read';
+  const canGlobal = can('settings.global', 'update') && !viewOnly;
+  const canSchedule = can('settings.schedule', 'update') && !viewOnly;
+  const canFranchises = can('settings.franchises', 'update') && !viewOnly;
+  const sectionOpen = (key: SectionKey) =>
+    key === 'defaults' ? can('settings.global') || can('settings.schedule') : key === 'overrides' ? can('settings.franchises') : key === 'roles' ? can('settings.access') : key === 'audit' ? can('audit') : true;
+  const nav = NAV.map((g) => ({ ...g, items: g.items.filter((i) => sectionOpen(i.key)) })).filter((g) => g.items.length);
   /** Administrator access as shown: never for the accountant. */
   const admin = isAdmin && !accountant;
 
@@ -211,8 +241,11 @@ export default function SettingsPage() {
     defaults.feePct !== feeDefaults.feePct ||
     (defaults.serviceFeePct ?? 0) !== (feeDefaults.serviceFeePct ?? 0);
   const defaultsDirty = ratesDirty || scheduleDirty || presetDirty;
-  const defaultsTooHigh = defaults.royaltyPct + defaults.feePct + (defaults.serviceFeePct ?? 0) > 100;
-  const profileDirty = profileDraft.name !== profile.name || profileDraft.email !== profile.email;
+  const defaultsTooHigh = defaults.royaltyPct + defaults.feePct > 100;
+  const role = ROLES.find((r) => r.id === roleId) ?? ROLES[0];
+  const rolesDirty = JSON.stringify(rolesDraft) !== JSON.stringify(rolePermissions);
+  /** Roles change only with Update on Roles & permissions (Administrator by default). */
+  const rolesReadOnly = !can('settings.access', 'update');
 
   /** A franchise's own configuration: its franchise-level override if it has one, else its rates as they stand. */
   const configOf = (f: Franchise): OverrideDraft => {
@@ -222,6 +255,11 @@ export default function SettingsPage() {
       : { franchiseId: f.id, royaltyPct: f.royaltyPct ?? feeDefaults.royaltyPct, feePct: f.feePct ?? feeDefaults.feePct, serviceFeePct: f.serviceFeePct ?? 0 };
   };
   const ratesOf = (f: Franchise) => configOf(f);
+  /** The franchise's share (100% less royalty and territory); none when either rate is a flat amount. */
+  const shareOf = (f: Franchise) => {
+    const r = ratesOf(f);
+    return r.royaltyType === 'amount' || r.feeType === 'amount' ? null : franchiseShare(r.royaltyPct, r.feePct);
+  };
 
   // Every franchise is listed; each one's configuration is edited, never added or removed here.
   const franchiseColumns: DataColumn<Franchise>[] = [
@@ -236,10 +274,10 @@ export default function SettingsPage() {
     { key: 'location', label: 'Location', value: (f) => f.territory || '—', render: (f) => muted(f.territory || '—') },
     { key: 'royalty', label: 'Royalty', align: 'right', value: (f) => ratesOf(f).royaltyPct, render: (f) => muted(rateText(ratesOf(f).royaltyPct, ratesOf(f).royaltyType)) },
     { key: 'territory', label: 'Territory', align: 'right', value: (f) => ratesOf(f).feePct, render: (f) => muted(rateText(ratesOf(f).feePct, ratesOf(f).feeType)) },
-    { key: 'service', label: 'Service', align: 'right', value: (f) => ratesOf(f).serviceFeePct ?? 0, render: (f) => muted(rateText(ratesOf(f).serviceFeePct ?? 0, ratesOf(f).serviceType)) },
+    { key: 'franchiseShare', label: 'Franchise', align: 'right', value: (f) => shareOf(f) ?? '', render: (f) => muted(shareOf(f) === null ? '—' : `${shareOf(f)}%`) },
     {
       key: 'source',
-      label: 'Rates',
+      label: 'Config',
       value: (f) => (overriddenIds.has(f.id) ? 'Overridden' : 'Global'),
       render: (f) => <StatusChip tone={overriddenIds.has(f.id) ? 'info' : 'neutral'} label={overriddenIds.has(f.id) ? 'Overridden' : 'Global'} />,
     },
@@ -248,70 +286,56 @@ export default function SettingsPage() {
   const franchiseOptions = Object.fromEntries([['', 'All'], ...franchises.map((f) => [f.id, f.name])]) as Record<string, string>;
   const visibleFranchises = franchiseFilter ? franchises.filter((f) => f.id === franchiseFilter) : franchises;
 
-  const group = NAV[tab];
+  const tabIndex = Math.min(tab, nav.length - 1);
+  const group = nav[tabIndex];
   const activeItem = group.items.find((i) => i.key === section) ?? group.items[0];
 
-  // Save lives in the section header; Reset/Cancel only appear once something has changed.
-  const headerActions: ReactNode =
-    activeItem.key === 'defaults' && !readOnly ? (
-      <>
-        {defaultsDirty && (
-          <Button variant="outlined" color="secondary" onClick={() => {
+  /**
+   * Unsaved changes: a bar sticks to the bottom of the page with Reset and Save, and only shows once the open section
+   * has a change to keep.
+   */
+  const saveBar: null | { onReset: () => void; onSave: () => void; saveDisabled?: boolean } =
+    activeItem.key === 'defaults' && (canGlobal || canSchedule) && defaultsDirty
+      ? {
+          onReset: () => {
             setDefaults(feeDefaults);
             setSchedule(billSchedule);
             setPresetDraft(defaultPresetLines);
-          }}>
-            Reset
-          </Button>
-        )}
-        <Button
-          variant="contained"
-          disabled={!defaultsDirty || defaultsTooHigh}
-          onClick={() => {
-            if (ratesDirty) setFeeDefaults(defaults);
-            if (scheduleDirty) setBillSchedule(schedule);
-            if (presetDirty) setDefaultPresetLines(presetDraft);
+          },
+          saveDisabled: canGlobal && defaultsTooHigh,
+          onSave: () => {
+            // There is no service fee: the franchise keeps what royalty and territory leave.
+            if (canGlobal && ratesDirty) setFeeDefaults({ ...defaults, serviceFeePct: 0 });
+            if (canSchedule && scheduleDirty) setBillSchedule(schedule);
+            if (canGlobal && presetDirty) setDefaultPresetLines(presetDraft);
             setToast('Global settings saved');
-          }}
-        >
-          Save changes
-        </Button>
-      </>
-    ) : activeItem.key === 'profile' && !demoUser ? (
-      <>
-        {profileDirty && (
-          <Button variant="outlined" color="secondary" onClick={() => setProfileDraft(profile)}>
-            Cancel
-          </Button>
-        )}
-        <Button
-          variant="contained"
-          disabled={!profileDirty}
-          onClick={() => {
-            setProfile(profileDraft);
-            setToast('Profile saved');
-          }}
-        >
-          Save profile
-        </Button>
-      </>
-    ) : null;
+          },
+        }
+      : activeItem.key === 'roles' && !rolesReadOnly && rolesDirty
+        ? {
+            onReset: () => setRolesDraft(rolePermissions),
+            onSave: () => {
+              setRolePermissions(rolesDraft);
+              setToast('Roles & permissions saved');
+            },
+          }
+        : null;
 
   return (
     <AppShell crumbs={[{ label: 'Settings' }]}>
       <WorkspaceShell>
         <Box sx={{ px: { xs: 2, md: 4 }, borderBottom: `1px solid ${colors.line}`, flexShrink: 0, bgcolor: colors.paper }}>
           <Tabs
-            value={tab}
+            value={tabIndex}
             onChange={(_, v: number) => {
               setTab(v);
-              setSection(NAV[v].items[0].key);
+              setSection(nav[v].items[0].key);
             }}
             variant="scrollable"
             scrollButtons={false}
             sx={tabsSx}
           >
-            {NAV.map((g) => (
+            {nav.map((g) => (
               <Tab key={g.label} label={g.label} disableRipple />
             ))}
           </Tabs>
@@ -330,7 +354,20 @@ export default function SettingsPage() {
               alignItems: 'start',
             }}
           >
-            {/* Section sub-navigation */}
+            {/* Section sub-navigation; Roles & permissions lists the roles instead. */}
+            {activeItem.key === 'roles' ? (
+              <Box sx={{ position: { md: 'sticky' }, top: { md: 0 } }}>
+                <RolesNav
+                  scope={roleScope}
+                  onScope={(sc) => {
+                    setRoleScope(sc);
+                    setRoleId(ROLES.find((r) => r.scope === sc)!.id);
+                  }}
+                  roleId={roleId}
+                  onRole={setRoleId}
+                />
+              </Box>
+            ) : (
             <Box
               component="nav"
               aria-label={`${group.label} sections`}
@@ -366,11 +403,12 @@ export default function SettingsPage() {
                       fontSize: 14,
                       lineHeight: '20px',
                       fontWeight: active ? 600 : 500,
-                      color: active ? colors.green : polish.headText,
-                      bgcolor: active ? colors.greenSoft : 'transparent',
+                      // Solid green with white text, like the Roles & permissions lists.
+                      color: active ? colors.paper : polish.headText,
+                      bgcolor: active ? colors.green : 'transparent',
                       whiteSpace: 'nowrap',
                       transition: 'background-color 120ms, color 120ms',
-                      '&:hover': { bgcolor: active ? colors.greenSoft : colors.surface, color: active ? colors.green : colors.ink },
+                      '&:hover': { bgcolor: active ? colors.green : colors.surface, color: active ? colors.paper : colors.ink },
                       '&:focus-visible': { boxShadow: shadows.focusRing },
                     }}
                   >
@@ -379,14 +417,14 @@ export default function SettingsPage() {
                 );
               })}
             </Box>
+            )}
 
             {/* Section content */}
             <Box sx={{ minWidth: 0 }}>
-              {/* Section header: 16/700 title, description, actions on the right (payment-portal). */}
+              {/* Section header: 16/700 title and description, no rule underneath. */}
               <Box
                 sx={{
-                  pb: 2.5,
-                  borderBottom: `1px solid ${colors.line}`,
+                  pb: 1,
                   display: 'flex',
                   alignItems: 'flex-start',
                   justifyContent: 'space-between',
@@ -399,16 +437,17 @@ export default function SettingsPage() {
                   </Typography>
                   <Typography sx={{ fontSize: 14, lineHeight: '20px', color: colors.ink600, mt: 0.5 }}>
                     {activeItem.key === 'overrides'
-                      ? 'Configure billing terms and line items for each franchise, or override the Global settings.'
-                      : activeItem.description}
+                      ? 'Configure billing terms and bill items for each franchise, or override the Global settings.'
+                      : activeItem.key === 'roles'
+                        ? `Specify what the ${role.label} role can do in each module. Changes apply to everyone with this role${role.scope === 'franchise' ? ', in every franchise' : ''}.`
+                        : activeItem.description}
                   </Typography>
                 </Box>
-                {headerActions && <Box sx={{ display: 'flex', gap: 1.5, flexShrink: 0 }}>{headerActions}</Box>}
               </Box>
 
               {activeItem.key === 'overrides' && (
                 <Box sx={{ pt: 1 }}>
-                  {readOnly && <ReadOnlyNote />}
+                  {!canFranchises && <ReadOnlyNote />}
                   <DataTable
                     noun={['franchise', 'franchises']}
                     columns={franchiseColumns}
@@ -416,7 +455,7 @@ export default function SettingsPage() {
                     rowKey={(f) => f.id}
                     exportName="franchise-configuration.csv"
                     emptyText="No franchises."
-                    onRowClick={readOnly ? undefined : (f) => setDrawer(configOf(f))}
+                    onRowClick={canFranchises ? (f) => setDrawer(configOf(f)) : undefined}
                     rowArrow
                     hideCustomize
                     insetX={0}
@@ -441,7 +480,7 @@ export default function SettingsPage() {
 
               {activeItem.key === 'defaults' && (
                 <Box sx={{ pt: 1 }}>
-                  {readOnly && <ReadOnlyNote />}
+                  {!canGlobal && !canSchedule && <ReadOnlyNote />}
                   {/* Billing terms: the franchise configuration's grey card, without payment terms. */}
                   <Box sx={{ mt: 2, bgcolor: colors.surface, borderRadius: '12px', px: 2.5, pt: 2.25, pb: 2.5 }}>
                     <Typography component="h3" sx={{ fontSize: 16, fontWeight: 700, lineHeight: '24px', color: colors.ink }}>
@@ -451,30 +490,23 @@ export default function SettingsPage() {
                       Applied to all new bills for franchises that have not been overridden.
                     </Typography>
                     <Box sx={{ mt: 2, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' }, columnGap: 2, rowGap: 2 }}>
-                      <DefaultsField label="Royalty (%)" ariaLabel="Default royalty percent" max={100} value={defaults.royaltyPct} disabled={readOnly} onChange={(royaltyPct) => setDefaults((d) => ({ ...d, royaltyPct }))} />
-                      <DefaultsField label="Territory (%)" ariaLabel="Default territory percent" max={100} value={defaults.feePct} disabled={readOnly} onChange={(feePct) => setDefaults((d) => ({ ...d, feePct }))} />
-                      <DefaultsField label="Service (%)" ariaLabel="Default service percent" max={100} value={defaults.serviceFeePct ?? 0} disabled={readOnly} onChange={(serviceFeePct) => setDefaults((d) => ({ ...d, serviceFeePct }))} />
+                      <DefaultsField label="Royalty (%)" ariaLabel="Default royalty percent" max={100} value={defaults.royaltyPct} disabled={!canGlobal} onChange={(royaltyPct) => setDefaults((d) => ({ ...d, royaltyPct }))} />
+                      <DefaultsField label="Territory (%)" ariaLabel="Default territory percent" max={100} value={defaults.feePct} disabled={!canGlobal} onChange={(feePct) => setDefaults((d) => ({ ...d, feePct }))} />
+                      {/* Franchise: what royalty and territory leave, so the three always make 100%. */}
+                      <FranchiseShareField label="Franchise (%)" royaltyPct={defaults.royaltyPct} territoryPct={defaults.feePct} />
                     </Box>
                     {defaultsTooHigh && (
-                      <Typography sx={{ mt: 1, fontSize: 12, color: colors.red }}>The royalty, territory and service percentages together cannot exceed 100%.</Typography>
+                      <Typography sx={{ mt: 1, fontSize: 12, color: colors.red }}>The royalty and territory percentages together cannot exceed 100%.</Typography>
                     )}
+                    <LineItemsPreset lines={presetDraft} onChange={setPresetDraft} accounts={accountOptions()} disabled={!canGlobal} />
                   </Box>
-                  <LineItemsPreset
-                    sx={{ mt: 3 }}
-                    lines={presetDraft}
-                    onChange={setPresetDraft}
-                    accounts={accountOptions()}
-                    rates={{ royaltyPct: defaults.royaltyPct, feePct: defaults.feePct, servicePct: defaults.serviceFeePct ?? 0 }}
-                    disabled={readOnly}
-                    description="The line items added for each invoice on a bill, and the account each line posts to. Applies to all franchises that have not been overridden."
-                  />
                   <BillScheduleCard
                     value={schedule}
                     onChange={setSchedule}
-                    disabled={readOnly}
+                    disabled={!canSchedule}
                     lastRun={lastScheduledRun}
                     description="Automatically creates one bill per franchise for all paid, unbilled invoices. Franchises with their own bill schedule follow it instead."
-                    onRunNow={() => {
+                    onRunNow={!canSchedule || !can('bills.records', 'create') ? undefined : () => {
                       const { created, included } = runScheduledBills();
                       setToast(created ? `Created ${created} ${created === 1 ? 'bill' : 'bills'} from ${included} remaining ${included === 1 ? 'invoice' : 'invoices'}` : 'No remaining invoices to bill');
                     }}
@@ -482,33 +514,21 @@ export default function SettingsPage() {
                 </Box>
               )}
 
-              {activeItem.key === 'profile' && (
-                <Box sx={{ pt: 1 }}>
-                  <Row label="Name">
-                    <TextField
-                      size="small"
-                      value={demoUser ? (session?.name ?? '') : profileDraft.name}
-                      disabled={demoUser}
-                      onChange={(e) => setProfileDraft((p) => ({ ...p, name: e.target.value }))}
-                      slotProps={{ htmlInput: { 'aria-label': 'Name' } }}
-                      sx={textFieldSx}
-                    />
-                  </Row>
-                  <Row label="Email">
-                    <TextField
-                      size="small"
-                      value={demoUser ? (session?.email ?? '') : profileDraft.email}
-                      disabled={demoUser}
-                      onChange={(e) => setProfileDraft((p) => ({ ...p, email: e.target.value }))}
-                      slotProps={{ htmlInput: { 'aria-label': 'Email' } }}
-                      sx={textFieldSx}
-                    />
-                  </Row>
-                  <Row label="Role" hint="Assigned by your organization's administrator.">
-                    <Typography sx={{ fontSize: 14, color: colors.ink, fontWeight: 500 }}>{demoUser ? (session?.title ?? '') : profileDraft.role}</Typography>
-                  </Row>
+              {activeItem.key === 'roles' && (
+                <Box sx={{ pt: 2.5 }}>
+                  {rolesReadOnly && (
+                    <Alert severity="info" sx={{ mb: 1.5 }}>
+                      Only administrators can change roles and permissions.
+                    </Alert>
+                  )}
+                  <PermissionMatrix
+                    value={rolesDraft[role.id] ?? {}}
+                    onChange={(next) => setRolesDraft((d) => ({ ...d, [role.id]: next }))}
+                    disabled={rolesReadOnly}
+                  />
                 </Box>
               )}
+
 
               {activeItem.key === 'access' && (
                 <Box sx={{ pt: 1 }}>
@@ -560,6 +580,24 @@ export default function SettingsPage() {
             </Box>
           </Box>
         </WorkspaceBody>
+
+        {/* Sticky save bar: pinned under the scrolling content while the open section has unsaved changes. */}
+        {saveBar && (
+          <Box
+            role="region"
+            aria-label="Unsaved changes"
+            sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2, px: { xs: 2, md: 4 }, py: 1.5, borderTop: `1px solid ${colors.line}`, bgcolor: colors.paper, boxShadow: '0 -4px 12px rgba(16, 24, 40, 0.04)' }}
+          >
+            <Box sx={{ display: 'flex', gap: 1.5 }}>
+              <Button variant="outlined" color="secondary" onClick={saveBar.onReset}>
+                Reset
+              </Button>
+              <Button variant="contained" disabled={saveBar.saveDisabled} onClick={saveBar.onSave}>
+                Save changes
+              </Button>
+            </Box>
+          </Box>
+        )}
       </WorkspaceShell>
 
       <FranchiseConfigDrawer

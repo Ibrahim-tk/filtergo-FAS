@@ -7,6 +7,7 @@ import { navItems } from './navConfig';
 import { isPolishedLayout, useLayoutVariant } from './LayoutVariantToggle';
 import { PolishProvider } from '../../theme/polish';
 import { useRole } from '../../state/auth';
+import { navAllowed, usePermissions } from '../../state/permissions';
 
 type AppShellProps = {
   crumbs: Crumb[];
@@ -22,7 +23,10 @@ export function AppShell({ crumbs, activeNavId, topBarActions, children }: AppSh
   const { pathname } = useLocation();
   const [platform, setPlatform] = useState<Platform>('web');
   // Franchise accounts see only FAS in the rail.
-  const items = useRole() === 'franchise' ? navItems.filter((n) => n.id === 'invoices') : navItems;
+  // Roles & permissions decide which pages show; franchise accounts never get Settings in the rail.
+  const { can } = usePermissions();
+  const role = useRole();
+  const items = navItems.filter((n) => navAllowed(n.id, can) && (role !== 'franchise' || n.id === 'invoices'));
 
   const routeMatch = [...navItems]
     .sort((a, b) => b.path.length - a.path.length)

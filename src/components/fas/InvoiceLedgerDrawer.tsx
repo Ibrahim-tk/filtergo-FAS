@@ -27,7 +27,8 @@ type Props = {
   onClose: () => void;
   onOpenBill: (billId: string) => void;
   onOpenInvoice?: (invoiceId: string) => void;
-  onMarkPaid: (billIds: string[]) => void;
+  /** Left out when the role can't record payments. */
+  onMarkPaid?: (billIds: string[]) => void;
 };
 
 function Section({ title, children, last }: { title: string; children: ReactNode; last?: boolean }) {
@@ -245,7 +246,7 @@ export function InvoiceLedgerDrawer({
           </Box>
 
           <DrawerFooter onCancel={onClose} cancelLabel={g.paid ? 'Close' : 'Cancel'}>
-            {!g.paid && (
+            {!g.paid && onMarkPaid && (
               <Button variant="contained" onClick={() => onMarkPaid(g.unpaidIds)}>
                 Mark as paid
               </Button>

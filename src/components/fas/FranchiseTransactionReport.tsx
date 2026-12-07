@@ -38,10 +38,10 @@ type TxRow = {
   arPaid: 'Paid' | 'Unpaid';
 };
 
-/** MM/DD/YYYY, matching the accounting export format. */
+/** MM/DD/YY, the app's date format. */
 function usDate(iso: string) {
   const [y, m, d] = iso.split('-');
-  return y && m && d ? `${m}/${d}/${y}` : iso;
+  return y && m && d ? `${m}/${d}/${y.slice(-2)}` : iso;
 }
 
 const num2 = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

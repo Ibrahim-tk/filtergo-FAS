@@ -19,10 +19,10 @@ const ISSUER = {
 };
 const PAY_METHODS = ['VISA', 'Mastercard', 'Discover', 'AMEX', 'BANK', 'PayPal', 'Venmo'];
 
-/** 2026-09-04 → 09/04/2026, as on the printed invoice. */
+/** 2026-09-04 → 09/04/26, as on the printed invoice. */
 function longDate(iso: string) {
   const [y, m, d] = iso.split('-');
-  return y && m && d ? `${m}/${d}/${y}` : iso;
+  return y && m && d ? `${m}/${d}/${y.slice(-2)}` : iso;
 }
 
 function SumRow({ label, value, strong, big }: { label: string; value: string; strong?: boolean; big?: boolean }) {

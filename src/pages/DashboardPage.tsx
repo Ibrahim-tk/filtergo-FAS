@@ -15,6 +15,7 @@ import { useFas } from '../state/fasStore';
 import { approvalAge, approvalGroups, attention, lastApproval, paymentAttention, paymentPipeline, pipeline, readyToBillByFranchise, unpaidByFranchise } from '../utils/dashboard';
 import { billDueDate } from '../utils/qboBill';
 import { useRole } from '../state/auth';
+import { usePermissions } from '../state/permissions';
 import type { Bill } from '../types/fas';
 import { billNumber } from '../utils/ledger';
 import { formatMoney } from '../utils/payable';
@@ -32,6 +33,7 @@ export default function DashboardPage() {
   // This month by default: a week that starts today would show empty money cells.
   const [period, setPeriod] = useState<StatPeriod>('month');
   const [approveIds, setApproveIds] = useState<string[] | null>(null);
+  const canApprove = usePermissions().can('bills.approval', 'update');
   const [toast, setToast] = useState<string | null>(null);
 
   const flow = useMemo(() => pipeline(invoices, bills, period), [invoices, bills, period]);
@@ -156,7 +158,7 @@ export default function DashboardPage() {
                 age={age}
                 franchiseName={franchiseName}
                 lastApprovedOn={lastApproval(bills)}
-                onApprove={setApproveIds}
+                onApprove={canApprove ? setApproveIds : undefined}
                 viewAllTo={payments ? '/invoices' : undefined}
               />
             </GridCell>

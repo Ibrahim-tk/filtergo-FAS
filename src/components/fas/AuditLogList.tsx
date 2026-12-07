@@ -1,57 +1,151 @@
+import { useMemo, useState } from 'react';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import IconButton from '@mui/material/IconButton';
+import InputAdornment from '@mui/material/InputAdornment';
+import MenuItem from '@mui/material/MenuItem';
+import Select from '@mui/material/Select';
+import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import SearchRounded from '@mui/icons-material/SearchRounded';
+import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
+import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
+import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import type { AuditEntry } from '../../types/fas';
-import { DataTable, type DataColumn } from './DataTable';
 import { colors } from '../../theme/tokens';
 
-function when(iso: string) {
-  // MM/DD/YYYY, h:mm AM/PM.
-  return new Date(iso).toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit' });
+/** What changed, e.g. "Changed royalty from 20% to 25% and territory from 3% to 0%". */
+function action(e: AuditEntry) {
+  const parts = [
+    e.before.royaltyPct !== e.after.royaltyPct && `royalty from ${e.before.royaltyPct}% to ${e.after.royaltyPct}%`,
+    e.before.feePct !== e.after.feePct && `territory from ${e.before.feePct}% to ${e.after.feePct}%`,
+  ].filter(Boolean);
+  return parts.length ? `Changed ${parts.join(' and ')}` : 'Saved rates';
 }
 
-function change(before: number, after: number) {
-  const changed = before !== after;
-  return (
-    <Typography component="span" sx={{ fontSize: 13, color: changed ? colors.ink : colors.ink600, fontWeight: changed ? 600 : 400 }}>
-      {before}% → {after}%
-    </Typography>
-  );
-}
+const COLUMNS: { key: string; label: string; value: (e: AuditEntry) => string }[] = [
+  { key: 'who', label: 'User', value: (e) => e.who },
+  { key: 'action', label: 'Action', value: action },
+  { key: 'scope', label: 'Scope', value: (e) => e.scope },
+  { key: 'at', label: 'Date', value: (e) => when(e.at) },
+];
 
-/** Fee ratio change log, in the same table pattern as Invoices/Bills. */
+const th = { py: 1.5, px: 2, fontSize: 13, fontWeight: 500, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
+const td = { py: 1.75, px: 2, fontSize: 14, color: colors.ink600, borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
+
+/** Rate change log: search and export, a plain table (newest first), and paging. */
 export function AuditLogList({ entries }: { entries: AuditEntry[] }) {
-  const columns: DataColumn<AuditEntry>[] = [
-    { key: 'at', label: 'When', value: (e) => e.at, render: (e) => when(e.at) },
-    { key: 'who', label: 'Changed by', value: (e) => e.who },
-    {
-      key: 'scope',
-      label: 'Scope',
-      value: (e) => e.scope,
-      render: (e) => <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{e.scope}</Typography>,
-    },
-    {
-      key: 'royalty',
-      label: 'Royalty',
-      value: (e) => `${e.before.royaltyPct}% → ${e.after.royaltyPct}%`,
-      render: (e) => change(e.before.royaltyPct, e.after.royaltyPct),
-    },
-    {
-      key: 'fee',
-      label: 'Territory',
-      value: (e) => `${e.before.feePct}% → ${e.after.feePct}%`,
-      render: (e) => change(e.before.feePct, e.after.feePct),
-    },
-  ];
+  const [query, setQuery] = useState('');
+  const [perPage, setPerPage] = useState(10);
+  const [page, setPage] = useState(0);
+
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return [...entries]
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .filter((e) => !q || COLUMNS.some((c) => c.value(e).toLowerCase().includes(q)));
+  }, [entries, query]);
+  const pages = Math.max(1, Math.ceil(rows.length / perPage));
+  const current = Math.min(page, pages - 1);
+  const shown = rows.slice(current * perPage, current * perPage + perPage);
+
+  const exportCsv = () => {
+    const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const csv = [COLUMNS.map((c) => cell(c.label)).join(','), ...rows.map((e) => COLUMNS.map((c) => cell(c.value(e))).join(','))].join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'audit-log.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
-    <DataTable
-      title="Rate change log"
-      noun={['change', 'changes']}
-      columns={columns}
-      rows={entries}
-      rowKey={(e) => e.id}
-      exportName="rate-change-log.csv"
-      emptyText="No rate changes recorded yet."
-      defaultSort={{ key: 'at', dir: 'desc' }}
-      insetX={0}
-    />
+    <Box sx={{ pt: 1.5 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 2 }}>
+        <TextField
+          size="small"
+          placeholder="Search"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setPage(0);
+          }}
+          slotProps={{
+            htmlInput: { 'aria-label': 'Search' },
+            input: { startAdornment: <InputAdornment position="start"><SearchRounded sx={{ fontSize: 20, color: colors.ink600 }} /></InputAdornment> },
+          }}
+          sx={{ width: 280, '& .MuiOutlinedInput-root': { height: 40, borderRadius: '8px', fontSize: 14 } }}
+        />
+        <Button variant="outlined" color="secondary" startIcon={<FileDownloadOutlined />} onClick={exportCsv} disabled={!rows.length}>
+          Export
+        </Button>
+      </Box>
+
+      <Box sx={{ overflowX: 'auto' }}>
+        <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', borderTop: `1px solid ${colors.line}` }}>
+          <thead>
+            <tr>
+              {COLUMNS.map((c) => (
+                <Box component="th" key={c.key} sx={th}>{c.label}</Box>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((e) => (
+              <tr key={e.id}>
+                {COLUMNS.map((c, i) => (
+                  <Box component="td" key={c.key} sx={{ ...td, ...(i === 0 && { color: colors.ink, fontWeight: 500 }) }}>
+                    {c.value(e)}
+                  </Box>
+                ))}
+              </tr>
+            ))}
+            {!shown.length && (
+              <tr>
+                <Box component="td" colSpan={COLUMNS.length} sx={{ ...td, textAlign: 'center' }}>
+                  No changes
+                </Box>
+              </tr>
+            )}
+          </tbody>
+        </Box>
+      </Box>
+
+      <Box sx={{ mt: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 3 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography sx={{ fontSize: 14, color: colors.ink }}>Rows per page:</Typography>
+          <Select
+            variant="standard"
+            disableUnderline
+            value={perPage}
+            onChange={(e) => {
+              setPerPage(Number(e.target.value));
+              setPage(0);
+            }}
+            inputProps={{ 'aria-label': 'Rows per page' }}
+            sx={{ fontSize: 14 }}
+          >
+            {[10, 25, 50].map((n) => (
+              <MenuItem key={n} value={n} sx={{ fontSize: 14 }}>
+                {n}
+              </MenuItem>
+            ))}
+          </Select>
+        </Box>
+        <Typography sx={{ fontSize: 14, color: colors.ink }}>
+          {rows.length ? `${current * perPage + 1}–${current * perPage + shown.length} of ${rows.length}` : '0 of 0'}
+        </Typography>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <IconButton size="small" aria-label="Previous page" disabled={current === 0} onClick={() => setPage(current - 1)} sx={{ border: `1px solid ${colors.line}` }}>
+            <ChevronLeftRounded fontSize="small" />
+          </IconButton>
+          <IconButton size="small" aria-label="Next page" disabled={current >= pages - 1} onClick={() => setPage(current + 1)} sx={{ border: `1px solid ${colors.line}` }}>
+            <ChevronRightRounded fontSize="small" />
+          </IconButton>
+        </Box>
+      </Box>
+    </Box>
   );
 }

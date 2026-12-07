@@ -81,6 +81,8 @@ const DETAILS_W = 760;
 const SHOW_VIEW_SWITCH = false;
 /** Line items table layouts in the bill panel: A (numbered invoices with their lines) or B (Invoices / Category columns). */
 type LinesLayout = 'a' | 'b';
+/** The A / B line items switch is hidden; the panel shows layout B. Set to true to bring the switch back. */
+const SHOW_LINES_LAYOUT_SWITCH = false;
 
 type Props = {
   bill?: Bill;
@@ -510,7 +512,7 @@ function BillCardsB({
       <Box sx={{ mt: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
           <Typography component="h3" sx={{ fontSize: 16, fontWeight: 700, lineHeight: '24px', color: colors.ink }}>
-            Line items
+            Bill items
           </Typography>
           <Tooltip title={`${lineCount} ${lineCount === 1 ? 'line' : 'lines'} across ${groups.length} ${groups.length === 1 ? 'invoice' : 'invoices'}`}>
             <span>
@@ -585,7 +587,7 @@ function BillCardsB({
         <Box sx={{ width: { xs: '100%', sm: 300 } }}>
           {sumRow('Invoice total', formatMoney(totals.gross))}
           <Box sx={{ mx: 1.5, borderTop: `1px solid ${colors.line}` }} />
-          {sumRow('Royalty & fees', signedMoney(-totals.retained), { tag: `${keptPct}%` })}
+          {sumRow('Royalty & fees', formatMoney(totals.retained), { tag: `${keptPct}%` })}
           <Box sx={{ borderTop: `1px solid ${colors.line}` }} />
           {sumRow('Bill total', formatMoney(totals.payable), { strong: true, big: true })}
         </Box>
@@ -753,7 +755,7 @@ function LineItemsA({
       title={
         <Box component="span" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
           <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
-            Line items
+            Bill items
             <Tooltip title={`${lineCount} ${lineCount === 1 ? 'line' : 'lines'} across ${invoices.length} ${invoices.length === 1 ? 'invoice' : 'invoices'}`}>
               <span>
                 <StatusChip tone="neutral" label={lineCount} />
@@ -1015,7 +1017,7 @@ function SummaryStripA({ bill, invoices, franchise }: { bill: Bill; invoices: In
   const pct = totals.gross ? `${Math.round((totals.retained / totals.gross) * 1000) / 10}%` : '';
   const cells = [
     { label: 'Invoice total', value: formatMoney(totals.gross), tone: colors.ink },
-    { label: 'Royalty & fees', tag: pct, value: signedMoney(-totals.retained), tone: colors.ink },
+    { label: 'Royalty & fees', tag: pct, value: formatMoney(totals.retained), tone: colors.ink },
     { label: 'Bill total', value: formatMoney(totals.payable), tone: colors.greenText },
   ];
   return (
@@ -1070,7 +1072,7 @@ export function BillReviewDrawer({
   /** Layout E: A = the earlier panel (status, totals, grouped lines), B = QuickBooks fields only. Kept while stepping bills. */
   const [viewE, setViewE] = useState<'a' | 'b' | 'c'>('c');
   /** Layout A / B of the line items table; kept while stepping bills. */
-  const [linesLayout, setLinesLayout] = useState<LinesLayout>('a');
+  const [linesLayout, setLinesLayout] = useState<LinesLayout>('b');
   /** Layout E: the header's actions menu, and whether line items include credit lines (kept while stepping bills). */
   const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null);
   const [showCredits, setShowCredits] = useState(false);
@@ -1179,8 +1181,8 @@ export function BillReviewDrawer({
             )}
 
             {/* Line items layout: A (current) or B (Invoices / Category columns). */}
-            {layoutE && !SHOW_VIEW_SWITCH && (
-              <Box role="radiogroup" aria-label="Line items layout" sx={{ display: 'flex', alignItems: 'center', height: 32, p: '2px', gap: '2px', borderRadius: '8px', border: `1px solid ${colors.line}`, bgcolor: colors.paper }}>
+            {layoutE && !SHOW_VIEW_SWITCH && SHOW_LINES_LAYOUT_SWITCH && (
+              <Box role="radiogroup" aria-label="Bill items layout" sx={{ display: 'flex', alignItems: 'center', height: 32, p: '2px', gap: '2px', borderRadius: '8px', border: `1px solid ${colors.line}`, bgcolor: colors.paper }}>
                 {(
                   [
                     ['a', 'A', 'Layout A: lines under each numbered invoice'],
@@ -1301,7 +1303,8 @@ export function BillReviewDrawer({
                     <ListItemIcon>
                       <RemoveCircleOutlineRounded fontSize="small" />
                     </ListItemIcon>
-                    {showCredits ? 'Hide offset lines' : 'Show offset lines'}
+                    {/* Business view hides the offset (minus) lines; Accountant view shows every account line. */}
+                    {showCredits ? 'Business view' : 'Accountant view'}
                   </MenuItem>
                   {onDelete && (
                   <MenuItem
@@ -1507,7 +1510,7 @@ export function BillReviewDrawer({
                 </Section>
 
                 {!layoutE && (
-                <Section title="Line items" last aside={<Typography sx={{ fontSize: 13, color: colors.ink600 }}>{invoices.reduce((n, inv) => n + inv.lineItems.length, 0)} items</Typography>}>
+                <Section title="Bill items" last aside={<Typography sx={{ fontSize: 13, color: colors.ink600 }}>{invoices.reduce((n, inv) => n + inv.lineItems.length, 0)} items</Typography>}>
                   <BillItemsTable bill={bill} invoices={invoices} breakdown={calc.breakdown} royaltyPct={calc.royaltyPct} feePct={calc.feePct} />
                 </Section>
                 )}
@@ -1813,7 +1816,7 @@ function EditBillForm({ bill, displayId, franchise, franchiseName, companyName, 
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 2 }}>
             <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
               <Typography component="h3" sx={{ fontSize: 16, fontWeight: 700, lineHeight: '24px', color: colors.ink }}>
-                Line items
+                Bill items
               </Typography>
               <StatusChip tone="neutral" label={shownCount} />
             </Box>
@@ -1934,7 +1937,7 @@ function EditBillForm({ bill, displayId, franchise, franchiseName, companyName, 
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', borderTop: `1px solid ${colors.line}`, flexShrink: 0 }}>
         {[
           { label: 'Invoice total', value: formatMoney(bill.gross), tone: colors.ink },
-          { label: 'Royalty & fees', value: signedMoney(-round2(bill.royalty + bill.fees + (bill.service ?? 0))), tone: colors.ink },
+          { label: 'Royalty & fees', value: formatMoney(round2(bill.royalty + bill.fees + (bill.service ?? 0))), tone: colors.ink },
           { label: 'Bill total', value: formatMoney(total), tone: mismatch ? colors.red : colors.greenText },
         ].map((c, i) => (
           <Box key={c.label} sx={{ px: 3, py: 1.5, minWidth: 0, ...(i > 0 && { borderLeft: `1px solid ${colors.line}` }), ...(i === 2 && { bgcolor: colors.surfaceAlt }) }}>

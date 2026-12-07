@@ -11,6 +11,7 @@ import type { ScheduledRun } from '../../state/fasStore';
 import { SCHEDULE_TZ_LABEL, describeSchedule, formatRun, nextRun } from '../../utils/billSchedule';
 import { StatusChip } from '../ui/StatusChip';
 import { FORM_FIELD_SX } from './formField';
+import { SettingsTable } from './SettingsTable';
 
 const OCCURRENCES: { value: BillOccurrence; label: string }[] = [
   { value: 'daily', label: 'Every day' },
@@ -77,7 +78,7 @@ const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 =
 const monthDayLabel = (d: number) => (d === 0 ? 'Last day' : ordinal(d));
 
 /**
- * Bill schedule: Occurrence, Day, Start date, then Time. On each run every franchise it covers gets one bill for
+ * Bill schedule: a Setting | Description | Value table of Occurrence, Day, Start date and Time. On each run every franchise it covers gets one bill for
  * its remaining (paid, unbilled) invoices. Used for the global schedule and for a franchise's own schedule; with
  * `inherited`, the fields give way to a one-line summary of the schedule being followed.
  * The run details (next run, last run, Run now) sit underneath.
@@ -100,7 +101,8 @@ export function BillScheduleCard({
   lastRun: ScheduledRun | null;
   /** The run the next one is counted from; the last run's time when not given. */
   nextAfter?: string | null;
-  onRunNow: () => void;
+  /** Left out when the role can't run the schedule (no Run now button). */
+  onRunNow?: () => void;
   description?: string;
   headerAction?: ReactNode;
   /** Following another schedule (a franchise on the global one): a summary line instead of the fields. */
@@ -112,12 +114,6 @@ export function BillScheduleCard({
   // The next run comes after the last one, so a run that just happened isn't shown again.
   const next = nextRun(value, nextAfter === undefined ? (lastRun?.at ?? null) : nextAfter);
 
-  const field = (label: string, control: ReactNode) => (
-    <Box sx={{ minWidth: 0 }}>
-      <Typography sx={{ fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600, mb: 0.75 }}>{label}</Typography>
-      {control}
-    </Box>
-  );
   const select = (label: string, current: string | number, onValue: (v: string) => void, options: { value: string | number; label: string }[]) => (
     <TextField
       select
@@ -191,49 +187,62 @@ export function BillScheduleCard({
             <Typography sx={{ mt: 0.25, fontSize: 14, fontWeight: 500, color: colors.ink }}>{describeSchedule(value)}</Typography>
           </Box>
         ) : (
-        <Box sx={{ mt: 2, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }, columnGap: 2, rowGap: 2 }}>
-          {field(
-            'Occurrence',
-            select('Occurrence', value.occurrence, (v) => {
-              const occurrence = v as BillOccurrence;
-              // Custom starts from the weekly day when no days are picked yet.
-              set({ occurrence, ...(occurrence === 'custom' && !value.weekdays.length && { weekdays: [value.weekday] }) });
-            }, OCCURRENCES),
-          )}
-          {value.occurrence === 'monthly'
-            ? field('Day of month', select('Day of month', value.monthDay, (v) => set({ monthDay: Number(v) }), MONTH_DAYS.map((d) => ({ value: d, label: monthDayLabel(d) }))))
-            : value.occurrence === 'daily'
-              ? field('Day', <TextField fullWidth size="small" value="Every day" disabled slotProps={{ htmlInput: { 'aria-label': 'Day' } }} sx={FORM_FIELD_SX} />)
-              : value.occurrence === 'custom'
-                ? field('Days', daysSelect)
-                : field('Day', select('Day', value.weekday, (v) => set({ weekday: Number(v) }), WEEKDAYS.map((label, i) => ({ value: i, label }))))}
-          {field(
-            'Start date',
-            <TextField
-              fullWidth
-              size="small"
-              type="date"
-              value={value.startDate}
-              disabled={off}
-              onChange={(e) => e.target.value && set({ startDate: e.target.value })}
-              slotProps={{ htmlInput: { 'aria-label': 'Start date' } }}
-              sx={FORM_FIELD_SX}
-            />,
-          )}
-          {field(
-            `Time (${SCHEDULE_TZ_LABEL})`,
-            <TextField
-              fullWidth
-              size="small"
-              type="time"
-              value={value.time}
-              disabled={off}
-              onChange={(e) => e.target.value && set({ time: e.target.value })}
-              slotProps={{ htmlInput: { 'aria-label': 'Time, Pacific Time', step: 300 } }}
-              sx={FORM_FIELD_SX}
-            />,
-          )}
-        </Box>
+        // Setting | Description | Value, one row per field.
+        <SettingsTable
+          rows={[
+            {
+              key: 'occurrence',
+              label: 'Occurrence',
+              description: 'How often bills are created.',
+              control: select('Occurrence', value.occurrence, (v) => {
+                const occurrence = v as BillOccurrence;
+                // Custom starts from the weekly day when no days are picked yet.
+                set({ occurrence, ...(occurrence === 'custom' && !value.weekdays.length && { weekdays: [value.weekday] }) });
+              }, OCCURRENCES),
+            },
+            value.occurrence === 'monthly'
+              ? { key: 'day', label: 'Day of month', description: "The day of the month bills are created; past the month's end means its last day.", control: select('Day of month', value.monthDay, (v) => set({ monthDay: Number(v) }), MONTH_DAYS.map((d) => ({ value: d, label: monthDayLabel(d) }))) }
+              : value.occurrence === 'daily'
+                ? { key: 'day', label: 'Day', description: 'Daily schedules run every day.', control: <TextField fullWidth size="small" value="Every day" disabled slotProps={{ htmlInput: { 'aria-label': 'Day' } }} sx={FORM_FIELD_SX} /> }
+                : value.occurrence === 'custom'
+                  ? { key: 'day', label: 'Days', description: 'The weekdays bills are created on.', control: daysSelect }
+                  : { key: 'day', label: 'Day', description: `The weekday bills are created on${value.occurrence === 'biweekly' ? ', every other week' : ''}.`, control: select('Day', value.weekday, (v) => set({ weekday: Number(v) }), WEEKDAYS.map((label, i) => ({ value: i, label }))) },
+            {
+              key: 'start',
+              label: 'Start date',
+              description: 'The first day the schedule can run.',
+              control: (
+                <TextField
+                  fullWidth
+                  size="small"
+                  type="date"
+                  value={value.startDate}
+                  disabled={off}
+                  onChange={(e) => e.target.value && set({ startDate: e.target.value })}
+                  slotProps={{ htmlInput: { 'aria-label': 'Start date' } }}
+                  sx={FORM_FIELD_SX}
+                />
+              ),
+            },
+            {
+              key: 'time',
+              label: `Time (${SCHEDULE_TZ_LABEL})`,
+              description: 'The time of day the run happens, in Pacific Time.',
+              control: (
+                <TextField
+                  fullWidth
+                  size="small"
+                  type="time"
+                  value={value.time}
+                  disabled={off}
+                  onChange={(e) => e.target.value && set({ time: e.target.value })}
+                  slotProps={{ htmlInput: { 'aria-label': 'Time, Pacific Time', step: 300 } }}
+                  sx={FORM_FIELD_SX}
+                />
+              ),
+            },
+          ]}
+        />
         )}
       </Box>
       <Box sx={{ mt: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap' }}>
@@ -255,6 +264,7 @@ export function BillScheduleCard({
             </Typography>
           )}
         </Box>
+        {onRunNow && (
         <Button
           variant="outlined"
           disabled={disabled}
@@ -263,6 +273,7 @@ export function BillScheduleCard({
         >
           Run now
         </Button>
+        )}
       </Box>
     </>
   );

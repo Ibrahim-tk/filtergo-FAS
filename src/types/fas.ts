@@ -100,7 +100,7 @@ export type QboBillLine = {
   id: string;
   /** Invoice the line comes from; empty for a line added by hand. */
   invoiceId?: string;
-  /** Account code (28000, 450200, 170012). */
+  /** Account code (28000, 450200, 170012); empty until one is chosen. */
   account: string;
   productService?: string;
   quantity?: number;
@@ -162,7 +162,7 @@ export type PresetLine = {
   /** Standard parts follow the rates; a custom line takes its own rate of the invoice. */
   kind: 'payment' | 'retained' | 'royaltyIncome' | 'territoryNote' | 'custom';
   description: string;
-  /** Account code (28000, 450200, 170012). */
+  /** Account code (28000, 450200, 170012); empty until one is chosen. */
   account: string;
   /** Custom lines only: percent of the invoice (negative for a credit). */
   ratePct?: number;

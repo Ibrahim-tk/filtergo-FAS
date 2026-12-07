@@ -57,6 +57,7 @@ export function WorkspaceHeader({
         }}
       >
         <Typography
+          component={typeof title === 'string' ? 'p' : 'div'}
           sx={{
             fontSize: 20,
             fontWeight: 600,

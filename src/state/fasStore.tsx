@@ -38,6 +38,7 @@ import { useAuth } from './auth';
 import { billInvoiceIds } from '../utils/bills';
 import { billVendorCode, nextBillNumber, numberBills } from '../utils/qboBill';
 import { standardPreset } from '../utils/preset';
+import { defaultRolePermissions, type RolePermissions } from '../components/fas/RolePermissions';
 import { isOtherFranchise } from '../utils/other';
 import { isRunDue, pacificStamp, pacificToday } from '../utils/billSchedule';
 
@@ -59,6 +60,8 @@ type FasState = {
   profile: UserProfile;
   settingsAccess: SettingsAccess;
   isAdmin: boolean;
+  /** Settings → Roles & permissions: what each role may do in each module. */
+  rolePermissions: RolePermissions;
 };
 
 type FasActions = {
@@ -101,6 +104,7 @@ type FasActions = {
   setProfile: (profile: UserProfile) => void;
   setSettingsAccess: (access: SettingsAccess) => void;
   setIsAdmin: (isAdmin: boolean) => void;
+  setRolePermissions: (next: RolePermissions) => void;
   franchiseName: (id: string) => string;
   companyName: (id: string) => string;
   getInvoice: (id: string) => Invoice | undefined;
@@ -434,6 +438,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
   );
   const [settingsAccess, setSettingsAccess] = useState<SettingsAccess>('write');
   const [isAdmin, setIsAdmin] = useState(true);
+  const [rolePermissions, setRolePermissions] = useState<RolePermissions>(defaultRolePermissions);
 
   const franchiseName = useCallback(
     (id: string) => franchises.find((f) => f.id === id)?.name ?? (isOtherFranchise(id) ? 'Other' : id),
@@ -930,6 +935,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       profile,
       settingsAccess,
       isAdmin,
+      rolePermissions,
       processInvoices,
       processInvoicesCombined,
       createBill,
@@ -952,6 +958,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       setProfile: setProfileState,
       setSettingsAccess,
       setIsAdmin,
+      setRolePermissions,
       franchiseName,
       companyName,
       getInvoice,
@@ -971,6 +978,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       profile,
       settingsAccess,
       isAdmin,
+      rolePermissions,
       markBillsPaid,
       approveBills,
       processInvoices,

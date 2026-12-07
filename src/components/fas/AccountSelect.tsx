@@ -10,7 +10,7 @@ const filter = createFilterOptions<QboAccount>({ stringify: (a) => `${a.code} ${
 
 /**
  * Category/Account picker: MUI Autocomplete over the chart of accounts, so a long list can be searched by
- * typing. `full` shows QuickBooks' full account name (Create bill); `short` the compact "28000 · Sales clearing".
+ * typing. `full` shows QuickBooks' full account name (Create bill); `short` the compact "28000 Sales clearing".
  */
 export function AccountSelect({
   value,
@@ -29,8 +29,9 @@ export function AccountSelect({
   disabled?: boolean;
   sx?: SxProps<Theme>;
 }) {
-  const current = options.find((a) => a.code === value) ?? { code: value, name: value, short: value };
-  const label = (a: QboAccount) => (display === 'full' ? `${a.code} ${a.name}` : `${a.code} · ${a.short}`);
+  // No account yet (an empty code) shows the placeholder, not a blank "·".
+  const current = value ? (options.find((a) => a.code === value) ?? { code: value, name: value, short: value }) : (null as unknown as QboAccount);
+  const label = (a: QboAccount) => (display === 'full' ? `${a.code} ${a.name}` : `${a.code} ${a.short}`);
   return (
     <Autocomplete
       size="small"
@@ -44,11 +45,12 @@ export function AccountSelect({
       getOptionLabel={label}
       isOptionEqualToValue={(a, b) => a.code === b.code}
       renderOption={({ key, ...props }, a) => (
-        <Box component="li" key={key} {...props} sx={{ fontSize: 13, display: 'flex', gap: 1 }}>
-          <Box component="span" sx={{ fontWeight: 600, color: colors.ink, fontVariantNumeric: 'tabular-nums', minWidth: 52 }}>
+        <Box component="li" key={key} {...props} sx={{ fontSize: 13, color: colors.ink, display: 'flex', gap: 1 }}>
+          {/* Code and name in one plain style; the code keeps a fixed width so the names line up. */}
+          <Box component="span" sx={{ fontVariantNumeric: 'tabular-nums', minWidth: 52 }}>
             {a.code}
           </Box>
-          <Box component="span" sx={{ color: colors.ink700 }}>{a.name}</Box>
+          <Box component="span">{a.name}</Box>
         </Box>
       )}
       slotProps={{
@@ -57,7 +59,7 @@ export function AccountSelect({
         paper: { sx: { borderRadius: '8px', border: `1px solid ${colors.line}`, boxShadow: '0 8px 24px rgba(16, 24, 40, 0.08)' } },
       }}
       renderInput={(params) => (
-        <TextField {...params} placeholder="Search accounts" slotProps={{ htmlInput: { ...params.inputProps, 'aria-label': ariaLabel } }} />
+        <TextField {...params} placeholder={value ? 'Search accounts' : 'Select an account'} slotProps={{ htmlInput: { ...params.inputProps, 'aria-label': ariaLabel } }} />
       )}
       sx={sx}
     />

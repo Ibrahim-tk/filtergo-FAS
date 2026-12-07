@@ -16,7 +16,7 @@ import { colors } from '../../theme/tokens';
 import { StatusChip } from '../ui/StatusChip';
 import { LineItemsPreset } from './LineItemsPreset';
 import { BillScheduleCard } from './BillScheduleCard';
-import { FORM_FIELD_SX } from './formField';
+import { FORM_FIELD_SX, READONLY_FIELD_SX, franchiseShare } from './formField';
 import { copyPreset } from '../../utils/preset';
 
 export type OverrideDraft = Omit<FeeOverride, 'id'> & {
@@ -30,9 +30,8 @@ export type OverrideDraft = Omit<FeeOverride, 'id'> & {
 /**
  * Franchise configuration (Settings), as a modal built from the bill panel's parts:
  * - Details: view B's grey statement card, read-only (vendor, location, customers; references on the right).
- * - Rates: Royalty and Territory in their own container.
- * - Line items preset: the bill panel's numbered line table where each line's account is chosen, lines added (+)
- *   or removed, using Edit bill's grey-fill fields. Amounts are shown per $100 invoiced.
+ * - Billing terms: vendor, Royalty, Territory, Franchise (the rest of 100%, read-only) and payment terms, then the
+ *   bill items (each line's Category/Account and description) in the same grey container.
  */
 export function FranchiseConfigDrawer({
   draft,
@@ -90,14 +89,13 @@ function ConfigForm({
   // The preset is edited locally and handed back with the draft on save.
   // A franchise without its own preset starts from the global one.
   const [lines, setLines] = useState<PresetLine[]>(() => draft.presetLines?.map((l) => ({ ...l })) ?? copyPreset(defaultPresetLines));
-  const service = draft.serviceFeePct ?? 0;
   /** The franchise's own schedule, or undefined while it follows the global one. */
   const ownSchedule = draft.billSchedule;
   const ownRun = draft.franchiseId ? franchiseRuns[draft.franchiseId] : undefined;
   // Following the global schedule, the latest run that billed this franchise is the global one or its own Run now.
   const latestRun = [lastScheduledRun, ownRun].filter((r): r is NonNullable<typeof r> => !!r).sort((a, b) => a.at.localeCompare(b.at)).pop() ?? null;
-  // Royalty, Territory and Service are all percentages of the invoice and together can't pass 100%.
-  const tooHigh = royalty + territory + service > 100;
+  // Royalty and Territory are percentages of the invoice; the franchise keeps the rest, so they can't pass 100%.
+  const tooHigh = royalty + territory > 100;
 
   const caps = { fontSize: 12, fontWeight: 500, color: colors.ink600, lineHeight: '16px' } as const;
   const ref = (label: string, value: ReactNode) => (
@@ -112,8 +110,6 @@ function ConfigForm({
   // One owner can hold several franchises: each is billed on its own, every bill made out to the chosen vendor.
   const vendors = vendorOptions(franchises);
   const vendorCode = draft.vendorCode ?? (f ? franchiseVendor(f).code : '');
-  const vendor = vendors.find((v) => v.code === vendorCode);
-  const sharedWith = franchises.filter((x) => x.id !== f?.id && franchiseVendor(x).code === vendorCode);
   /** Label over control, like the Create bill fields. */
   const field = (label: string, control: ReactNode) => (
     <Box sx={{ minWidth: 0 }}>
@@ -150,19 +146,29 @@ function ConfigForm({
       </Box>
 
       <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 3, py: 3 }}>
-        {/* Details: view B's statement layout, read-only, on the page background (no container). */}
+        {/* Details: view B's statement layout, the vendor picker, the rest read-only, on the page background (no container). */}
         <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 250px', columnGap: 4 }}>
           <Box sx={{ minWidth: 0 }}>
             <Typography sx={caps}>Vendor (Franchise)</Typography>
-            <Typography sx={{ mt: 0.75, fontSize: 17, fontWeight: 700, lineHeight: '24px', letterSpacing: '-0.01em', color: colors.ink, overflowWrap: 'anywhere' }}>
-              {vendor ? vendorLabel(vendor) : '—'}
-            </Typography>
-            <Typography sx={{ mt: 0.25, fontSize: 13, color: colors.ink600, display: 'flex', alignItems: 'center', gap: 0.75 }}>
-              <Box component="span" role="img" aria-label="United States" sx={{ fontSize: 14, lineHeight: 1 }}>
-                🇺🇸
-              </Box>
-              {f?.territory || '—'}
-            </Typography>
+            {/* The vendor is chosen here: one owner can hold several franchises, each billed on its own. */}
+            <Box sx={{ mt: 0.75 }}>
+              <TextField
+                select
+                fullWidth
+                size="small"
+                value={vendorCode}
+                onChange={(e) => onChange({ ...draft, vendorCode: e.target.value })}
+                slotProps={{ select: { SelectDisplayProps: { 'aria-label': 'Vendor' }, renderValue: (code) => { const v = vendors.find((x) => x.code === code); return v ? vendorLabel(v) : String(code); }, MenuProps: { slotProps: { paper: { sx: { maxHeight: 320 } } } } } }}
+                sx={FORM_FIELD_SX}
+              >
+                {vendors.map((v) => (
+                  <MenuItem key={v.code} value={v.code} sx={{ fontSize: 13, gap: 1 }}>
+                    <Box component="span" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', minWidth: 72 }}>{v.code}</Box>
+                    <Box component="span" sx={{ color: colors.ink700 }}>{v.name ?? ''}</Box>
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Box>
             <Typography sx={{ ...caps, mt: 2.5 }}>Customers</Typography>
             <Box sx={{ mt: 0.75, display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
               {/* Standard grey tags: the first two customers, then +N for the rest (listed on hover). */}
@@ -195,38 +201,22 @@ function ConfigForm({
           <Typography sx={{ mt: 0.25, fontSize: 13, color: colors.ink600 }}>
             Overrides the global billing terms for all new bills for this franchise.
           </Typography>
-          {/* The vendor across the top, then two rows of two: the rates, then service and payment terms. */}
+          {/* Two rows of two: the rates, then the franchise share (the rest of 100%, worked out) and payment terms. */}
           <Box sx={{ mt: 2, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, columnGap: 2, rowGap: 2 }}>
-            <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
-              {field(
-                'Vendor (Franchise)',
-                <TextField
-                  select
-                  fullWidth
-                  size="small"
-                  value={vendorCode}
-                  onChange={(e) => onChange({ ...draft, vendorCode: e.target.value })}
-                  slotProps={{ select: { SelectDisplayProps: { 'aria-label': 'Vendor' }, renderValue: (code) => { const v = vendors.find((x) => x.code === code); return v ? vendorLabel(v) : String(code); }, MenuProps: { slotProps: { paper: { sx: { maxHeight: 320 } } } } } }}
-                  sx={FORM_FIELD_SX}
-                >
-                  {vendors.map((v) => (
-                    <MenuItem key={v.code} value={v.code} sx={{ fontSize: 13, gap: 1 }}>
-                      <Box component="span" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', minWidth: 72 }}>{v.code}</Box>
-                      <Box component="span" sx={{ color: colors.ink700 }}>{v.name ?? ''}</Box>
-                    </MenuItem>
-                  ))}
-                </TextField>,
-              )}
-              <Typography sx={{ mt: 0.75, fontSize: 12, color: colors.ink600 }}>
-                {sharedWith.length
-                  ? `Also the vendor for ${sharedWith.map((x) => x.name).join(', ')}. Each franchise is still billed separately.`
-                  : "Bills for this franchise are made out to this vendor. Pick another franchise's vendor when one owner holds several franchises."}
-              </Typography>
-            </Box>
-            {/* Royalty, Territory and Service are percentages of the invoice. */}
             {field('Royalty (%)', numberField(royalty, (royaltyPct) => onChange({ ...draft, royaltyPct, royaltyType: 'percent' }), 'Royalty percent', 'percent'))}
             {field('Territory (%)', numberField(territory, (feePct) => onChange({ ...draft, feePct, feeType: 'percent' }), 'Territory percent', 'percent'))}
-            {field('Service (%)', numberField(service, (serviceFeePct) => onChange({ ...draft, serviceFeePct, serviceType: 'percent' }), 'Service percent', 'percent'))}
+            {field(
+              'Franchise (%)',
+              <Tooltip title="100% less royalty and territory" placement="top-start">
+                <TextField
+                  fullWidth
+                  size="small"
+                  value={franchiseShare(royalty, territory)}
+                  slotProps={{ htmlInput: { readOnly: true, tabIndex: -1, 'aria-label': 'Franchise percent, worked out from royalty and territory' } }}
+                  sx={READONLY_FIELD_SX}
+                />
+              </Tooltip>,
+            )}
             {field(
               'Payment terms',
               <TextField
@@ -246,26 +236,17 @@ function ConfigForm({
               </TextField>,
             )}
           </Box>
-          {tooHigh && <Typography sx={{ mt: 1, fontSize: 12, color: colors.red }}>The royalty, territory and service percentages together cannot exceed 100%.</Typography>}
+          {tooHigh && <Typography sx={{ mt: 1, fontSize: 12, color: colors.red }}>The royalty and territory percentages together cannot exceed 100%.</Typography>}
+          {/* Bill items: start from the global ones; Reset to default goes back to them. */}
+          <LineItemsPreset lines={lines} onChange={setLines} accounts={f ? accountOptions(f) : []} onReset={() => setLines(copyPreset(defaultPresetLines))} />
         </Box>
-
-        {/* Line items preset: starts from the global preset; Reset to default goes back to it. */}
-        <LineItemsPreset
-          sx={{ mt: 3 }}
-          lines={lines}
-          onChange={setLines}
-          accounts={f ? accountOptions(f) : []}
-          rates={{ royaltyPct: royalty, feePct: territory, servicePct: service }}
-          onReset={() => setLines(copyPreset(defaultPresetLines))}
-          description="The line items added for each invoice on this franchise's bills, and the account each line posts to. Defaults to the global line items preset."
-        />
 
         {/* Bill schedule: follows the global schedule until Custom is chosen; Custom starts from a copy of it. */}
         <BillScheduleCard
           value={ownSchedule ?? billSchedule}
           onChange={(next) => onChange({ ...draft, billSchedule: next })}
           inherited={ownSchedule ? undefined : 'Follows the global bill schedule'}
-          description="Automatically creates one bill for this franchise's paid, unbilled invoices. Choose Custom to override the global bill schedule."
+          description="Choose Custom to override the global bill schedule."
           lastRun={ownSchedule ? (ownRun ?? null) : latestRun}
           nextAfter={ownSchedule ? (ownRun?.at ?? null) : (lastScheduledRun?.at ?? null)}
           onRunNow={() => draft.franchiseId && runScheduledBills(draft.franchiseId)}
@@ -318,7 +299,7 @@ function ConfigForm({
         <Button
           variant="contained"
           disabled={!draft.franchiseId || tooHigh}
-          onClick={() => onSave({ ...draft, royaltyType: 'percent', serviceType: 'percent', feeType: 'percent', presetLines: lines })}
+          onClick={() => onSave({ ...draft, serviceFeePct: 0, royaltyType: 'percent', serviceType: 'percent', feeType: 'percent', presetLines: lines })}
           sx={{ height: 38, px: 1.75, borderRadius: '8px', fontSize: 14, fontWeight: 500, textTransform: 'none', boxShadow: 'none' }}
         >
           Save changes

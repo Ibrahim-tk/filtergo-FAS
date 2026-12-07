@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { usePermissions } from '../state/permissions';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -38,6 +39,10 @@ export default function BillsPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [drawerBillId, setDrawerBillId] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<null | { type: 'delete' | 'resync'; bill: Bill }>(null);
+  // Settings → Roles & permissions: sync and resync change a bill; delete removes it.
+  const { can } = usePermissions();
+  const canUpdateBill = can('bills.records', 'update');
+  const canDeleteBill = can('bills.records', 'delete');
   const [bulkConfirm, setBulkConfirm] = useState<null | { type: 'process' | 'sync'; ids: string[] }>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -163,18 +168,30 @@ export default function BillsPage() {
               onToggleSelectAll={toggleSelectAll}
               onRowClick={(id) => setDrawerBillId(id)}
               activeId={drawerBillId}
-              onSync={(id) => {
-                syncBills([id]);
-                setToast('Sync attempted');
-              }}
-              onResync={(id) => {
-                const b = bills.find((x) => x.id === id);
-                if (b) setConfirm({ type: 'resync', bill: b });
-              }}
-              onDelete={(id) => {
-                const b = bills.find((x) => x.id === id);
-                if (b) setConfirm({ type: 'delete', bill: b });
-              }}
+              onSync={
+                canUpdateBill
+                  ? (id) => {
+                      syncBills([id]);
+                      setToast('Sync attempted');
+                    }
+                  : undefined
+              }
+              onResync={
+                canUpdateBill
+                  ? (id) => {
+                      const b = bills.find((x) => x.id === id);
+                      if (b) setConfirm({ type: 'resync', bill: b });
+                    }
+                  : undefined
+              }
+              onDelete={
+                canDeleteBill
+                  ? (id) => {
+                      const b = bills.find((x) => x.id === id);
+                      if (b) setConfirm({ type: 'delete', bill: b });
+                    }
+                  : undefined
+              }
             />
           </Box>
         </WorkspaceBody>
@@ -187,18 +204,23 @@ export default function BillsPage() {
         companyName={companyName}
         getInvoice={getInvoice}
         onOpenInvoice={() => navigate('/invoices')}
-        onSync={(b) => {
-          syncBills([b.id]);
-          setToast('Sync attempted');
-        }}
-        onResync={(b) => setConfirm({ type: 'resync', bill: b })}
-        onDelete={(b) => setConfirm({ type: 'delete', bill: b })}
+        onSync={
+          canUpdateBill
+            ? (b) => {
+                syncBills([b.id]);
+                setToast('Sync attempted');
+              }
+            : undefined
+        }
+        onResync={canUpdateBill ? (b) => setConfirm({ type: 'resync', bill: b }) : undefined}
+        onDelete={canDeleteBill ? (b) => setConfirm({ type: 'delete', bill: b }) : undefined}
       />
 
       <BulkActionBar
         selectedCount={selectedIds.size}
         label="bills selected"
         actions={
+          canUpdateBill && (
           <Button
             variant="contained"
             disabled={!syncable.length}
@@ -210,6 +232,7 @@ export default function BillsPage() {
           >
             Sync selected
           </Button>
+          )
         }
       />
 

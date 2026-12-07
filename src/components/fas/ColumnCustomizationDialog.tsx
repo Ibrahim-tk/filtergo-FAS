@@ -45,11 +45,22 @@ function useColumnDraft({ columns, visibleIds, order }: Pick<BodyProps, 'columns
 
   const labelById = useMemo(() => new Map(columns.map((c) => [c.id, c.label])), [columns]);
 
+  // Show/Hide lists the shown columns together first (in their table order), then the hidden ones. The order is
+  // set once, when the panel opens, so ticking or unticking a column never moves it under the cursor.
+  const [listOrder] = useState<string[]>(() => {
+    const shown = [...order.filter((id) => visibleIds.includes(id)), ...visibleIds.filter((id) => !order.includes(id))];
+    return [...shown, ...columns.map((c) => c.id).filter((id) => !shown.includes(id))];
+  });
+  const listed = useMemo(() => {
+    const rank = new Map(listOrder.map((id, i) => [id, i]));
+    return [...columns].sort((x, y) => (rank.get(x.id) ?? Infinity) - (rank.get(y.id) ?? Infinity));
+  }, [columns, listOrder]);
+
   const filteredCols = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return columns;
-    return columns.filter((c) => c.label.toLowerCase().includes(q));
-  }, [columns, search]);
+    if (!q) return listed;
+    return listed.filter((c) => c.label.toLowerCase().includes(q));
+  }, [listed, search]);
 
   const toggle = (id: string) =>
     setDraftVisible((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));

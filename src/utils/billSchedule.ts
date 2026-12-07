@@ -156,10 +156,10 @@ function zoneAbbr(wall: Date) {
   return name ?? SCHEDULE_TZ_LABEL;
 }
 
-/** "12/09/2026, 9:00 AM PST" from a Pacific wall-clock Date or a YYYY-MM-DDTHH:MM run stamp. */
+/** "12/09/26, 9:00 AM PST" from a Pacific wall-clock Date or a YYYY-MM-DDTHH:MM run stamp. */
 export function formatRun(d: Date | string) {
   const wall = typeof d === 'string' ? new Date(`${d}:00Z`) : d;
-  const text = wall.toLocaleString('en-US', { timeZone: 'UTC', month: '2-digit', day: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const text = wall.toLocaleString('en-US', { timeZone: 'UTC', month: '2-digit', day: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit' });
   return `${text} ${zoneAbbr(wall)}`;
 }
 
