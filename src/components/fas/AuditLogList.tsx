@@ -34,6 +34,35 @@ const COLUMNS: { key: string; label: string; value: (e: AuditEntry) => string }[
 const th = { py: 1.5, px: 2, fontSize: 13, fontWeight: 500, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
 const td = { py: 1.75, px: 2, fontSize: 14, color: colors.ink600, borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
 
+/** Just the franchise: older entries carried its location too ("FA0002 / Houston, TX"). */
+const franchiseOnly = (scope: string) => scope.split(' / ')[0];
+
+/**
+ * One row per change: when the same person makes the same rate change to several franchises on the same day,
+ * the franchises share a row ("FA0002, FA0003"), timed at the latest of them.
+ */
+function mergeEntries(entries: AuditEntry[]): AuditEntry[] {
+  const rows: AuditEntry[] = [];
+  const byKey = new Map<string, AuditEntry>();
+  for (const e of [...entries].sort((a, b) => b.at.localeCompare(a.at))) {
+    const scope = franchiseOnly(e.scope);
+    if (scope === 'Global') {
+      rows.push({ ...e, scope });
+      continue;
+    }
+    const key = `${e.who}|${action(e)}|${new Date(e.at).toLocaleDateString('en-CA')}`;
+    const row = byKey.get(key);
+    if (!row) {
+      const fresh = { ...e, scope };
+      byKey.set(key, fresh);
+      rows.push(fresh);
+    } else if (!row.scope.split(', ').includes(scope)) {
+      row.scope = [...row.scope.split(', '), scope].sort().join(', ');
+    }
+  }
+  return rows;
+}
+
 /** Rate change log: search and export, a plain table (newest first), and paging. */
 export function AuditLogList({ entries }: { entries: AuditEntry[] }) {
   const [query, setQuery] = useState('');
@@ -42,9 +71,7 @@ export function AuditLogList({ entries }: { entries: AuditEntry[] }) {
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return [...entries]
-      .sort((a, b) => b.at.localeCompare(a.at))
-      .filter((e) => !q || COLUMNS.some((c) => c.value(e).toLowerCase().includes(q)));
+    return mergeEntries(entries).filter((e) => !q || COLUMNS.some((c) => c.value(e).toLowerCase().includes(q)));
   }, [entries, query]);
   const pages = Math.max(1, Math.ceil(rows.length / perPage));
   const current = Math.min(page, pages - 1);

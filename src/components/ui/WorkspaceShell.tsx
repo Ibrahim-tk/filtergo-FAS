@@ -64,14 +64,15 @@ export function WorkspaceHeader({
             lineHeight: 1.3,
             letterSpacing: '-0.01em',
             minWidth: 0,
-            flexShrink: 1,
+            flex: '1 1 auto',
           }}
           noWrap
         >
           {title}
         </Typography>
         {actions && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>{actions}</Box>
+          // Stretches to the row's height (items stay centred), so a vertical divider among the actions can run full height.
+          <Box sx={{ display: 'flex', alignItems: 'center', alignSelf: 'stretch', gap: 1, flexShrink: 0 }}>{actions}</Box>
         )}
       </Box>
       {subtitle && (

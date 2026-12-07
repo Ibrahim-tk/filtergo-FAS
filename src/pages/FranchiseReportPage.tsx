@@ -23,7 +23,7 @@ import { customRange, type DateRange } from '../utils/period';
 import { computePayable, formatDate, formatMoney, invoiceGross, lineItemTotal, round2 } from '../utils/payable';
 import { invoiceNumberQbo } from '../utils/ledger';
 import { billInvoiceIds } from '../utils/bills';
-import { billDueDate, franchiseVendor, qboBillNumber } from '../utils/qboBill';
+import { billDueDate, billDueDays, billDueLabelFor, franchiseVendor, qboBillNumber } from '../utils/qboBill';
 import { colors } from '../theme/tokens';
 import type { Bill, Invoice, PayableBreakdown } from '../types/fas';
 
@@ -335,7 +335,7 @@ export default function FranchiseReportPage({ franchiseId }: { franchiseId: stri
                   ['Royalty', `${franchise.royaltyPct ?? 0}%`],
                   ...((franchise.feePct ?? 0) > 0 ? [['Territory fee', `${franchise.feePct}%`] as [string, string]] : []),
                   ...((franchise.serviceFeePct ?? 0) > 0 ? [['Service fee', `${franchise.serviceFeePct}%`] as [string, string]] : []),
-                  ['Payment terms', `Net ${franchise.termsDays ?? 10}`],
+                  ['Bill due date', billDueLabelFor(billDueDays(franchise))],
                 ]}
               />
             ) : (

@@ -91,8 +91,11 @@ export function DateRangeField({
         aria-label={value ? `Date range ${label}` : 'Pick a date range'}
         onClick={open}
         sx={{
+          // Fixed width: room for the longest label ("12/03/26 - 12/24/26") plus a little spare, so the header never
+          // shifts when the dates change.
           height: 36,
-          minWidth: 236,
+          width: 216,
+          flexShrink: 0,
           pl: 1.5,
           pr: 0.5,
           gap: 1.5,

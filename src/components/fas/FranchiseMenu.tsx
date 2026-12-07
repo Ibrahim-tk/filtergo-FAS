@@ -12,12 +12,11 @@ import SearchRounded from '@mui/icons-material/SearchRounded';
 import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import type { Franchise } from '../../types/fas';
 import { colors, radius, shadows } from '../../theme/tokens';
-import { OTHER_SUBTITLE } from '../../utils/other';
 import { franchiseVendor } from '../../utils/qboBill';
 
 /**
  * Layout E: franchise picker in the page header, replacing the franchise column.
- * Outlined 36px trigger ("FA0001 ▾") with a searchable list of franchises and their names.
+ * Outlined 36px trigger ("FA0001 ▾") with a searchable list of franchise numbers.
  */
 export function FranchiseMenu({
   franchises,
@@ -101,14 +100,10 @@ export function FranchiseMenu({
             }}
             sx={{ mx: 0.5, gap: 1.5, justifyContent: 'space-between' }}
           >
-            <Box sx={{ minWidth: 0 }}>
-              <Typography sx={{ fontSize: 14, fontWeight: f.id === value ? 600 : 500, color: colors.ink }} noWrap>
-                {f.name}
-              </Typography>
-              <Typography sx={{ fontSize: 12, color: colors.ink600 }} noWrap title={franchiseVendor(f).name}>
-                {f.isOther ? OTHER_SUBTITLE : (franchiseVendor(f).name ?? f.territory)}
-              </Typography>
-            </Box>
+            {/* Just the franchise number; the search still matches the legal name and territory. */}
+            <Typography sx={{ minWidth: 0, fontSize: 14, fontWeight: f.id === value ? 600 : 500, color: colors.ink }} noWrap>
+              {f.name}
+            </Typography>
             {f.id === value && <CheckRounded sx={{ fontSize: 16, color: colors.green, flexShrink: 0 }} />}
           </MenuItem>
         ))}

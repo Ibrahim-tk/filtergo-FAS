@@ -11,7 +11,7 @@ import Typography from '@mui/material/Typography';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import type { FeeOverride, Franchise, PresetLine, RateType } from '../../types/fas';
 import { useFas } from '../../state/fasStore';
-import { TERMS_OPTIONS, accountOptions, franchiseVendor, termsDays, termsLabelFor, vendorLabel, vendorOptions } from '../../utils/qboBill';
+import { TERMS_OPTIONS, accountOptions, billDueDays, billDueLabelFor, franchiseVendor, vendorLabel, vendorOptions } from '../../utils/qboBill';
 import { colors } from '../../theme/tokens';
 import { StatusChip } from '../ui/StatusChip';
 import { LineItemsPreset } from './LineItemsPreset';
@@ -21,8 +21,8 @@ import { copyPreset } from '../../utils/preset';
 
 export type OverrideDraft = Omit<FeeOverride, 'id'> & {
   id?: string;
-  /** Payment terms in days. */
-  termsDays?: number;
+  /** Bill due date: days after the bill date. */
+  billDueDays?: number;
   /** Code of the QuickBooks vendor its bills are made out to (FG-00012). */
   vendorCode?: string;
 };
@@ -30,7 +30,7 @@ export type OverrideDraft = Omit<FeeOverride, 'id'> & {
 /**
  * Franchise configuration (Settings), as a modal built from the bill panel's parts:
  * - Details: view B's grey statement card, read-only (vendor, location, customers; references on the right).
- * - Billing terms: vendor, Royalty, Territory, Franchise (the rest of 100%, read-only) and payment terms, then the
+ * - Billing terms: vendor, Royalty, Territory, Franchise (the rest of 100%, read-only) and bill due date, then the
  *   bill items (each line's Category/Account and description) in the same grey container.
  */
 export function FranchiseConfigDrawer({
@@ -106,7 +106,7 @@ function ConfigForm({
       </Typography>
     </Box>
   );
-  const terms = draft.termsDays ?? termsDays(f);
+  const dueDays = draft.billDueDays ?? billDueDays(f);
   // One owner can hold several franchises: each is billed on its own, every bill made out to the chosen vendor.
   const vendors = vendorOptions(franchises);
   const vendorCode = draft.vendorCode ?? (f ? franchiseVendor(f).code : '');
@@ -188,7 +188,7 @@ function ConfigForm({
           <Box sx={{ display: 'grid', gridTemplateColumns: 'auto auto', columnGap: 2, alignContent: 'start' }}>
             {ref('Franchise', f?.name ?? '—')}
             {ref('Location', f?.territory || '—')}
-            {ref('Payment terms', termsLabelFor(terms))}
+            {ref('Bill due date', billDueLabelFor(dueDays))}
             {ref('Customers', customers.length)}
           </Box>
         </Box>
@@ -201,7 +201,7 @@ function ConfigForm({
           <Typography sx={{ mt: 0.25, fontSize: 13, color: colors.ink600 }}>
             Overrides the global billing terms for all new bills for this franchise.
           </Typography>
-          {/* Two rows of two: the rates, then the franchise share (the rest of 100%, worked out) and payment terms. */}
+          {/* Two rows of two: the rates, then the franchise share (the rest of 100%, worked out) and bill due date. */}
           <Box sx={{ mt: 2, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, columnGap: 2, rowGap: 2 }}>
             {field('Royalty (%)', numberField(royalty, (royaltyPct) => onChange({ ...draft, royaltyPct, royaltyType: 'percent' }), 'Royalty percent', 'percent'))}
             {field('Territory (%)', numberField(territory, (feePct) => onChange({ ...draft, feePct, feeType: 'percent' }), 'Territory percent', 'percent'))}
@@ -218,19 +218,19 @@ function ConfigForm({
               </Tooltip>,
             )}
             {field(
-              'Payment terms',
+              'Bill due date',
               <TextField
                 select
                 fullWidth
                 size="small"
-                value={String(terms)}
-                onChange={(e) => onChange({ ...draft, termsDays: Number(e.target.value) })}
-                slotProps={{ select: { SelectDisplayProps: { 'aria-label': 'Payment terms' } } }}
+                value={String(dueDays)}
+                onChange={(e) => onChange({ ...draft, billDueDays: Number(e.target.value) })}
+                slotProps={{ select: { SelectDisplayProps: { 'aria-label': 'Bill due date' } } }}
                 sx={FORM_FIELD_SX}
               >
                 {TERMS_OPTIONS.map((d) => (
                   <MenuItem key={d} value={String(d)} sx={{ fontSize: 13 }}>
-                    {termsLabelFor(d)}
+                    {billDueLabelFor(d)}
                   </MenuItem>
                 ))}
               </TextField>,

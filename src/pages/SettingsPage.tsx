@@ -17,7 +17,7 @@ import { filterSelectProps } from '../components/fas/filterSelect';
 import { BillScheduleCard } from '../components/fas/BillScheduleCard';
 import { LineItemsPreset } from '../components/fas/LineItemsPreset';
 import { PermissionMatrix, ROLES, RolesNav, type RoleScope } from '../components/fas/RolePermissions';
-import { accountOptions, ownVendor, vendorName, vendorOptions } from '../utils/qboBill';
+import { TERMS_OPTIONS, accountOptions, billDueLabelFor, ownVendor, vendorName, vendorOptions } from '../utils/qboBill';
 import { FranchiseConfigDrawer, type OverrideDraft } from '../components/fas/FranchiseConfigDrawer';
 import { FORM_FIELD_SX, READONLY_FIELD_SX, franchiseShare } from '../components/fas/formField';
 import { useFas } from '../state/fasStore';
@@ -129,7 +129,7 @@ function DefaultsField({
 }
 
 /** Franchise (%): read-only, worked out from the royalty and territory so the three make 100%. */
-function FranchiseShareField({ royaltyPct, territoryPct, label }: { royaltyPct: number; territoryPct: number; label?: string }) {
+function FranchiseShareField({ royaltyPct, territoryPct, label, disabled }: { royaltyPct: number; territoryPct: number; label?: string; disabled?: boolean }) {
   return (
     <Box sx={{ minWidth: 0 }}>
       {label && <Typography sx={{ fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600, mb: 0.75 }}>{label}</Typography>}
@@ -138,6 +138,7 @@ function FranchiseShareField({ royaltyPct, territoryPct, label }: { royaltyPct: 
           fullWidth
           size="small"
           value={franchiseShare(royaltyPct, territoryPct)}
+          disabled={disabled}
           slotProps={{ htmlInput: { readOnly: true, tabIndex: -1, 'aria-label': 'Franchise percent, worked out from royalty and territory' } }}
           sx={READONLY_FIELD_SX}
         />
@@ -194,7 +195,9 @@ export default function SettingsPage() {
     setDefaultPresetLines,
     feeOverrides,
     upsertFeeOverride,
-    setFranchiseTerms,
+    setFranchiseBillDue,
+    defaultBillDueDays,
+    setDefaultBillDueDays,
     setFranchiseVendor,
     franchises,
     audit,
@@ -210,6 +213,7 @@ export default function SettingsPage() {
   const [section, setSection] = useState<SectionKey>('defaults');
   const [franchiseFilter, setFranchiseFilter] = useState('');
   const [defaults, setDefaults] = useState(feeDefaults);
+  const [dueDaysDraft, setDueDaysDraft] = useState(defaultBillDueDays);
   const [schedule, setSchedule] = useState(billSchedule);
   const [presetDraft, setPresetDraft] = useState(defaultPresetLines);
   const [roleScope, setRoleScope] = useState<RoleScope>('ho');
@@ -240,7 +244,8 @@ export default function SettingsPage() {
     defaults.royaltyPct !== feeDefaults.royaltyPct ||
     defaults.feePct !== feeDefaults.feePct ||
     (defaults.serviceFeePct ?? 0) !== (feeDefaults.serviceFeePct ?? 0);
-  const defaultsDirty = ratesDirty || scheduleDirty || presetDirty;
+  const dueDaysDirty = dueDaysDraft !== defaultBillDueDays;
+  const defaultsDirty = ratesDirty || dueDaysDirty || scheduleDirty || presetDirty;
   const defaultsTooHigh = defaults.royaltyPct + defaults.feePct > 100;
   const role = ROLES.find((r) => r.id === roleId) ?? ROLES[0];
   const rolesDirty = JSON.stringify(rolesDraft) !== JSON.stringify(rolePermissions);
@@ -299,6 +304,7 @@ export default function SettingsPage() {
       ? {
           onReset: () => {
             setDefaults(feeDefaults);
+            setDueDaysDraft(defaultBillDueDays);
             setSchedule(billSchedule);
             setPresetDraft(defaultPresetLines);
           },
@@ -306,6 +312,7 @@ export default function SettingsPage() {
           onSave: () => {
             // There is no service fee: the franchise keeps what royalty and territory leave.
             if (canGlobal && ratesDirty) setFeeDefaults({ ...defaults, serviceFeePct: 0 });
+            if (canGlobal && dueDaysDirty) setDefaultBillDueDays(dueDaysDraft);
             if (canSchedule && scheduleDirty) setBillSchedule(schedule);
             if (canGlobal && presetDirty) setDefaultPresetLines(presetDraft);
             setToast('Global settings saved');
@@ -489,11 +496,31 @@ export default function SettingsPage() {
                     <Typography sx={{ mt: 0.25, fontSize: 13, color: colors.ink600 }}>
                       Applied to all new bills for franchises that have not been overridden.
                     </Typography>
-                    <Box sx={{ mt: 2, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' }, columnGap: 2, rowGap: 2 }}>
+                    <Box sx={{ mt: 2, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' }, columnGap: 2, rowGap: 2 }}>
                       <DefaultsField label="Royalty (%)" ariaLabel="Default royalty percent" max={100} value={defaults.royaltyPct} disabled={!canGlobal} onChange={(royaltyPct) => setDefaults((d) => ({ ...d, royaltyPct }))} />
                       <DefaultsField label="Territory (%)" ariaLabel="Default territory percent" max={100} value={defaults.feePct} disabled={!canGlobal} onChange={(feePct) => setDefaults((d) => ({ ...d, feePct }))} />
                       {/* Franchise: what royalty and territory leave, so the three always make 100%. */}
-                      <FranchiseShareField label="Franchise (%)" royaltyPct={defaults.royaltyPct} territoryPct={defaults.feePct} />
+                      <FranchiseShareField label="Franchise (%)" royaltyPct={defaults.royaltyPct} territoryPct={defaults.feePct} disabled={!canGlobal} />
+                      {/* Bill due date: the payment-terms days, worded from the bill date. Sets each bill's due date. */}
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography sx={{ fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600, mb: 0.75 }}>Bill due date</Typography>
+                        <TextField
+                          select
+                          fullWidth
+                          size="small"
+                          value={String(dueDaysDraft)}
+                          disabled={!canGlobal}
+                          onChange={(e) => setDueDaysDraft(Number(e.target.value))}
+                          slotProps={{ select: { SelectDisplayProps: { 'aria-label': 'Default bill due date' } } }}
+                          sx={FORM_FIELD_SX}
+                        >
+                          {TERMS_OPTIONS.map((d) => (
+                            <MenuItem key={d} value={String(d)} sx={{ fontSize: 13 }}>
+                              {billDueLabelFor(d)}
+                            </MenuItem>
+                          ))}
+                        </TextField>
+                      </Box>
                     </Box>
                     {defaultsTooHigh && (
                       <Typography sx={{ mt: 1, fontSize: 12, color: colors.red }}>The royalty and territory percentages together cannot exceed 100%.</Typography>
@@ -605,9 +632,9 @@ export default function SettingsPage() {
         onChange={setDrawer}
         onClose={() => setDrawer(null)}
         onSave={(d) => {
-          const { termsDays: days, vendorCode: code, ...override } = d;
+          const { billDueDays: dueDays, vendorCode: code, ...override } = d;
           upsertFeeOverride({ ...override, territory: override.territory || undefined });
-          if (days !== undefined) setFranchiseTerms(d.franchiseId, days);
+          if (dueDays !== undefined) setFranchiseBillDue(d.franchiseId, dueDays);
           const f = franchises.find((x) => x.id === d.franchiseId);
           if (f && code !== undefined) {
             // The franchise's own vendor clears the choice; another franchise's vendor is kept on it.

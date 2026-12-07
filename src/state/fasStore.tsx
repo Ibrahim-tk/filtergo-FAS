@@ -36,7 +36,7 @@ import type {
 import { computePayable, invoiceGross, round2 } from '../utils/payable';
 import { useAuth } from './auth';
 import { billInvoiceIds } from '../utils/bills';
-import { billVendorCode, nextBillNumber, numberBills } from '../utils/qboBill';
+import { DEFAULT_BILL_DUE_DAYS, billDueDate, billVendorCode, nextBillNumber, numberBills } from '../utils/qboBill';
 import { standardPreset } from '../utils/preset';
 import { defaultRolePermissions, type RolePermissions } from '../components/fas/RolePermissions';
 import { isOtherFranchise } from '../utils/other';
@@ -99,6 +99,10 @@ type FasActions = {
   removeFeeOverride: (id: string) => void;
   /** A franchise's payment terms in days (Net 10 when never set). */
   setFranchiseTerms: (franchiseId: string, days: number) => void;
+  setFranchiseBillDue: (franchiseId: string, days: number) => void;
+  /** Global bill due date: days after the bill date, for franchises without their own. */
+  defaultBillDueDays: number;
+  setDefaultBillDueDays: (days: number) => void;
   /** The vendor a franchise's bills are made out to; undefined goes back to the franchise's own. */
   setFranchiseVendor: (franchiseId: string, vendor: Vendor | undefined) => void;
   setProfile: (profile: UserProfile) => void;
@@ -199,15 +203,59 @@ function seedPaidOut(bills: Bill[]): Bill[] {
     groups.set(key, [...(groups.get(key) ?? []), b]);
   }
   const paid = new Map<string, string>();
-  for (const list of groups.values()) {
+  for (const [key, list] of groups) {
     const planned = list.find((b) => b.installment)?.installment?.count ?? 1;
     const last = list.map((b) => b.billDate).sort().at(-1)!;
     if (list.length < planned || list.some((b) => b.status !== 'synced') || last > cutoff) continue;
+    // About 1 in 6 older bills hasn't been paid yet: still awaiting approval, or approved and now overdue (seedPaymentFlow).
+    if (hashOf(key) % 6 === 0) continue;
     // Paid out roughly three weeks after the last bill, never in the future.
     const paidOn = addDays(last, 24) < today ? addDays(last, 24) : addDays(today, -1);
     list.forEach((b) => paid.set(b.id, paidOn));
   }
   return bills.map((b) => (paid.has(b.id) ? { ...b, paidOn: paid.get(b.id) } : b));
+}
+
+/**
+ * Demo data: where each unpaid bill stands in the approve → pay flow, so the payment states mix the way they would
+ * in real use rather than every unpaid bill sitting in approval. Only bills synced to QuickBooks move on; the rules:
+ * - Billed in the last 2 days: still awaiting approval.
+ * - Not yet due: about 6 in 10 are approved a day or two after the bill date (ready to pay); about 2 in 10 of those
+ *   single-invoice bills were then paid early, the day after approval and never after today. The rest wait.
+ * - Past due: up to 3 per franchise (oldest first) were approved but not paid, so they are overdue; the rest are
+ *   still awaiting approval, so they can't be overdue yet.
+ * Deterministic (hashed by bill ID), so reloads show the same data.
+ */
+function seedPaymentFlow(bills: Bill[], franchises: Franchise[]): Bill[] {
+  const today = new Date().toISOString().slice(0, 10);
+  const byId = new Map(franchises.map((f) => [f.id, f]));
+  const groupSize = new Map<string, number>();
+  for (const b of bills) {
+    const key = billInvoiceIds(b).join('|');
+    groupSize.set(key, (groupSize.get(key) ?? 0) + 1);
+  }
+  const overdueCount = new Map<string, number>();
+  const next = new Map<string, Pick<Bill, 'approvedOn' | 'paidOn'>>();
+  const candidates = bills
+    .filter((b) => !b.paidOn && !b.approvedOn && b.status === 'synced')
+    .sort((a, b) => a.billDate.localeCompare(b.billDate) || a.id.localeCompare(b.id, undefined, { numeric: true }));
+  for (const b of candidates) {
+    const h = hashOf(b.id);
+    const approvedOn = [addDays(b.billDate, 1 + (h % 2)), today].sort()[0];
+    if (billDueDate(b, byId.get(b.franchiseId)) < today) {
+      const n = overdueCount.get(b.franchiseId) ?? 0;
+      if (n < 3) {
+        overdueCount.set(b.franchiseId, n + 1);
+        next.set(b.id, { approvedOn });
+      }
+      continue;
+    }
+    if (b.billDate > addDays(today, -2) || h % 10 >= 6) continue;
+    const single = (groupSize.get(billInvoiceIds(b).join('|')) ?? 1) === 1;
+    const paidOn = addDays(approvedOn, 1);
+    next.set(b.id, single && h % 10 < 2 && paidOn <= today ? { approvedOn, paidOn } : { approvedOn });
+  }
+  return bills.map((b) => (next.has(b.id) ? { ...b, ...next.get(b.id) } : b));
 }
 
 /**
@@ -297,45 +345,11 @@ function addDays(iso: string, days: number) {
   return dt.toISOString().slice(0, 10);
 }
 
-/**
- * Demo data: the source report has one bill per invoice. Split roughly one in four of the
- * larger invoices into 2–3 monthly installments so the ledger shows invoices paid out
- * over several bills, including plans whose later installments aren't billed yet.
- */
-function seedInstallments(bills: Bill[]): Bill[] {
-  const today = new Date().toISOString().slice(0, 10);
-  const out: Bill[] = [];
-  for (const b of bills) {
-    const h = hashOf(b.invoiceId);
-    if (b.gross < 40 || h % 4 !== 0) {
-      out.push(b);
-      continue;
-    }
-    const count = h % 2 === 0 ? 3 : 2;
-    const planTotal = { gross: b.gross, royalty: b.royalty, fees: b.fees, amount: b.amount };
-    const part = (v: number, i: number) =>
-      i < count ? round2(v / count) : round2(v - round2(v / count) * (count - 1));
-    for (let i = 1; i <= count; i += 1) {
-      const billDate = addDays(b.billDate, 30 * (i - 1));
-      if (i > 1 && billDate > today) break;
-      out.push({
-        ...b,
-        id: i === 1 ? b.id : `${b.id}-i${i}`,
-        gross: part(b.gross, i),
-        royalty: part(b.royalty, i),
-        fees: part(b.fees, i),
-        amount: part(b.amount, i),
-        billDate,
-        installment: { index: i, count, planTotal },
-      });
-    }
-  }
-  return out;
-}
 
 /**
- * Demo data: every source bill covers one invoice. Combine a few neighbouring single bills of
- * the same franchise into one bill over 2–3 invoices, so the ledger has bills shared by invoices.
+ * Demo data: every source bill covers one invoice. Like a regular payout run, most of a franchise's single-invoice
+ * bills are combined, in date order, into one bill over 8–15 neighbouring invoices; about 1 in 15 stays on its own.
+ * Each invoice is on exactly one bill (the source has one bill per invoice; nothing splits it).
  */
 function seedCombined(bills: Bill[]): Bill[] {
   const byFranchise = new Map<string, Bill[]>();
@@ -346,10 +360,10 @@ function seedCombined(bills: Bill[]): Bill[] {
     const sorted = [...list].sort((a, b) => a.billDate.localeCompare(b.billDate) || a.id.localeCompare(b.id));
     for (let i = 0; i < sorted.length; i += 1) {
       const h = hashOf(sorted[i].invoiceId);
-      if (h % 9 !== 0) continue;
-      const size = h % 2 === 0 ? 3 : 2;
-      const part = sorted.slice(i, i + size);
-      if (part.length < size) break;
+      if (h % 15 === 0) continue;
+      const part = sorted.slice(i, i + 8 + (h % 8));
+      if (part.length < 2) break;
+      const size = part.length;
       const last = part[part.length - 1];
       const companyIds = [...new Set(part.map((b) => b.companyId))];
       merged.set(part[0].id, {
@@ -359,6 +373,7 @@ function seedCombined(bills: Bill[]): Bill[] {
         gross: round2(part.reduce((t, b) => t + b.gross, 0)),
         royalty: round2(part.reduce((t, b) => t + b.royalty, 0)),
         fees: round2(part.reduce((t, b) => t + b.fees, 0)),
+        ...(part.some((b) => b.service) && { service: round2(part.reduce((t, b) => t + (b.service ?? 0), 0)) }),
         amount: round2(part.reduce((t, b) => t + b.amount, 0)),
         billDate: last.billDate,
         payDate: last.payDate,
@@ -406,14 +421,20 @@ function nextId(prefix: string) {
 }
 
 export function FasProvider({ children }: { children: ReactNode }) {
-  const [franchises, setFranchises] = useState(seedFranchises);
+  const [rawFranchises, setFranchises] = useState(seedFranchises);
+  const [defaultBillDueDays, setDefaultBillDueDays] = useState(DEFAULT_BILL_DUE_DAYS);
+  /** Franchises as the app sees them: one without its own bill due date follows the global one. */
+  const franchises = useMemo(
+    () => rawFranchises.map((f) => (f.billDueDays === undefined ? { ...f, billDueDays: defaultBillDueDays } : f)),
+    [rawFranchises, defaultBillDueDays],
+  );
   const [companies] = useState(seedCompanies);
   // Invoice numbers are displayed (and exported) in uppercase everywhere.
   const [invoices, setInvoices] = useState(() =>
     // Shown as INV_123456 (the anonymized source uses a dm_ prefix).
     seedToday(seedInvoices.map(shiftInvoice)).map((inv) => withSalesTax({ ...inv, number: inv.number.toUpperCase().replace(/^DM_/, 'INV_') }, seedFranchises)),
   );
-  const [bills, setBills] = useState(() => numberSeedBills(seedPaidOut(seedApprovalQueue(renumberSeedBills(seedCombined(seedInstallments(seedBills.map(shiftBill))), seedFranchises))), seedFranchises));
+  const [bills, setBills] = useState(() => numberSeedBills(seedPaymentFlow(seedPaidOut(seedApprovalQueue(renumberSeedBills(seedCombined(seedBills.map(shiftBill)), seedFranchises))), seedFranchises), seedFranchises));
   const [feeDefaults, setFeeDefaultsState] = useState(seedFeeDefaults);
   const [billSchedule, setBillSchedule] = useState<BillSchedule>(() => ({
     occurrence: 'weekly',
@@ -872,7 +893,8 @@ export function FasProvider({ children }: { children: ReactNode }) {
           ? feeOverrides.find((o) => o.franchiseId === override.franchiseId && isFranchiseLevel(o, franchises))
           : undefined;
       const franchise = franchises.find((f) => f.id === override.franchiseId);
-      const scope = `${franchise?.name ?? override.franchiseId}${override.territory ? ` / ${override.territory}` : ''}`;
+      // The audit log names just the franchise, never its location.
+      const scope = franchise?.name ?? override.franchiseId;
       const before = existing
         ? { royaltyPct: existing.royaltyPct, feePct: existing.feePct }
         : { royaltyPct: feeDefaults.royaltyPct, feePct: feeDefaults.feePct };
@@ -906,6 +928,9 @@ export function FasProvider({ children }: { children: ReactNode }) {
   const setFranchiseTerms = useCallback((franchiseId: string, days: number) => {
     setFranchises((prev) => prev.map((f) => (f.id === franchiseId ? { ...f, termsDays: days } : f)));
   }, []);
+  const setFranchiseBillDue = useCallback((franchiseId: string, days: number) => {
+    setFranchises((prev) => prev.map((f) => (f.id === franchiseId ? { ...f, billDueDays: days } : f)));
+  }, []);
   const setFranchiseVendor = useCallback((franchiseId: string, vendor: Vendor | undefined) => {
     setFranchises((prev) => prev.map((f) => (f.id === franchiseId ? { ...f, vendor } : f)));
   }, []);
@@ -922,6 +947,8 @@ export function FasProvider({ children }: { children: ReactNode }) {
   const value = useMemo<FasContextValue>(
     () => ({
       franchises,
+      defaultBillDueDays,
+      setDefaultBillDueDays,
       companies,
       invoices,
       bills,
@@ -954,6 +981,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       upsertFeeOverride,
       removeFeeOverride,
       setFranchiseTerms,
+      setFranchiseBillDue,
       setFranchiseVendor,
       setProfile: setProfileState,
       setSettingsAccess,
@@ -965,6 +993,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
     }),
     [
       franchises,
+      defaultBillDueDays,
       companies,
       invoices,
       bills,
@@ -997,6 +1026,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       upsertFeeOverride,
       removeFeeOverride,
       setFranchiseTerms,
+      setFranchiseBillDue,
       setFranchiseVendor,
       franchiseName,
       companyName,

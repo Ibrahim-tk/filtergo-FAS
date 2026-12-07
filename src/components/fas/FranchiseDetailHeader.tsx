@@ -395,18 +395,27 @@ export function FranchiseDetailHeader({
   const polished = usePolish();
 
   if (statsOnly) {
+    // One row on wide screens, however many stats there are.
+    const statCount = Array.isArray(statCells) ? statCells.length : 4;
     return (
       <Box
         sx={{
           flexShrink: 0,
           display: 'grid',
-          gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))', lg: 'repeat(8, minmax(0, 1fr))' },
+          gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))', lg: `repeat(${statCount}, minmax(0, 1fr))` },
           rowGap: { xs: 1, lg: 0 },
-          px: { xs: gutter, lg: 0 },
           py: { xs: 1.5, lg: 0 },
           bgcolor: colors.rowHover,
           borderBottom: `1px solid ${colors.line}`,
-          '& > *': { py: { lg: 2 } },
+          // Each stat: 32px in from both sides, the dot just left of its label and value.
+          '& > *': {
+            py: { lg: 2 },
+            px: '32px',
+            gridTemplateColumns: 'auto minmax(0, 1fr)',
+            columnGap: '12px',
+            '& > :first-of-type': { justifyContent: 'flex-start' },
+            '& > :last-of-type': { pr: 0 },
+          },
           '& > :first-of-type::before': { display: { lg: 'none' } },
         }}
       >

@@ -5,6 +5,7 @@ import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
+import Divider from '@mui/material/Divider';
 import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
 import Snackbar from '@mui/material/Snackbar';
@@ -72,8 +73,8 @@ import { FranchiseMenu } from '../components/fas/FranchiseMenu';
 import { CreateBillPanel } from '../components/fas/CreateBillPanel';
 import AddRounded from '@mui/icons-material/AddRounded';
 
-/** 'approvals' is the accountant's Pending approvals tab: bills still waiting on approval. */
-type WorkspaceTab = 'approvals' | 'invoices' | 'bills' | 'reports';
+type WorkspaceTab = 'invoices' | 'bills' | 'reports';
+const TAB_LABEL: Record<WorkspaceTab, string> = { invoices: 'Invoices', bills: 'Bills', reports: 'Reports' };
 
 /** Header "Create bill" button is temporarily hidden; set to true to show it again. */
 const SHOW_CREATE_BILL = false;
@@ -123,7 +124,7 @@ function FasWorkspace() {
 
   /**
    * Accountant (Scott): the page header holds the franchise (or "Select a franchise" until one is picked), payment
-   * stats run in one row, and the tabs are Pending approvals, Invoices and Bills.
+   * stats run in one row, and the tabs are Bills (view only, with payment status) and Invoices.
    */
   const payments = useRole() === 'accountant';
   // Optional deep link from the dashboard: ?franchise=<id>&tab=invoices|bills. Without them nothing changes.
@@ -132,7 +133,7 @@ function FasWorkspace() {
     if (fromUrl && pageFranchises.some((f) => f.id === fromUrl)) return fromUrl;
     return franchises[0]?.id ?? '';
   });
-  const [tabState, setTab] = useState<WorkspaceTab>(() => (searchParams.get('tab') === 'bills' ? 'bills' : payments ? 'approvals' : 'invoices'));
+  const [tabState, setTab] = useState<WorkspaceTab>(() => (searchParams.get('tab') === 'bills' || payments ? 'bills' : 'invoices'));
   /** Layout E only: no Reports tab; landing on E from Reports shows Invoices. */
   const showReportsTab = layoutChoice !== 'e';
   // Settings → Roles & permissions: which tabs open, and which actions show.
@@ -140,18 +141,13 @@ function FasWorkspace() {
   const canCreateBill = can('bills.records', 'create');
   const canUpdateBill = can('bills.records', 'update');
   const canDeleteBill = can('bills.records', 'delete');
-  const canApprove = can('bills.approval', 'update');
-  const canPay = can('payments', 'create');
+  // The accountant's bills are view only: no approving or paying from FAS.
+  const canApprove = !payments && can('bills.approval', 'update');
+  const canPay = !payments && can('payments', 'create');
   const canEditInvoice = can('invoices', 'update');
   const tabOpen = (t: WorkspaceTab) =>
-    t === 'approvals'
-      ? payments && can('bills.approval')
-      : t === 'invoices'
-        ? can('invoices')
-        : t === 'bills'
-          ? can('bills')
-          : !payments && showReportsTab && can('reports');
-  const tab: WorkspaceTab = tabOpen(tabState) ? tabState : ((['approvals', 'invoices', 'bills', 'reports'] as const).find(tabOpen) ?? 'invoices');
+    t === 'invoices' ? can('invoices') : t === 'bills' ? can('bills') : !payments && showReportsTab && can('reports');
+  const tab: WorkspaceTab = tabOpen(tabState) ? tabState : ((['invoices', 'bills', 'reports'] as const).find(tabOpen) ?? 'invoices');
   const [invoiceSelectedIds, setInvoiceSelectedIds] = useState<Set<string>>(new Set());
   const [billSelectedIds, setBillSelectedIds] = useState<Set<string>>(new Set());
   const [drawerInvoiceId, setDrawerInvoiceId] = useState<string | null>(null);
@@ -250,7 +246,7 @@ function FasWorkspace() {
     if (!filterTablesByPeriod) return franchiseBills;
     return franchiseBills.filter((b) => activeRange.contains(b.billDate));
   }, [filterTablesByPeriod, franchiseBills, activeRange]);
-  /** Pending approvals tab: the franchise's bills still waiting on approval, whatever the dates. */
+  /** The franchise's bills still waiting on approval, whatever the dates (the accountant's Awaiting approval stat). */
   const pendingBills = useMemo(() => franchiseBills.filter((b) => approvalOf(b) === 'pending'), [franchiseBills]);
   /** Layout E header: counts, open receivables (all unpaid invoices) and open balance (paid, not yet billed) for the period. */
   const eStats = useMemo(() => {
@@ -332,31 +328,33 @@ function FasWorkspace() {
   );
   const dueDateOf = useCallback((b: Bill) => billDueDate(b, franchiseOf(b.franchiseId)), [franchiseOf]);
   /**
-   * Payments stats (accountant), for the selected franchise. Counts: bills, paid and unpaid follow the selected dates
-   * (by bill date, like the Bills table); awaiting approval is every pending bill. Amounts: paid out in the selected
-   * dates (by paid date); ready to pay, overdue and the ending balance (everything not yet paid) as of today.
+   * Payments stats (accountant), for the selected franchise. Counts: paid and unpaid follow the selected dates
+   * (by bill date, like the Bills table); overdue and awaiting approval cover every bill as of today. Amounts: overdue
+   * and the ending balance (everything not yet paid), as of today.
    */
   const payStats = useMemo(() => {
     const today = todayIso();
-    const t = { bills: sheetBills.length, paidBills: 0, unpaidBills: 0, awaitingCount: pendingBills.length, paid: 0, ready: 0, overdue: 0, balance: 0 };
+    const t = { paidBills: 0, unpaidBills: 0, overdueCount: 0, awaitingCount: pendingBills.length, overdue: 0, balance: 0 };
     for (const b of sheetBills) {
       if (b.paidOn) t.paidBills += 1;
       else t.unpaidBills += 1;
     }
     for (const b of franchiseBills) {
       const s = paymentStatusOf(b, dueDateOf(b), today);
-      if (s === 'paid') {
-        if (activeRange.contains(b.paidOn)) t.paid += b.amount;
-        continue;
-      }
+      if (s === 'paid') continue;
       t.balance += b.amount;
-      if (s === 'overdue') t.overdue += b.amount;
-      else if (s === 'ready') t.ready += b.amount;
+      if (s === 'overdue') {
+        t.overdue += b.amount;
+        t.overdueCount += 1;
+      }
     }
-    return { ...t, paid: round2(t.paid), ready: round2(t.ready), overdue: round2(t.overdue), balance: round2(t.balance) };
-  }, [sheetBills, pendingBills, franchiseBills, dueDateOf, activeRange]);
-  /** Accountant: the page header's left side, the picked franchise with its details tooltip, or a prompt to pick one. */
-  const payHeaderTitle = selectedFranchise ? (
+    return { ...t, overdue: round2(t.overdue), balance: round2(t.balance) };
+  }, [sheetBills, pendingBills, franchiseBills, dueDateOf]);
+  /**
+   * Accountant: the page header's left side, full width: the picked franchise with its details tooltip (or a prompt
+   * to pick one) at the start, the franchise dropdown at the end. The date filters and Export sit right of a divider.
+   */
+  const payHeaderFranchise = selectedFranchise ? (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
       <Box sx={{ minWidth: 0 }}>
         <Typography sx={{ fontSize: 20, fontWeight: 700, color: colors.ink, letterSpacing: '-0.02em', lineHeight: 1.3 }} noWrap>
@@ -377,6 +375,12 @@ function FasWorkspace() {
     </Box>
   ) : (
     'Select a franchise'
+  );
+  const payHeaderTitle = (
+    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, minWidth: 0 }}>
+      <Box sx={{ minWidth: 0 }}>{payHeaderFranchise}</Box>
+      <FranchiseMenu franchises={pageFranchises} value={selectedFranchiseId} onChange={(id) => selectFranchise(id)} />
+    </Box>
   );
   /** Downloads bills in QuickBooks' bill import format (layout E). */
   const exportQbo = (list: Bill[]) => {
@@ -548,7 +552,7 @@ function FasWorkspace() {
   });
 
   const bulkCount =
-    tab === 'invoices' ? invoiceSelectedIds.size : tab === 'bills' || tab === 'approvals' ? billSelectedIds.size : 0;
+    tab === 'invoices' ? invoiceSelectedIds.size : tab === 'bills' ? billSelectedIds.size : 0;
 
   /** Header Export menu (layout E: just Invoices and Bills, Bills in QuickBooks' import columns). */
   const exportMenu = (
@@ -587,6 +591,9 @@ function FasWorkspace() {
             <>
             {/* Layout E: period, then Export just left of the franchise menu at the far right. */}
             {/* Layout E: ‹ date › stepper with All / Today / This month; it sets the range used everywhere. */}
+            {/* Full header height: cancels the header's 12px top and bottom padding. 32px either side: 16px header gap
+                plus 16px on the left, 24px plus the actions' 8px gap on the right. */}
+            {payments && <Divider orientation="vertical" flexItem sx={{ ml: '16px', mr: '24px', my: -1.5, borderColor: colors.line }} />}
             {layoutE && <PeriodNavigator onChange={changeCustomPeriod} />}
             {variant === 'c' && !layoutE && (
               <StatPeriodSegments
@@ -598,7 +605,7 @@ function FasWorkspace() {
               />
             )}
             {exportMenu}
-            {franchiseInHeader && <FranchiseMenu franchises={pageFranchises} value={selectedFranchiseId} onChange={selectFranchise} />}
+            {franchiseInHeader && !payments && <FranchiseMenu franchises={pageFranchises} value={selectedFranchiseId} onChange={selectFranchise} />}
             {/* Create bill: temporarily hidden (SHOW_CREATE_BILL). */}
             {SHOW_CREATE_BILL && layoutE && selectedFranchise && canCreateBill && (
               <Button
@@ -739,13 +746,6 @@ function FasWorkspace() {
                       payments
                         ? [
                             <Kpi
-                              key="bills"
-                              dotColumn={colors.ink500}
-                              info="Total bills in the selected dates."
-                              status="Bills"
-                              value={String(payStats.bills)}
-                            />,
-                            <Kpi
                               key="paidBills"
                               dotColumn={colors.green}
                               info="Bills in the selected dates that have been paid to the franchise."
@@ -760,6 +760,13 @@ function FasWorkspace() {
                               value={String(payStats.unpaidBills)}
                             />,
                             <Kpi
+                              key="overdueBills"
+                              dotColumn={colors.red}
+                              info="Approved bills past their due date that haven't been paid, across all dates."
+                              status="Overdue bills"
+                              value={String(payStats.overdueCount)}
+                            />,
+                            <Kpi
                               key="awaiting"
                               dotColumn={colors.purple}
                               info="Bills that still need approval before they can be paid, across all dates."
@@ -767,24 +774,10 @@ function FasWorkspace() {
                               value={String(payStats.awaitingCount)}
                             />,
                             <Kpi
-                              key="paidOut"
-                              dotColumn={colors.green}
-                              info="Amount paid to the franchise in the selected dates."
-                              status="Paid out"
-                              value={formatMoney(payStats.paid)}
-                            />,
-                            <Kpi
-                              key="ready"
-                              dotColumn={colors.blue}
-                              info="Approved bills that are not yet due and haven't been paid, across all dates."
-                              status="Ready to pay"
-                              value={formatMoney(payStats.ready)}
-                            />,
-                            <Kpi
                               key="overdue"
                               dotColumn={colors.red}
-                              info="Approved bills past their due date that haven't been paid, across all dates."
-                              status="Overdue"
+                              info="The total owed on approved bills past their due date that haven't been paid, across all dates."
+                              status="Overdue amount"
                               value={formatMoney(payStats.overdue)}
                             />,
                             <Kpi
@@ -903,8 +896,6 @@ function FasWorkspace() {
                       value={tab}
                       onChange={(_, v) => {
                         setTab(v as WorkspaceTab);
-                        // Pending approvals and Bills share the bill selection; don't carry it to rows the other tab hides.
-                        if (payments) setBillSelectedIds(new Set());
                         setDrawerInvoiceId(null);
                         setDrawerBillId(null);
                         setDrawerGroupKey(null);
@@ -935,12 +926,10 @@ function FasWorkspace() {
                         },
                       }}
                     >
-                      {[
-                        tabOpen('approvals') && <Tab key="approvals" value="approvals" label="Pending approvals" disableRipple />,
-                        tabOpen('invoices') && <Tab key="invoices" value="invoices" label="Invoices" disableRipple />,
-                        tabOpen('bills') && <Tab key="bills" value="bills" label="Bills" disableRipple />,
-                        tabOpen('reports') && <Tab key="reports" value="reports" label="Reports" disableRipple />,
-                      ]}
+                      {/* Accountant: Bills, Invoices. Everyone else: Invoices, Bills, Reports. */}
+                      {(payments ? (['bills', 'invoices'] as const) : (['invoices', 'bills', 'reports'] as const)).map(
+                        (t) => tabOpen(t) && <Tab key={t} value={t} label={TAB_LABEL[t]} disableRipple />,
+                      )}
                     </Tabs>
                   </Box>
 
@@ -990,10 +979,11 @@ function FasWorkspace() {
                       />
                     )}
 
-                    {(tab === 'bills' || tab === 'approvals') && variant === 'c' && (
+                    {tab === 'bills' && variant === 'c' && (
                       <BillSheetTable
                         key={`${selectedFranchise.id}:${tab}`}
-                        bills={tab === 'approvals' ? pendingBills : sheetBills}
+                        bills={sheetBills}
+                        paymentView={payments ? 'franchise' : undefined}
                         franchiseName={franchiseName}
                         layoutE={layoutE}
                         feeless={isOther}

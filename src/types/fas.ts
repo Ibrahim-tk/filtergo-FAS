@@ -49,6 +49,8 @@ export type Franchise = {
   vendorName?: string;
   /** Payment terms in days (Net 10 when absent). */
   termsDays?: number;
+  /** Bill due date: days after the bill date (10 when absent). Sets each bill's due date. */
+  billDueDays?: number;
   /**
    * The QuickBooks vendor its bills are made out to, when it isn't the franchise's own (one owner holding several
    * franchises: each franchise is still billed on its own, every bill in the owner's vendor name).

@@ -36,7 +36,9 @@ import { CellLink } from './CellLink';
 import { INLINE_EDIT_SX } from './inlineEdit';
 import { AccountSelect } from './AccountSelect';
 import { FittedPages, InvoiceDocument } from './InvoiceDocument';
-import { APPROVAL_META_E, PAYOUT_META, PAYOUT_META_E, approvalOf } from './sheetFormat';
+import { APPROVAL_META_E, PAYOUT_META, PAYOUT_META_E, approvalOf, daysBetween, paymentStatusOf } from './sheetFormat';
+import { useRole } from '../../state/auth';
+import { todayIso } from '../../utils/period';
 import {
   TERMS_OPTIONS,
   accountOptions,
@@ -356,6 +358,12 @@ function BillHeaderB({
   const { totals } = billLines(bill, invoices, f);
   const approval = APPROVAL_META_E[approvalOf(bill)];
   const payout = PAYOUT_META_E[bill.paidOn ? 'paid' : 'unpaid'];
+  // The accountant's Bills table says "Bill approval" and "Payment status" (Paid, Unpaid or Overdue with how long ago);
+  // his bill panel says the same, so a bill reads alike in the row and when opened.
+  const payments = useRole() === 'accountant';
+  const due = billDueDate(bill, franchise);
+  const overdue = payments && !edit && paymentStatusOf(bill, due, todayIso()) === 'overdue';
+  const overdueDays = overdue ? daysBetween(due, todayIso()) : 0;
   const caps = { fontSize: 12, fontWeight: 500, color: colors.ink600, lineHeight: '16px' } as const;
   const ref = (label: string, value: ReactNode, strong?: boolean) => (
     <Box sx={{ display: 'contents' }}>
@@ -454,13 +462,22 @@ function BillHeaderB({
               billPayWithin(bill, franchise)
             ),
           )}
-          {ref('Approval', <StatusChip tone={approval.tone} label={approval.label} />)}
+          {ref(payments ? 'Bill approval' : 'Approval', <StatusChip tone={approval.tone} label={approval.label} />)}
           {ref(
-            'Bill status',
-            <>
-              <StatusChip tone={payout.tone} label={payout.label} />
-              {bill.paidOn && formatDate(bill.paidOn)}
-            </>,
+            payments ? 'Payment status' : 'Bill status',
+            overdue ? (
+              <>
+                <StatusChip tone="error" label="Overdue" />
+                <Box component="span" sx={{ fontSize: 12, fontWeight: 400, color: colors.ink500 }}>
+                  {overdueDays} {overdueDays === 1 ? 'day' : 'days'} ago
+                </Box>
+              </>
+            ) : (
+              <>
+                <StatusChip tone={payout.tone} label={payout.label} />
+                {bill.paidOn && formatDate(bill.paidOn)}
+              </>
+            ),
           )}
         </Box>
       </Box>
@@ -1524,10 +1541,11 @@ export function BillReviewDrawer({
               )}
               {/* Secondary actions sit at the bottom right, away from Approve in the header. */}
               {/* Layout D: right edge matches the content (24px gutter + 8px scrollbar lane); 16px above, 24px below like the sides. */}
-              {/* Layout E: the bar only holds "Approve bill", so an approved bill has no bar at all. */}
+              {/* Layout E: the bar only holds "Approve bill", so an approved bill has no bar at all, and neither does a
+                  pending one for someone who can't approve (the header already shows its approval). */}
               <Box
                 sx={{
-                  display: layoutE && approvalOf(bill) === 'approved' ? 'none' : 'flex',
+                  display: layoutE && (approvalOf(bill) === 'approved' || !onApprove) ? 'none' : 'flex',
                   justifyContent: 'flex-end',
                   alignItems: 'center',
                   gap: 1,

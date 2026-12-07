@@ -10,6 +10,8 @@ import { isOtherFranchise } from './other';
 
 /** Default payment terms when a franchise has none of its own. */
 export const DEFAULT_TERMS_DAYS = 10;
+/** Bill due date when a franchise sets none: 10 days after the bill date. */
+export const DEFAULT_BILL_DUE_DAYS = 10;
 
 /** "FA0012" → "00012": the franchise's number, padded to five digits. */
 export function franchiseDigits(f: Pick<Franchise, 'id' | 'name'>): string {
@@ -86,8 +88,9 @@ export function qboBillNumber(b: Partial<Pick<Bill, 'number'>>): string {
   return b.number ?? '—';
 }
 
-export function termsDays(f?: Pick<Franchise, 'termsDays'>): number {
-  return f?.termsDays ?? DEFAULT_TERMS_DAYS;
+/** The franchise's terms in days: its Bill due date (which replaced the separate payment terms). */
+export function termsDays(f?: Partial<Pick<Franchise, 'termsDays' | 'billDueDays'>>): number {
+  return f?.billDueDays ?? f?.termsDays ?? DEFAULT_TERMS_DAYS;
 }
 
 /** "Net 10". */
@@ -101,9 +104,17 @@ export function addDaysIso(iso: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
-/** The due date set in Create bill, else the bill date plus the franchise's terms. */
-export function billDueDate(b: Pick<Bill, 'billDate'> & Partial<Pick<Bill, 'qbo'>>, f?: Pick<Franchise, 'termsDays'>): string {
-  return b.qbo?.dueDate ?? addDaysIso(b.billDate, termsDays(f));
+/** Days after the bill date that a franchise's bills fall due (franchise configuration → Bill due date). */
+export function billDueDays(f?: Pick<Franchise, 'billDueDays'>): number {
+  return f?.billDueDays ?? DEFAULT_BILL_DUE_DAYS;
+}
+
+/** "10 days after bill date": the Bill due date options, the payment-terms days worded from the bill date. */
+export const billDueLabelFor = (days: number) => (days === 0 ? 'On bill date' : `${days} days after bill date`);
+
+/** The due date set in Create bill, else the bill date plus the franchise's bill due date. */
+export function billDueDate(b: Pick<Bill, 'billDate'> & Partial<Pick<Bill, 'qbo'>>, f?: Pick<Franchise, 'billDueDays'>): string {
+  return b.qbo?.dueDate ?? addDaysIso(b.billDate, billDueDays(f));
 }
 
 /** "Net 10": the bill's own terms when set in Create bill, else the franchise's. */
