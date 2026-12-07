@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
-import { colors } from '../../theme/tokens';
+import { colors, transition } from '../../theme/tokens';
+import { SegmentPill } from '../ui/SegmentPill';
 import { periodWindow, todayIso, type DateRange } from '../../utils/period';
 import { DateRangeField } from './DateRangeField';
 
@@ -30,7 +31,7 @@ export function PeriodNavigator({ onChange }: { onChange: (range: DateRange | nu
     return !!range && range.from === w.from && range.to === w.to;
   };
 
-  const box = { display: 'flex', alignItems: 'center', height: 36, p: '2px', gap: '2px', borderRadius: '8px', border: `1px solid ${colors.line}`, bgcolor: colors.paper };
+  const box = { position: 'relative', display: 'flex', alignItems: 'center', height: 36, p: '2px', gap: '2px', borderRadius: '8px', border: `1px solid ${colors.line}`, bgcolor: colors.paper };
   const segment = (on: boolean) => ({
     height: 30,
     px: 2,
@@ -39,10 +40,13 @@ export function PeriodNavigator({ onChange }: { onChange: (range: DateRange | nu
     fontWeight: 500,
     fontFamily: 'inherit',
     whiteSpace: 'nowrap',
+    // The green fill is the sliding SegmentPill behind the options, so a new pick glides across.
+    position: 'relative',
+    zIndex: 1,
     color: on ? colors.paper : colors.ink700,
-    bgcolor: on ? colors.green : 'transparent',
-    transition: 'background-color 120ms ease, color 120ms ease',
-    '&:hover': { color: on ? colors.paper : colors.ink, bgcolor: on ? colors.green : colors.surface },
+    bgcolor: 'transparent',
+    transition: transition(['background-color', 'color']),
+    '&:hover': { color: on ? colors.paper : colors.ink, bgcolor: on ? 'transparent' : colors.surface },
     '&:focus-visible': { outline: `2px solid ${colors.green}`, outlineOffset: 1 },
   });
 
@@ -50,6 +54,7 @@ export function PeriodNavigator({ onChange }: { onChange: (range: DateRange | nu
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
       <DateRangeField value={range} onChange={setRange} />
       <Box role="radiogroup" aria-label="Period" sx={box}>
+        <SegmentPill color={colors.green} />
         {SEGMENTS.map(([unit, text]) => {
           const on = selected(unit);
           return (

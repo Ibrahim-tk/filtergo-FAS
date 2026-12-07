@@ -87,6 +87,10 @@ type Props = {
   /** Layout E: opens the bill in the Edit bill form (the pencil in the Action column). */
   onEdit?: (billId: string) => void;
   activeId?: string | null;
+  /** Data is on its way: skeleton rows stand in for the bills. */
+  loading?: boolean;
+  /** Bills an action just changed (e.g. approved): their rows glow once. */
+  flashBillIds?: ReadonlySet<string>;
   /**
    * Layout E: by bill, one row per bill with bill date (bold) and bill # (underlined) frozen on the left,
    * invoices as pills with a "+N" pill for combined bills; "Amount" instead of "Gross"; fee columns always offered.
@@ -175,6 +179,8 @@ export function BillSheetTable({
   onApprove,
   onEdit,
   activeId,
+  loading = false,
+  flashBillIds,
   layoutE = false,
   feeless = false,
   toolbarEnd,
@@ -182,7 +188,6 @@ export function BillSheetTable({
   dueDateOf,
   paymentView,
   franchiseName,
-  onMarkPaid,
 }: Props) {
   const polished = usePolish();
   const payoutMeta = layoutE ? PAYOUT_META_E : PAYOUT_META;
@@ -343,6 +348,7 @@ export function BillSheetTable({
                 <Tooltip title={others.join(', ')}>
                   <Box
                     component="span"
+                    className="row-pill"
                     aria-label={`${extra} more invoices: ${others.join(', ')}`}
                     sx={{ display: 'inline-flex', alignItems: 'center', height: 24, px: 1, borderRadius: '999px', bgcolor: colors.surface, color: colors.ink700, fontSize: 12, fontWeight: 600, ...{ fontVariantNumeric: 'tabular-nums' } }}
                   >
@@ -379,7 +385,7 @@ export function BillSheetTable({
       has('royaltyPct') && { id: 'royalty', ...(layoutE ? rateColE('Royalty', pcts('royaltyPct')) : { label: rateLabel('Royalty', pcts('royaltyPct')) }), money: true, value: (l) => l.royalty },
       // Layout E keeps the fee columns available (hidden in Customize when the fee is 0% everywhere).
       (layoutE || has('feePct')) && { id: 'territory', ...(layoutE ? rateColE('Territory', pcts('feePct')) : { label: rateLabel('Territory', pcts('feePct')) }), money: true, defaultVisible: !layoutE || has('feePct'), value: (l) => l.territory },
-      (layoutE || has('serviceFeePct')) && { id: 'service', ...(layoutE ? rateColE('Service', pcts('serviceFeePct')) : { label: rateLabel('Service fee', pcts('serviceFeePct')) }), money: true, defaultVisible: !layoutE || has('serviceFeePct'), value: (l) => l.service },
+      has('serviceFeePct') && { id: 'service', ...(layoutE ? rateColE('Service', pcts('serviceFeePct')) : { label: rateLabel('Service fee', pcts('serviceFeePct')) }), money: true, value: (l) => l.service },
       {
         id: 'payout',
         label: layoutE ? 'Bill status' : 'Payout status',
@@ -561,7 +567,7 @@ export function BillSheetTable({
     const at = rest.findIndex((c) => c.id === 'payout');
     if (payable && at >= 0) rest.splice(at, 0, payable);
     return rest;
-  }, [lines, invoiceRates, view, onApprove, onEdit, polished, layoutE, feeless, payoutMeta, dueDateOf, paymentView, franchiseName, onMarkPaid, onRowClick]);
+  }, [lines, invoiceRates, view, onApprove, onEdit, polished, layoutE, feeless, payoutMeta, dueDateOf, paymentView, onRowClick]);
 
   const groupBy = (
     <Segments
@@ -628,6 +634,8 @@ export function BillSheetTable({
       key={view}
       rows={filtered}
       rowKey={(l) => l.key}
+      loading={loading}
+      flashKeys={flashBillIds?.size ? new Set(filtered.filter((l) => flashBillIds.has(l.bill.id)).map((l) => l.key)) : undefined}
       pinned={pinned}
       columns={columns}
       noun={layoutE && view === 'bill' ? ['bill', 'bills'] : ['line', 'lines']}
@@ -646,7 +654,8 @@ export function BillSheetTable({
             target="_blank"
             rel="noopener noreferrer"
             startIcon={<OpenInNewRounded />}
-            sx={outlineButtonE}
+            // The arrow edges up and out on hover, toward where it goes.
+            sx={{ ...outlineButtonE, '&:hover .MuiButton-startIcon': { transform: 'translate(1px, -1px)' } }}
           >
             View in QBO
           </Button>

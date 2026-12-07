@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
-import Snackbar from '@mui/material/Snackbar';
 import Typography from '@mui/material/Typography';
 import { AppShell } from '../components/layout/AppShell';
 import { WorkspaceBody, WorkspaceShell } from '../components/ui/WorkspaceShell';
@@ -21,6 +20,7 @@ import { billNumber } from '../utils/ledger';
 import { formatMoney } from '../utils/payable';
 import { STAT_PERIOD_LABEL, type StatPeriod } from '../utils/period';
 import { colors } from '../theme/tokens';
+import { useToast } from '../components/ui/Toast';
 
 /**
  * Finance-officer home. The two jobs are reconciling payments (paid invoices → bills → payout)
@@ -34,7 +34,7 @@ export default function DashboardPage() {
   const [period, setPeriod] = useState<StatPeriod>('month');
   const [approveIds, setApproveIds] = useState<string[] | null>(null);
   const canApprove = usePermissions().can('bills.approval', 'update');
-  const [toast, setToast] = useState<string | null>(null);
+  const notify = useToast();
 
   const flow = useMemo(() => pipeline(invoices, bills, period), [invoices, bills, period]);
   const groups = useMemo(() => approvalGroups(bills), [bills]);
@@ -207,12 +207,10 @@ export default function DashboardPage() {
         onConfirm={(ids) => {
           approveBills(ids);
           setApproveIds(null);
-          setToast(`Approved ${ids.length} ${ids.length === 1 ? 'bill' : 'bills'}`);
+          notify(`Approved ${ids.length} ${ids.length === 1 ? 'bill' : 'bills'}`);
         }}
         onClose={() => setApproveIds(null)}
       />
-
-      <Snackbar open={!!toast} autoHideDuration={3000} onClose={() => setToast(null)} message={toast} />
     </AppShell>
   );
 }

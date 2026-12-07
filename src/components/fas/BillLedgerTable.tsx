@@ -18,7 +18,6 @@ import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import ViewColumnOutlined from '@mui/icons-material/ViewColumnOutlined';
 import SearchRounded from '@mui/icons-material/SearchRounded';
-import NorthEastRounded from '@mui/icons-material/NorthEastRounded';
 import DoneRounded from '@mui/icons-material/DoneRounded';
 import { syncBtnSx } from './rowActions';
 import type { Bill, BillStatus } from '../../types/fas';
@@ -280,16 +279,6 @@ export function BillLedgerTable({
               <>
                 <Box component="span" className="bill-link" sx={{ display: 'inline-flex', alignItems: 'center', color: colors.ink, transition: 'color 150ms ease' }}>
                   Bill {idx}
-                  <NorthEastRounded
-                    className="bill-arrow"
-                    sx={{
-                      fontSize: 13,
-                      ml: 0.25,
-                      opacity: 0,
-                      transform: 'translate(-3px, 3px)',
-                      transition: 'opacity 150ms ease, transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1)',
-                    }}
-                  />
                 </Box>
               </>
             ) : (
@@ -387,8 +376,6 @@ export function BillLedgerTable({
                 cursor: b ? 'pointer' : 'default',
                 bgcolor: b && activeId === b.id ? colors.greenSoft : undefined,
                 '&.line-hot .bill-link': { color: colors.green },
-                '&.line-hot .bill-arrow': { opacity: 1, transform: 'translate(0, 0)' },
-                '@media (prefers-reduced-motion: reduce)': { '& .bill-arrow': { transition: 'opacity 150ms ease', transform: 'none' } },
               }}
             >
               {lineCell(id, idx, b, amount, i === rows.length - 1)}

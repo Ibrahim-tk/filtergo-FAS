@@ -11,18 +11,21 @@ import { theme } from './theme';
 import { FasProvider } from './state/fasStore';
 import { AuthProvider } from './state/auth';
 import App from './App';
+import { ToastProvider } from './components/ui/Toast';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <BrowserRouter>
-        <AuthProvider>
-          <FasProvider>
-            <App />
-          </FasProvider>
-        </AuthProvider>
-      </BrowserRouter>
+      <ToastProvider>
+        <BrowserRouter>
+          <AuthProvider>
+            <FasProvider>
+              <App />
+            </FasProvider>
+          </AuthProvider>
+        </BrowserRouter>
+      </ToastProvider>
     </ThemeProvider>
   </StrictMode>,
 );

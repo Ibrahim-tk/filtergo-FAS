@@ -12,12 +12,14 @@ import CloseRounded from '@mui/icons-material/CloseRounded';
 import type { FeeOverride, Franchise, PresetLine, RateType } from '../../types/fas';
 import { useFas } from '../../state/fasStore';
 import { TERMS_OPTIONS, accountOptions, billDueDays, billDueLabelFor, franchiseVendor, vendorLabel, vendorOptions } from '../../utils/qboBill';
-import { colors } from '../../theme/tokens';
+import { colors, transition } from '../../theme/tokens';
+import { SegmentPill } from '../ui/SegmentPill';
 import { StatusChip } from '../ui/StatusChip';
 import { LineItemsPreset } from './LineItemsPreset';
 import { BillScheduleCard } from './BillScheduleCard';
 import { FORM_FIELD_SX, READONLY_FIELD_SX, franchiseShare } from './formField';
 import { copyPreset } from '../../utils/preset';
+import { LATENCY, useBusy } from '../../utils/simulate';
 
 export type OverrideDraft = Omit<FeeOverride, 'id'> & {
   id?: string;
@@ -81,6 +83,7 @@ function ConfigForm({
   franchises: Franchise[];
 }) {
   const { companies, defaultPresetLines, billSchedule, lastScheduledRun, franchiseRuns, runScheduledBills } = useFas();
+  const { busy, run } = useBusy();
   const f = franchises.find((x) => x.id === draft.franchiseId);
   const customers = companies.filter((c) => c.franchiseId === draft.franchiseId);
   const royalty = draft.royaltyPct;
@@ -251,7 +254,8 @@ function ConfigForm({
           nextAfter={ownSchedule ? (ownRun?.at ?? null) : (lastScheduledRun?.at ?? null)}
           onRunNow={() => draft.franchiseId && runScheduledBills(draft.franchiseId)}
           headerAction={
-            <Box role="radiogroup" aria-label="Bill schedule source" sx={{ display: 'flex', alignItems: 'center', height: 32, p: '2px', gap: '2px', borderRadius: '8px', border: `1px solid ${colors.line}`, bgcolor: colors.paper }}>
+            <Box role="radiogroup" aria-label="Bill schedule source" sx={{ position: 'relative', display: 'flex', alignItems: 'center', height: 32, p: '2px', gap: '2px', borderRadius: '8px', border: `1px solid ${colors.line}`, bgcolor: colors.paper }}>
+              <SegmentPill color={colors.green} />
               {(
                 [
                   ['global', 'Global'],
@@ -272,10 +276,12 @@ function ConfigForm({
                       fontSize: 13,
                       fontWeight: 500,
                       fontFamily: 'inherit',
+                      position: 'relative',
+                      zIndex: 1,
                       color: on ? colors.paper : colors.ink700,
-                      bgcolor: on ? colors.green : 'transparent',
-                      transition: 'background-color 120ms ease, color 120ms ease',
-                      '&:hover': { color: on ? colors.paper : colors.ink, bgcolor: on ? colors.green : colors.surface },
+                      bgcolor: 'transparent',
+                      transition: transition(['background-color', 'color']),
+                      '&:hover': { color: on ? colors.paper : colors.ink, bgcolor: on ? 'transparent' : colors.surface },
                       '&:focus-visible': { outline: `2px solid ${colors.green}`, outlineOffset: 1 },
                     }}
                   >
@@ -299,7 +305,8 @@ function ConfigForm({
         <Button
           variant="contained"
           disabled={!draft.franchiseId || tooHigh}
-          onClick={() => onSave({ ...draft, serviceFeePct: 0, royaltyType: 'percent', serviceType: 'percent', feeType: 'percent', presetLines: lines })}
+          loading={busy === 'save'}
+          onClick={() => run('save', LATENCY.save, () => onSave({ ...draft, serviceFeePct: 0, royaltyType: 'percent', serviceType: 'percent', feeType: 'percent', presetLines: lines }))}
           sx={{ height: 38, px: 1.75, borderRadius: '8px', fontSize: 14, fontWeight: 500, textTransform: 'none', boxShadow: 'none' }}
         >
           Save changes

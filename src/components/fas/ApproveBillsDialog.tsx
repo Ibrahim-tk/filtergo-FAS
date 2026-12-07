@@ -11,6 +11,7 @@ import { billCompanyLabel } from '../../utils/bills';
 import { formatMoney, round2 } from '../../utils/payable';
 import { useActionButtonSx } from './DrawerFooter';
 import { colors, radius } from '../../theme/tokens';
+import { LATENCY, useBusy } from '../../utils/simulate';
 
 type Props = {
   /** Selected bills; null closes the dialog. Already-approved ones are listed as skipped. */
@@ -37,6 +38,7 @@ function Item({ label, value, total }: { label: string; value: string; total?: b
 
 /** Confirms approving several bills at once with a summary of each bill and the combined payout. */
 export function ApproveBillsDialog({ bills, billNumber, franchiseName, companyName, onConfirm, onClose }: Props) {
+  const { busy, run } = useBusy();
   const btn = useActionButtonSx();
   const pending = (bills ?? []).filter((b) => !b.approvedOn);
   const skipped = (bills?.length ?? 0) - pending.length;
@@ -112,10 +114,13 @@ export function ApproveBillsDialog({ bills, billNumber, franchiseName, companyNa
               variant="contained"
               disabled={!pending.length}
               sx={btn.action}
-              onClick={() => {
-                onConfirm(pending.map((b) => b.id));
-                onClose();
-              }}
+              loading={busy === 'approve'}
+              onClick={() =>
+                run('approve', LATENCY.approve, () => {
+                  onConfirm(pending.map((b) => b.id));
+                  onClose();
+                })
+              }
             >
               Approve {pending.length} {pending.length === 1 ? 'bill' : 'bills'}
             </Button>

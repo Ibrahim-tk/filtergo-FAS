@@ -4,8 +4,8 @@ import NorthEastRounded from '@mui/icons-material/NorthEastRounded';
 import { colors, radius } from '../../theme/tokens';
 
 /**
- * Table cell link (layout C sheets): underlined id that turns green on hover while an
- * outward arrow slides in, signalling it opens a side panel. Click doesn't select the row.
+ * Table cell link (layout C sheets): underlined id that turns green on hover. A pill link also
+ * slides in an outward arrow, signalling it opens a side panel. Click doesn't select the row.
  */
 export function CellLink({
   children,
@@ -30,6 +30,8 @@ export function CellLink({
     <ButtonBase
       disableRipple
       aria-label={label}
+      // Lets a selected table row tint its pills green (SheetTable).
+      className={pill ? 'row-pill' : undefined}
       onClick={(e) => {
         e.stopPropagation();
         onClick();
@@ -73,7 +75,7 @@ export function CellLink({
       }}
     >
       {children}
-      <NorthEastRounded className="cell-link-arrow" aria-hidden />
+      {pill && <NorthEastRounded className="cell-link-arrow" aria-hidden />}
     </ButtonBase>
   );
 }

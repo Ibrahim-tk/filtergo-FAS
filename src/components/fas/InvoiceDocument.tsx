@@ -3,8 +3,9 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { Invoice } from '../../types/fas';
 import { formatMoney, invoiceGross } from '../../utils/payable';
-import { colors, shadows } from '../../theme/tokens';
+import { colors, motion, shadows } from '../../theme/tokens';
 import logo from '../../assets/icons/logo.svg';
+import CircularProgress from '@mui/material/CircularProgress';
 
 /** Printed invoice page width, and the grey margin around it in a document pane. */
 const PAGE_W = 760;
@@ -206,6 +207,22 @@ export function InvoiceDocument({
  * Grey document pane that scales its fixed-width pages down to the pane's width,
  * so they never scroll sideways. Scrolls vertically.
  */
+/**
+ * An invoice PDF on its way: the document pane (same background as the pages) with one centred spinner, as a PDF
+ * viewer shows while the file loads. No text.
+ */
+export function PdfLoader({ bare = false }: { bare?: boolean }) {
+  return (
+    <Box
+      role="progressbar"
+      aria-label="Loading invoice"
+      sx={{ flex: 1, minHeight: 0, display: 'grid', placeItems: 'center', bgcolor: bare ? colors.paper : colors.surface, animation: `fadeIn ${motion.base}ms ${motion.ease}` }}
+    >
+      <CircularProgress size={28} thickness={4} sx={{ color: colors.green }} />
+    </Box>
+  );
+}
+
 export function FittedPages({ children, scrollRef, bare = false }: { children: ReactNode; scrollRef: RefObject<HTMLDivElement | null>; bare?: boolean }) {
   const [fit, setFit] = useState(1);
   // Layout E (`bare`): no grey margin; the page fills the pane like an embedded document.

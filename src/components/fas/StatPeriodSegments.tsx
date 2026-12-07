@@ -6,7 +6,8 @@ import Popover from '@mui/material/Popover';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import CalendarTodayOutlined from '@mui/icons-material/CalendarTodayOutlined';
-import { colors, radius } from '../../theme/tokens';
+import { colors, radius, transition } from '../../theme/tokens';
+import { SegmentPill } from '../ui/SegmentPill';
 import { STAT_PERIODS, STAT_PERIODS_E, STAT_PERIOD_LABEL, statPeriodRange, todayIso, type DateRange, type StatPeriod } from '../../utils/period';
 import Tooltip from '@mui/material/Tooltip';
 import { formatDate } from '../../utils/payable';
@@ -40,10 +41,12 @@ export function StatPeriodSegments({ value, onChange, variantE = false, custom =
           fontWeight: 500,
           fontFamily: 'inherit',
           whiteSpace: 'nowrap',
+          position: 'relative' as const,
+          zIndex: 1,
           color: on ? colors.paper : colors.ink700,
-          bgcolor: on ? colors.green : 'transparent',
-          transition: 'background-color 120ms ease, color 120ms ease',
-          '&:hover': { color: on ? colors.paper : colors.ink, bgcolor: on ? colors.green : colors.surface },
+          bgcolor: 'transparent',
+          transition: transition(['background-color', 'color']),
+          '&:hover': { color: on ? colors.paper : colors.ink, bgcolor: on ? 'transparent' : colors.surface },
           '&:focus-visible': { outline: `2px solid ${colors.green}`, outlineOffset: 1 },
         }
       : {
@@ -53,10 +56,12 @@ export function StatPeriodSegments({ value, onChange, variantE = false, custom =
           fontWeight: 600,
           fontFamily: 'inherit',
           whiteSpace: 'nowrap',
+          position: 'relative' as const,
+          zIndex: 1,
           color: on ? colors.paper : colors.ink600,
-          bgcolor: on ? colors.green : 'transparent',
-          transition: 'background-color 120ms ease, color 120ms ease',
-          '&:hover': { color: on ? colors.paper : colors.ink, bgcolor: on ? colors.green : colors.surface },
+          bgcolor: 'transparent',
+          transition: transition(['background-color', 'color']),
+          '&:hover': { color: on ? colors.paper : colors.ink, bgcolor: on ? 'transparent' : colors.surface },
         };
 
   const customOn = !!custom;
@@ -74,10 +79,12 @@ export function StatPeriodSegments({ value, onChange, variantE = false, custom =
         aria-label="Period"
         sx={
           variantE
-            ? { display: 'flex', alignItems: 'center', height: 36, p: '2px', gap: '2px', borderRadius: '8px', border: `1px solid ${colors.line}`, bgcolor: colors.paper }
-            : { display: 'flex', height: 36, p: '3px', gap: '2px', borderRadius: `${radius.md}px`, border: `1px solid ${colors.line}`, bgcolor: colors.paper }
+            ? { position: 'relative', display: 'flex', alignItems: 'center', height: 36, p: '2px', gap: '2px', borderRadius: '8px', border: `1px solid ${colors.line}`, bgcolor: colors.paper }
+            : { position: 'relative', display: 'flex', height: 36, p: '3px', gap: '2px', borderRadius: `${radius.md}px`, border: `1px solid ${colors.line}`, bgcolor: colors.paper }
         }
       >
+        {/* The selected fill slides between options. */}
+        <SegmentPill color={colors.green} inset={variantE ? 2 : 3} />
         {(variantE ? STAT_PERIODS_E : STAT_PERIODS).map((p) => {
           const on = !customOn && p === value;
           const button = (

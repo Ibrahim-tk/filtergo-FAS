@@ -19,6 +19,7 @@ import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import logo from '../assets/icons/logo.svg';
 import loginHero from '../assets/login-hero.webp';
 import { colors, radius } from '../theme/tokens';
+import { LATENCY, latency } from '../utils/simulate';
 
 /**
  * Image for the left panel. Leave empty to show the neutral placeholder;
@@ -75,7 +76,7 @@ export default function LoginPage() {
         return;
       }
       navigate(from, { replace: true });
-    }, 400);
+    }, latency(LATENCY.signIn));
   };
 
   // Already signed in (valid token) — skip the login screen.
@@ -274,8 +275,8 @@ export default function LoginPage() {
                 </ButtonBase>
               </Box>
 
-              <Button type="submit" variant="contained" fullWidth disabled={submitting} sx={{ height: 46, fontSize: 15, fontWeight: 600 }}>
-                {submitting ? 'Signing in…' : 'Sign in'}
+              <Button type="submit" variant="contained" fullWidth loading={submitting} sx={{ height: 46, fontSize: 15, fontWeight: 600 }}>
+                Sign in
               </Button>
 
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, color: colors.ink500, fontSize: 12 }}>

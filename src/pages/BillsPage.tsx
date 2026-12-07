@@ -3,7 +3,6 @@ import { usePermissions } from '../state/permissions';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Snackbar from '@mui/material/Snackbar';
 import { AppShell } from '../components/layout/AppShell';
 import { WorkspaceBody, WorkspaceHeader, WorkspaceShell } from '../components/ui/WorkspaceShell';
 import { BillDataTable, BulkActionBar, ConfirmDialog, InvoicesPageActions } from '../components/fas';
@@ -13,6 +12,7 @@ import { useFas } from '../state/fasStore';
 import { formatMoney } from '../utils/payable';
 import type { Bill } from '../types/fas';
 import { colors } from '../theme/tokens';
+import { useToast } from '../components/ui/Toast';
 
 type StatusKey = '' | 'pending' | 'synced' | 'failed';
 
@@ -44,7 +44,7 @@ export default function BillsPage() {
   const canUpdateBill = can('bills.records', 'update');
   const canDeleteBill = can('bills.records', 'delete');
   const [bulkConfirm, setBulkConfirm] = useState<null | { type: 'process' | 'sync'; ids: string[] }>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const notify = useToast();
 
   const stats = useMemo(() => {
     const by = (s: Bill['status']) => bills.filter((b) => b.status === s);
@@ -172,7 +172,7 @@ export default function BillsPage() {
                 canUpdateBill
                   ? (id) => {
                       syncBills([id]);
-                      setToast('Sync attempted');
+                      notify('Sync attempted');
                     }
                   : undefined
               }
@@ -208,7 +208,7 @@ export default function BillsPage() {
           canUpdateBill
             ? (b) => {
                 syncBills([b.id]);
-                setToast('Sync attempted');
+                notify('Sync attempted');
               }
             : undefined
         }
@@ -227,7 +227,7 @@ export default function BillsPage() {
             onClick={() => {
               syncBills(syncable);
               setSelectedIds(new Set());
-              setToast(`Synced ${syncable.length} bill(s)`);
+              notify(`Synced ${syncable.length} bill(s)`);
             }}
           >
             Sync selected
@@ -247,7 +247,7 @@ export default function BillsPage() {
           if (confirm?.bill) {
             deleteBill(confirm.bill.id);
             if (drawerBillId === confirm.bill.id) setDrawerBillId(null);
-            setToast('Bill deleted');
+            notify('Bill deleted');
           }
         }}
       />
@@ -260,7 +260,7 @@ export default function BillsPage() {
         onConfirm={() => {
           if (confirm?.bill) {
             resyncBill(confirm.bill.id);
-            setToast('Bill resynced');
+            notify('Bill resynced');
           }
         }}
       />
@@ -273,7 +273,7 @@ export default function BillsPage() {
         onConfirm={() => {
           if (bulkConfirm) {
             const { created } = processInvoices(bulkConfirm.ids);
-            setToast(`Created ${created} bill${created === 1 ? '' : 's'}`);
+            notify(`Created ${created} bill${created === 1 ? '' : 's'}`);
           }
           setBulkConfirm(null);
         }}
@@ -287,13 +287,11 @@ export default function BillsPage() {
         onConfirm={() => {
           if (bulkConfirm) {
             syncBills(bulkConfirm.ids);
-            setToast(`Synced ${bulkConfirm.ids.length} bill(s)`);
+            notify(`Synced ${bulkConfirm.ids.length} bill(s)`);
           }
           setBulkConfirm(null);
         }}
       />
-
-      <Snackbar open={!!toast} autoHideDuration={3500} onClose={() => setToast(null)} message={toast} />
     </AppShell>
   );
 }

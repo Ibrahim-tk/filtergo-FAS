@@ -1,5 +1,6 @@
 import { alpha, createTheme } from '@mui/material/styles';
-import { colors, fontFamily, radius, shadows } from './tokens';
+import Fade from '@mui/material/Fade';
+import { colors, fontFamily, motion, radius, shadows, transition } from './tokens';
 
 declare module '@mui/material/styles' {
   interface Palette {
@@ -64,6 +65,12 @@ export const theme = createTheme({
 
   shape: { borderRadius: radius.md },
 
+  // MUI's own animations (menus, drawers, dialogs, collapses, the tab underline) follow the shared motion timings.
+  transitions: {
+    easing: { easeInOut: motion.ease, easeOut: motion.ease, easeIn: motion.exit, sharp: motion.exit },
+    duration: { shortest: 100, shorter: motion.fast, short: motion.base, standard: 200, complex: motion.panel, enteringScreen: motion.panel, leavingScreen: 170 },
+  },
+
   typography: {
     fontFamily,
     fontSize: 14,
@@ -90,6 +97,24 @@ export const theme = createTheme({
         body: { color: colors.ink, WebkitFontSmoothing: 'antialiased' },
         '*::-webkit-scrollbar': { width: 8, height: 8 },
         '*::-webkit-scrollbar-thumb': { background: colors.line, borderRadius: 8 },
+        // Shared keyframes for the micro-interactions.
+        '@keyframes fadeIn': { from: { opacity: 0 }, to: { opacity: 1 } },
+        '@keyframes riseIn': { from: { opacity: 0, transform: 'translateY(8px)' }, to: { opacity: 1, transform: 'none' } },
+        '@keyframes dropIn': { from: { opacity: 0, transform: 'translateY(-4px)' }, to: { opacity: 1, transform: 'none' } },
+        '@keyframes popIn': { from: { opacity: 0, transform: 'scale(0.98)' }, to: { opacity: 1, transform: 'none' } },
+        '@keyframes valueIn': { from: { opacity: 0.35 }, to: { opacity: 1 } },
+        '@keyframes stepFromRight': { from: { opacity: 0, transform: 'translateX(8px)' }, to: { opacity: 1, transform: 'none' } },
+        '@keyframes stepFromLeft': { from: { opacity: 0, transform: 'translateX(-8px)' }, to: { opacity: 1, transform: 'none' } },
+        // One shimmer sweeps across every skeleton bar together (the gradient is pinned to the screen).
+        '@keyframes skeletonSweep': { from: { backgroundPosition: '-40vw 0' }, to: { backgroundPosition: '100vw 0' } },
+        // Toasts slide in from the right edge and back out.
+        '@keyframes toastIn': { from: { opacity: 0, transform: 'translateX(calc(100% + 24px))' }, to: { opacity: 1, transform: 'none' } },
+        '@keyframes toastOut': { from: { opacity: 1, transform: 'none' }, to: { opacity: 0, transform: 'translateX(calc(100% + 24px))' } },
+        '@keyframes rowFlash': { from: { backgroundColor: colors.greenSoft }, to: { backgroundColor: 'transparent' } },
+        // Less motion when the system asks for it: animations and transitions finish at once.
+        '@media (prefers-reduced-motion: reduce)': {
+          '*, *::before, *::after': { animationDuration: '1ms !important', animationIterationCount: '1 !important', transitionDuration: '1ms !important' },
+        },
       },
     },
 
@@ -101,6 +126,7 @@ export const theme = createTheme({
 
     MuiButtonBase: { defaultProps: { disableRipple: true } },
 
+
     MuiButton: {
       defaultProps: { disableElevation: true, variant: 'contained' },
       styleOverrides: {
@@ -110,6 +136,10 @@ export const theme = createTheme({
           minHeight: 38,
           gap: 2,
           '&.Mui-focusVisible': { boxShadow: shadows.focusRing },
+          // Hover fades in; a press gives a slight give.
+          transition: transition(['background-color', 'border-color', 'color', 'box-shadow', 'transform']),
+          '&:active:not(.Mui-disabled)': { transform: 'scale(0.98)' },
+          '& .MuiButton-startIcon, & .MuiButton-endIcon': { transition: transition(['transform'], motion.base) },
         },
         sizeSmall: { padding: '4px 10px', minHeight: 32, fontSize: 13 },
         sizeLarge: { padding: '10px 18px', minHeight: 44, fontSize: 16 },
@@ -118,8 +148,13 @@ export const theme = createTheme({
           border: '1px solid transparent',
           '&:hover': { boxShadow: shadows.xs },
         },
-        containedPrimary: { borderColor: colors.green, '&:hover': { backgroundColor: colors.greenHover, borderColor: colors.greenHover } },
-        outlined: { backgroundColor: colors.paper },
+        containedPrimary: {
+          borderColor: colors.green,
+          '&:hover': { backgroundColor: colors.greenHover, borderColor: colors.greenHover },
+          // Busy (loading): keeps its normal colours, so only the spinner tells it's working.
+          '&.MuiButton-loading.Mui-disabled': { backgroundColor: colors.green, borderColor: colors.green, color: '#fff' },
+        },
+        outlined: { backgroundColor: colors.paper, '&.MuiButton-loading.Mui-disabled': { color: colors.ink, borderColor: colors.line } },
         outlinedPrimary: { borderColor: colors.line, color: colors.ink, '&:hover': { borderColor: colors.ink400, backgroundColor: colors.surfaceAlt } },
         textPrimary: { color: colors.ink, fontWeight: 600 },
         outlinedSecondary: {
@@ -143,7 +178,14 @@ export const theme = createTheme({
 
     MuiIconButton: {
       styleOverrides: {
-        root: { borderRadius: radius.md, color: colors.ink700, '&:hover': { backgroundColor: colors.surfaceAlt } },
+        root: {
+          borderRadius: radius.md,
+          color: colors.ink700,
+          '&:hover': { backgroundColor: colors.surfaceAlt },
+          // Hover fades in; a press gives a slight give.
+          transition: transition(['background-color', 'color', 'border-color', 'transform']),
+          '&:active:not(.Mui-disabled)': { transform: 'scale(0.96)' },
+        },
       },
     },
 
@@ -161,7 +203,9 @@ export const theme = createTheme({
         root: {
           borderRadius: radius.md,
           backgroundColor: colors.paper,
-          '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.line, top: 0, '& legend': { display: 'none' } },
+          // Focus ring and border colour fade in rather than snap.
+          transition: transition(['box-shadow', 'background-color']),
+          '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.line, top: 0, '& legend': { display: 'none' }, transition: transition(['border-color']) },
           '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: colors.ink400 },
           '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: colors.green, borderWidth: 1 },
           '&.Mui-focused': { boxShadow: shadows.focusRing },
@@ -210,6 +254,11 @@ export const theme = createTheme({
       styleOverrides: { root: { marginLeft: 0, marginTop: 6, fontSize: 12, color: colors.ink600 } },
     },
 
+    // Menus and popovers fade in with a 4px drop instead of MUI's scale-up.
+    MuiPopover: {
+      defaultProps: { TransitionComponent: Fade, transitionDuration: { enter: motion.base, exit: 120 } },
+      styleOverrides: { paper: { animation: `dropIn ${motion.base}ms ${motion.ease}` } },
+    },
     MuiMenu: {
       styleOverrides: {
         paper: { border: `1px solid ${colors.line}`, boxShadow: shadows.menu, borderRadius: radius.md, marginTop: 4 },
@@ -223,6 +272,7 @@ export const theme = createTheme({
           fontSize: 14,
           borderRadius: 6,
           minHeight: 36,
+          transition: transition(['background-color'], 100),
           '&:hover': { backgroundColor: colors.surfaceAlt },
           '&.Mui-selected, &.Mui-selected:hover': { backgroundColor: colors.greenSoft },
         },
@@ -278,6 +328,7 @@ export const theme = createTheme({
           fontSize: 15,
           fontWeight: 500,
           color: colors.ink600,
+          transition: transition(['color']),
           '&.Mui-selected': { color: colors.ink, fontWeight: 600 },
         },
       },
@@ -350,6 +401,7 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           '&:last-of-type td': { borderBottom: 0 },
+          transition: transition(['background-color'], 100),
           '&.MuiTableRow-hover:hover': { backgroundColor: colors.rowHover },
           '&.Mui-selected, &.Mui-selected:hover': { backgroundColor: colors.greenSoft },
         },
@@ -367,7 +419,7 @@ export const theme = createTheme({
     },
 
     MuiTooltip: {
-      defaultProps: { arrow: true },
+      defaultProps: { arrow: true, enterDelay: 300, enterNextDelay: 150, leaveDelay: 0 },
       styleOverrides: {
         tooltip: { backgroundColor: colors.ink, fontSize: 12, fontWeight: 500, padding: '6px 10px', borderRadius: 6 },
         arrow: { color: colors.ink },
@@ -375,7 +427,8 @@ export const theme = createTheme({
     },
 
     MuiDialog: {
-      styleOverrides: { paper: { borderRadius: radius.lg, boxShadow: '0px 20px 24px -4px rgba(16,24,40,0.08)' } },
+      defaultProps: { transitionDuration: { enter: motion.base, exit: 140 } },
+      styleOverrides: { paper: { borderRadius: radius.lg, boxShadow: '0px 20px 24px -4px rgba(16,24,40,0.08)', animation: `popIn ${motion.base}ms ${motion.ease}` } },
     },
     MuiDialogTitle: { styleOverrides: { root: { fontSize: 18, fontWeight: 600, padding: '24px 24px 8px' } } },
     MuiDialogContent: { styleOverrides: { root: { padding: '8px 24px' } } },
@@ -417,7 +470,21 @@ export const theme = createTheme({
       styleOverrides: { root: { color: colors.ink, fontWeight: 600, cursor: 'pointer' } },
     },
 
-    MuiSkeleton: { styleOverrides: { root: { backgroundColor: alpha(colors.ink, 0.06) } } },
+    MuiSkeleton: {
+      styleOverrides: {
+        root: { backgroundColor: alpha(colors.ink, 0.08) },
+        // A bright band with soft, faded edges slides left to right across every bar at once (the gradient is pinned
+        // to the screen, so all bars shimmer as one surface), instead of MUI's default per-bar sweep with a pause.
+        wave: {
+          '&::after': { display: 'none' },
+          backgroundImage: `linear-gradient(90deg, ${alpha('#FFFFFF', 0)} 0%, ${alpha('#FFFFFF', 0.45)} 30%, ${alpha('#FFFFFF', 0.9)} 50%, ${alpha('#FFFFFF', 0.45)} 70%, ${alpha('#FFFFFF', 0)} 100%)`,
+          backgroundSize: '40vw 100%',
+          backgroundRepeat: 'no-repeat',
+          backgroundAttachment: 'fixed',
+          animation: 'skeletonSweep 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+        },
+      },
+    },
 
     MuiToggleButtonGroup: {
       styleOverrides: {

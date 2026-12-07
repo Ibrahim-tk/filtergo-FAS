@@ -63,6 +63,24 @@ export const layout = {
 
 export const fontFamily = 'Inter, ui-sans-serif, system-ui, sans-serif';
 
+/**
+ * Motion: one set of timings and one easing for every micro-interaction. Only opacity, transform, colour, border and
+ * shadow animate, so nothing shifts the layout. Closing runs about 30% faster than opening.
+ */
+export const motion = {
+  /** Hover and press. */
+  fast: 120,
+  /** Small things appearing or closing: menus, tooltips, tags. */
+  base: 180,
+  /** Panels and drawers. */
+  panel: 240,
+  ease: 'cubic-bezier(0.2, 0, 0, 1)',
+  exit: 'cubic-bezier(0.4, 0, 1, 1)',
+} as const;
+
+/** `transition` for the given CSS properties at a motion duration. */
+export const transition = (props: string[], ms: number = motion.fast) => props.map((p) => `${p} ${ms}ms ${motion.ease}`).join(', ');
+
 export const shadows = {
   xs: '0px 1px 2px rgba(16, 24, 40, 0.05)',
   focusRing: '0 0 0 4px rgba(45, 165, 81, 0.16)',

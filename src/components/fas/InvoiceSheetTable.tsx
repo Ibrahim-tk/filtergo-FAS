@@ -55,6 +55,8 @@ type Props = {
   onToggleSelectAll: (ids: string[]) => void;
   onRowClick: (id: string) => void;
   activeId?: string | null;
+  /** Data is on its way: skeleton rows stand in for the invoices. */
+  loading?: boolean;
   /** Layout E: "Amount" instead of "Gross", and territory / service fee columns always offered in Customize. */
   layoutE?: boolean;
   /** "Other": no Royalty, Territory or Service columns. */
@@ -66,10 +68,10 @@ type Props = {
 };
 
 /** Layout E leads with QuickBooks' invoice list: date and number (pinned), customer, amount, franchise, status. */
-// Layout E default order: Customer, Amount, Payable, Royalty, Territory, Billing status, then Action.
+// Layout E default order: Customer, Invoice status, Amount, Franchise, Royalty, Territory, Billing status, then Action.
 /** Fee columns dropped for "Other" (no franchise rates; each invoice carries its own). */
 const FEE_COLUMN_IDS = new Set(['royalty', 'territory', 'service', 'retained']);
-const PRIORITY_E = ['customer', 'gross', 'tax', 'share', 'royalty', 'territory', 'service', 'payment', 'billing', 'payout'];
+const PRIORITY_E = ['customer', 'payment', 'gross', 'tax', 'share', 'royalty', 'territory', 'service', 'billing', 'payout'];
 
 /**
  * One half of the row's action group. The group follows the Signal prototypes' segmented actions
@@ -103,6 +105,7 @@ export function InvoiceSheetTable({
   onToggleSelectAll,
   onRowClick,
   activeId,
+  loading = false,
   layoutE = false,
   feeless = false,
   toolbarEnd,
@@ -234,7 +237,7 @@ export function InvoiceSheetTable({
       layoutE
         ? { id: 'territory', ...rateColE('Territory', pcts('feePct')), money: true, defaultVisible: has('feePct'), value: (r) => r.split.fees }
         : has('feePct') && { id: 'territory', label: rateLabel('Territory', pcts('feePct')), money: true, value: (r) => r.split.fees },
-      (layoutE || has('serviceFeePct')) && { id: 'service', ...(layoutE ? rateColE('Service', pcts('serviceFeePct')) : { label: rateLabel('Service fee', pcts('serviceFeePct')) }), money: true, defaultVisible: !layoutE || has('serviceFeePct'), value: (r) => r.split.service },
+      has('serviceFeePct') && { id: 'service', ...(layoutE ? rateColE('Service', pcts('serviceFeePct')) : { label: rateLabel('Service fee', pcts('serviceFeePct')) }), money: true, value: (r) => r.split.service },
       !layoutE && {
         id: 'retained',
         label: rateLabel('Royalty & fees', keptPct),
@@ -289,7 +292,8 @@ export function InvoiceSheetTable({
       strong: true,
       value: (r) => shownNumber(r.inv.number),
       render: (r) => (
-        <CellLink label={`Open invoice ${shownNumber(r.inv.number)}`} onClick={() => onRowClick(r.inv.id)}>
+        // Layout E: the invoice number as a pill, like the invoice references in the Bills table.
+        <CellLink pill={layoutE} {...(layoutE && { color: colors.gray900 })} label={`Open invoice ${shownNumber(r.inv.number)}`} onClick={() => onRowClick(r.inv.id)}>
           {shownNumber(r.inv.number)}
         </CellLink>
       ),
@@ -302,6 +306,7 @@ export function InvoiceSheetTable({
     <SheetTable
       rows={filtered}
       rowKey={(r) => r.inv.id}
+      loading={loading}
       pinned={pinned}
       columns={columns}
       noun={['invoice', 'invoices']}

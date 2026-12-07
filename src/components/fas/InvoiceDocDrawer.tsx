@@ -10,10 +10,11 @@ import TextField from '@mui/material/TextField';
 import type { FeeDefaults, Invoice } from '../../types/fas';
 import { computePayable, formatMoney, invoiceGross } from '../../utils/payable';
 import { StatusChip } from '../ui/StatusChip';
-import { FittedPages, InvoiceDocument } from './InvoiceDocument';
+import { FittedPages, InvoiceDocument, PdfLoader } from './InvoiceDocument';
 import { useActionButtonSx } from './DrawerFooter';
-import { colors, radius } from '../../theme/tokens';
+import { colors, radius, motion } from '../../theme/tokens';
 import { polish, usePolish } from '../../theme/polish';
+import { LATENCY, useSimulatedLoad } from '../../utils/simulate';
 
 type Props = {
   /** Invoice with its display number (I325123); undefined closes the panel. */
@@ -41,12 +42,12 @@ type Props = {
 const RATE_FIELDS: { key: keyof FeeDefaults; label: string }[] = [
   { key: 'royaltyPct', label: 'Royalty' },
   { key: 'feePct', label: 'Territory' },
-  { key: 'serviceFeePct', label: 'Service' },
 ];
 
-/** "Other" invoices: the three rates as small % inputs, and the payable they leave. */
+/** "Other" invoices: royalty and territory as small % inputs, the franchise share they leave, and the payable. */
 function InvoiceRates({ invoice, editable, onChange }: { invoice: Invoice; editable: boolean; onChange?: (rates: FeeDefaults) => void }) {
-  const rates: FeeDefaults = { royaltyPct: invoice.royaltyPct, feePct: invoice.feePct, serviceFeePct: invoice.serviceFeePct ?? 0 };
+  // There is no service fee: the franchise keeps what royalty and territory leave.
+  const rates: FeeDefaults = { royaltyPct: invoice.royaltyPct, feePct: invoice.feePct, serviceFeePct: 0 };
   const payable = computePayable(invoiceGross(invoice), rates.royaltyPct, rates.feePct, rates.serviceFeePct).payable;
   return (
     <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 2, flexWrap: 'wrap', mx: 3, py: 2, borderBottom: `1px solid ${colors.line}`, flexShrink: 0 }}>
@@ -70,6 +71,19 @@ function InvoiceRates({ invoice, editable, onChange }: { invoice: Invoice; edita
           />
         </Box>
       ))}
+      <Box sx={{ width: 104 }}>
+        <Typography component="label" htmlFor="rate-franchise" sx={{ display: 'block', fontSize: 12, fontWeight: 500, color: colors.ink600, mb: 0.5 }}>
+          Franchise
+        </Typography>
+        <TextField
+          id="rate-franchise"
+          size="small"
+          disabled
+          value={Math.round((100 - rates.royaltyPct - rates.feePct) * 100) / 100}
+          slotProps={{ htmlInput: { 'aria-label': 'Franchise %, worked out from royalty and territory' }, input: { endAdornment: <Typography sx={{ fontSize: 13, color: colors.ink600 }}>%</Typography> } }}
+          sx={{ '& .MuiOutlinedInput-root': { height: 32, fontSize: 13, borderRadius: '6px' }, '& fieldset': { borderColor: colors.line } }}
+        />
+      </Box>
       <Box sx={{ ml: 'auto', textAlign: 'right' }}>
         <Typography sx={{ fontSize: 12, fontWeight: 500, color: colors.ink600, mb: 0.5 }}>Payable</Typography>
         <Typography sx={{ fontSize: 18, fontWeight: 700, lineHeight: '32px', color: colors.greenText, fontVariantNumeric: 'tabular-nums' }}>{formatMoney(payable)}</Typography>
@@ -87,6 +101,8 @@ export function InvoiceDocDrawer({ invoice, franchiseName, companyName, onClose,
   // Layout D: a 24px header gutter and an 8px-radius close button (SoT §8, §5).
   const polished = usePolish();
   const scrollRef = useRef<HTMLDivElement>(null);
+  /** Opening an invoice: its PDF loads briefly (simulated) behind a page-shaped skeleton. */
+  const pdfLoading = useSimulatedLoad(invoice?.id, LATENCY.pdf);
   const processed = invoice?.status === 'processed';
   const paid = invoice?.paidStatus === 'paid';
 
@@ -122,9 +138,16 @@ export function InvoiceDocDrawer({ invoice, franchiseName, companyName, onClose,
 
           {onRatesChange && <InvoiceRates invoice={invoice} editable={!processed} onChange={onRatesChange} />}
 
-          <FittedPages scrollRef={scrollRef} bare={layoutE}>
-            <InvoiceDocument invoice={invoice} from={franchiseName} billTo={companyName} bare={layoutE} showTax={layoutE} />
-          </FittedPages>
+          {/* The PDF loads as one file: a spinner until it's ready, then the document fades in. */}
+          {pdfLoading ? (
+            <PdfLoader bare={layoutE} />
+          ) : (
+            <FittedPages scrollRef={scrollRef} bare={layoutE}>
+              <Box sx={{ animation: `fadeIn ${motion.panel}ms ${motion.ease}` }}>
+                <InvoiceDocument invoice={invoice} from={franchiseName} billTo={companyName} bare={layoutE} showTax={layoutE} />
+              </Box>
+            </FittedPages>
+          )}
 
           {!(readOnly && !(processed && onOpenBill)) && (
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1.5, mx: 3, py: 2, borderTop: `1px solid ${colors.line}`, flexShrink: 0 }}>

@@ -10,7 +10,8 @@ import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
 import AssessmentOutlined from '@mui/icons-material/AssessmentOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
-import { colors } from '../../theme/tokens';
+import { colors, transition } from '../../theme/tokens';
+import { SegmentPill } from '../ui/SegmentPill';
 import { TableCheckbox } from '../ui/TableCheckbox';
 
 export type PermissionAction = 'view' | 'create' | 'update' | 'delete';
@@ -117,7 +118,8 @@ export function defaultRolePermissions(): RolePermissions {
 export function RolesNav({ scope, onScope, roleId, onRole }: { scope: RoleScope; onScope: (s: RoleScope) => void; roleId: string; onRole: (id: string) => void }) {
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Box role="radiogroup" aria-label="Role type" sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', p: '3px', gap: '3px', borderRadius: '8px', border: `1px solid ${colors.line}`, bgcolor: colors.paper }}>
+      <Box role="radiogroup" aria-label="Role type" sx={{ position: 'relative', display: 'grid', gridTemplateColumns: '1fr 1fr', p: '3px', gap: '3px', borderRadius: '8px', border: `1px solid ${colors.line}`, bgcolor: colors.paper }}>
+        <SegmentPill color={colors.green} inset={3} />
         {(
           [
             ['ho', 'HO'],
@@ -137,10 +139,12 @@ export function RolesNav({ scope, onScope, roleId, onRole }: { scope: RoleScope;
                 fontSize: 14,
                 fontWeight: on ? 600 : 500,
                 fontFamily: 'inherit',
+                position: 'relative',
+                zIndex: 1,
                 color: on ? colors.paper : colors.ink700,
-                bgcolor: on ? colors.green : 'transparent',
-                transition: 'background-color 120ms ease, color 120ms ease',
-                '&:hover': { bgcolor: on ? colors.green : colors.surface },
+                bgcolor: 'transparent',
+                transition: transition(['background-color', 'color']),
+                '&:hover': { bgcolor: on ? 'transparent' : colors.surface },
                 '&:focus-visible': { outline: `2px solid ${colors.green}`, outlineOffset: 1 },
               }}
             >

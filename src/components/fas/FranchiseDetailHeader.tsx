@@ -14,10 +14,12 @@ import type { Bill, Franchise, Invoice } from '../../types/fas';
 import { FranchiseInfoButton } from './FranchiseInfoButton';
 import { StatusChip } from '../ui/StatusChip';
 import { formatMoney } from '../../utils/payable';
-import { colors, radius, shadows } from '../../theme/tokens';
+import { colors, motion, radius, shadows } from '../../theme/tokens';
+import Skeleton from '@mui/material/Skeleton';
 import { polish, usePolish } from '../../theme/polish';
 import { OTHER_SUBTITLE } from '../../utils/other';
 import { franchiseVendor } from '../../utils/qboBill';
+import { franchiseShare } from './formField';
 
 export type FranchiseKpis = {
   paidCount: number;
@@ -79,6 +81,7 @@ function InfoTip({ text, label }: { text: string; label: string }) {
           color: colors.ink500,
           cursor: 'help',
           borderRadius: '50%',
+          transition: `color ${motion.fast}ms ${motion.ease}`,
           '&:hover, &:focus-visible': { color: colors.ink700 },
           '&:focus-visible': { outline: `2px solid ${colors.green}`, outlineOffset: 1 },
         }}
@@ -101,6 +104,7 @@ export function Kpi({
   card,
   dotColumn,
   valueColor,
+  loading = false,
 }: {
   /** Card style (layout B): soft grey box, no divider. */
   card?: boolean;
@@ -121,6 +125,8 @@ export function Kpi({
   info?: string;
   /** Colour of the value in the dot-column cell (default ink). */
   valueColor?: string;
+  /** Data is on its way: a skeleton bar stands in for the value. */
+  loading?: boolean;
 }) {
   const link = to
     ? {
@@ -134,7 +140,8 @@ export function Kpi({
       sx={{
         minWidth: 0,
         display: 'grid',
-        gridTemplateColumns: '20% minmax(0, 1fr)',
+        gridTemplateColumns: 'auto minmax(0, 1fr)',
+        columnGap: 1.5,
         alignItems: 'center',
         position: 'relative',
         // Half-height divider between stats; the header turns the first one into a full-height edge.
@@ -149,7 +156,7 @@ export function Kpi({
         },
       }}
     >
-      <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+      <Box sx={{ display: 'flex', pl: 2.5 }}>
         {/* Dot on a soft halo of its own colour, like the light fill behind a tag. */}
         <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: dotColumn, boxShadow: `0 0 0 5px ${dotColumn}1F` }} />
       </Box>
@@ -158,12 +165,18 @@ export function Kpi({
           {status}
           {info && <InfoTip text={info} label={status} />}
         </Typography>
-        <Typography
-          sx={{ fontSize: 20, fontWeight: 700, color: valueColor ?? colors.ink, fontVariantNumeric: 'tabular-nums', lineHeight: 1.25, letterSpacing: '-0.02em', mt: 0.35 }}
-          noWrap
-        >
-          {value}
-        </Typography>
+        {loading ? (
+          <Skeleton animation="wave" variant="text" width="60%" sx={{ fontSize: 20, lineHeight: 1.25, mt: 0.35 }} />
+        ) : (
+          // A new value fades up quickly from the old one (franchise or dates changed).
+          <Typography
+            key={value}
+            sx={{ fontSize: 20, fontWeight: 700, color: valueColor ?? colors.ink, fontVariantNumeric: 'tabular-nums', lineHeight: 1.25, letterSpacing: '-0.02em', mt: 0.35, animation: `valueIn ${motion.base}ms ${motion.ease}` }}
+            noWrap
+          >
+            {value}
+          </Typography>
+        )}
       </Box>
     </Box>
   ) : (
@@ -345,18 +358,27 @@ function ServiceChargesDropdown({
             value={draft.feePct}
             onChange={(feePct) => setDraft((d) => ({ ...d, feePct }))}
           />
-          <PctField
-            label="Service fee"
-            value={draft.serviceFeePct}
-            onChange={(serviceFeePct) => setDraft((d) => ({ ...d, serviceFeePct }))}
-          />
+          {/* Franchise: what royalty and territory leave of 100%, worked out, so it can't be edited. There is no service fee. */}
+          <Box>
+            <Typography sx={{ fontSize: 12, fontWeight: 500, color: colors.ink700, mb: 0.5 }}>Franchise</Typography>
+            <TextField
+              size="small"
+              fullWidth
+              disabled
+              value={franchiseShare(draft.royaltyPct, draft.feePct)}
+              slotProps={{
+                htmlInput: { 'aria-label': 'Franchise percent, worked out from royalty and territory' },
+                input: { endAdornment: <InputAdornment position="end">%</InputAdornment> },
+              }}
+            />
+          </Box>
         </Box>
         <Button
           fullWidth
           variant="contained"
           disableElevation
           onClick={() => {
-            onApply(draft);
+            onApply({ ...draft, serviceFeePct: 0 });
             setAnchor(null);
           }}
           sx={{ mt: 2, bgcolor: colors.green, '&:hover': { bgcolor: colors.greenHover } }}
@@ -365,6 +387,33 @@ function ServiceChargesDropdown({
         </Button>
       </Popover>
     </>
+  );
+}
+
+/**
+ * The franchise's rates as coloured tags beside its name: Royalty (blue), Territory (purple). Only rates
+ * that apply get a tag; a 0% fee is left out. `fallback` fills a rate the franchise doesn't set itself.
+ */
+export function FranchiseRateTags({ franchise, fallback }: { franchise: Pick<Franchise, 'royaltyPct' | 'feePct' | 'serviceFeePct'>; fallback?: ServiceCharges }) {
+  const polished = usePolish();
+  const dPill = { display: 'inline-flex', alignItems: 'center', height: 22, px: 1, borderRadius: `${polish.radius.pill}px`, fontSize: 12, fontWeight: 500, lineHeight: '18px' };
+  const basePillSx = { display: 'inline-flex', alignItems: 'center', height: 22, px: 1.25, borderRadius: `${radius.pill}px`, fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap' as const, flexShrink: 0 };
+  const pillSx = polished ? { ...basePillSx, ...dPill } : basePillSx;
+  const rates = [
+    { label: 'Royalty', pct: franchise.royaltyPct ?? fallback?.royaltyPct ?? 0, bg: colors.blueSoft, fg: colors.blue },
+    { label: 'Territory', pct: franchise.feePct ?? fallback?.feePct ?? 0, bg: colors.purpleSoft, fg: colors.purple },
+  ].filter((r) => r.pct > 0);
+  if (!rates.length) return null;
+  return (
+    <Tooltip title="Franchise rates">
+      <Box sx={{ display: 'inline-flex', gap: 0.5, flexShrink: 0 }}>
+        {rates.map((r) => (
+          <Box key={r.label} component="span" sx={{ ...pillSx, bgcolor: r.bg, color: r.fg }}>
+            {r.label} {r.pct}%
+          </Box>
+        ))}
+      </Box>
+    </Tooltip>
   );
 }
 
@@ -404,19 +453,19 @@ export function FranchiseDetailHeader({
           display: 'grid',
           gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))', lg: `repeat(${statCount}, minmax(0, 1fr))` },
           rowGap: { xs: 1, lg: 0 },
+          // 32px in on the left, like the rest of the page; the last stat runs to the right edge.
+          pl: '32px',
+          pr: { xs: gutter, lg: 0 },
           py: { xs: 1.5, lg: 0 },
           bgcolor: colors.rowHover,
           borderBottom: `1px solid ${colors.line}`,
-          // Each stat: 32px in from both sides, the dot just left of its label and value.
-          '& > *': {
-            py: { lg: 2 },
-            px: '32px',
-            gridTemplateColumns: 'auto minmax(0, 1fr)',
-            columnGap: '12px',
-            '& > :first-of-type': { justifyContent: 'flex-start' },
-            '& > :last-of-type': { pr: 0 },
-          },
+          // Each stat keeps the standard stat layout and spacing (as in the Home Office view): the dot centred in a
+          // narrow first column, then the label and value.
+          '& > *': { py: { lg: 2 } },
           '& > :first-of-type::before': { display: { lg: 'none' } },
+          // The first stat's dot (its 5px halo included) starts on the page's 32px content line, like the title,
+          // tabs and search above and below it.
+          '& > :first-of-type > :first-of-type': { pl: '5px' },
         }}
       >
         {statCells}
@@ -427,8 +476,6 @@ export function FranchiseDetailHeader({
   const dPill = { display: 'inline-flex', alignItems: 'center', height: 22, px: 1, borderRadius: `${polish.radius.pill}px`, fontSize: 12, fontWeight: 500, lineHeight: '18px' };
   const baseTagSx = { fontSize: 11, lineHeight: '18px', px: 0.75, borderRadius: `${radius.sm}px`, bgcolor: colors.surface, color: colors.ink700, whiteSpace: 'nowrap' as const, flexShrink: 0 };
   const tagSx = polished ? { ...baseTagSx, ...dPill } : baseTagSx;
-  const basePillSx = { display: 'inline-flex', alignItems: 'center', height: 22, px: 1.25, borderRadius: `${radius.pill}px`, fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap' as const, flexShrink: 0 };
-  const pillSx = polished ? { ...basePillSx, ...dPill } : basePillSx;
 
   // Layout A keeps the blue pill beside the name; layout B shows it as a quiet grey tag by the territory.
   const companiesChip = showRates ? (
@@ -456,23 +503,7 @@ export function FranchiseDetailHeader({
     </Tooltip>
   );
 
-  // Only rates that actually apply get a tag; a 0% fee is left out.
-  const rates = [
-    { label: 'Royalty', pct: franchise.royaltyPct ?? charges.royaltyPct, bg: colors.blueSoft, fg: colors.blue },
-    { label: 'Territory', pct: franchise.feePct ?? charges.feePct, bg: colors.purpleSoft, fg: colors.purple },
-    { label: 'Service', pct: franchise.serviceFeePct ?? charges.serviceFeePct, bg: colors.greenTextSoft, fg: colors.greenText },
-  ].filter((r) => r.pct > 0);
-  const rateTags = rates.length ? (
-    <Tooltip title="Franchise rates">
-      <Box sx={{ display: 'inline-flex', gap: 0.5, flexShrink: 0 }}>
-        {rates.map((r) => (
-          <Box key={r.label} component="span" sx={{ ...pillSx, bgcolor: r.bg, color: r.fg }}>
-            {r.label} {r.pct}%
-          </Box>
-        ))}
-      </Box>
-    </Tooltip>
-  ) : null;
+  const rateTags = <FranchiseRateTags franchise={franchise} fallback={charges} />;
 
   return (
     <Box

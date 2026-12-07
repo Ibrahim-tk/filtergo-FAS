@@ -13,6 +13,7 @@ import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import Skeleton from '@mui/material/Skeleton';
 import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
@@ -20,7 +21,7 @@ import ViewColumnOutlined from '@mui/icons-material/ViewColumnOutlined';
 import { TableCheckbox } from '../ui/TableCheckbox';
 import { downloadCsv, formatMoney, round2, toCsv } from '../../utils/payable';
 import { polish, usePolish } from '../../theme/polish';
-import { colors, layout } from '../../theme/tokens';
+import { colors, layout, motion, transition } from '../../theme/tokens';
 import { ColumnCustomizationDialog } from './ColumnCustomizationDialog';
 import { outlineButtonE } from './buttonStyles';
 import GridViewOutlined from '@mui/icons-material/GridViewOutlined';
@@ -83,7 +84,14 @@ type Props<T> = {
   customizeAs?: 'dialog' | 'drawer';
   /** Shown when no rows match: plain text, or a full empty state (layout E). */
   emptyText: ReactNode;
+  /** Data is on its way: the header stays and skeleton rows stand in for the page. */
+  loading?: boolean;
+  /** Rows just changed by an action (e.g. approved): they glow softly once, then settle. */
+  flashKeys?: ReadonlySet<string>;
 };
+
+/** Skeleton bar widths, cycled across cells so the placeholder reads like real text. */
+const SKELETON_WIDTHS = ['72%', '56%', '84%', '64%', '48%'];
 
 const CHECK_W = 48;
 
@@ -146,6 +154,8 @@ export function SheetTable<T>({
   toolbarEnd,
   customizeAs = 'dialog',
   emptyText,
+  loading = false,
+  flashKeys,
 }: Props<T>) {
   // Layout D: 24px cell gutters, one #E6E6E7 row stroke and a single header style (SoT §9).
   const polished = usePolish();
@@ -308,12 +318,11 @@ export function SheetTable<T>({
           if (dx && Math.abs(dx) >= Math.abs(e.shiftKey ? 0 : e.deltaY)) e.currentTarget.scrollLeft += dx;
         }}
       >
-        {rows.length === 0 ? (
-          typeof emptyText === 'string' ? (
-            <Typography sx={{ py: 3, color: colors.ink600, fontSize: 13 }}>{emptyText}</Typography>
-          ) : (
-            emptyText
-          )
+        {rows.length === 0 && !loading ? (
+          // The empty state fades in rather than popping.
+          <Box sx={{ animation: `fadeIn ${motion.base}ms ${motion.ease}` }}>
+            {typeof emptyText === 'string' ? <Typography sx={{ py: 3, color: colors.ink600, fontSize: 13 }}>{emptyText}</Typography> : emptyText}
+          </Box>
         ) : (
           // Fills the scroll area (height acts as a minimum on tables), so the totals row sits at the bottom
           // even with one row; with many rows the table grows and the totals stick to the bottom edge.
@@ -346,8 +355,29 @@ export function SheetTable<T>({
                 ))}
               </TableRow>
             </TableHead>
-            <TableBody>
-              {pageRows.map((r, idx) => {
+            <TableBody key={loading ? 'loading' : pageRows.map(rowKey).join('|')}>
+              {loading &&
+                Array.from({ length: Math.min(rowsPerPage, 8) }, (_, idx) => (
+                  <TableRow key={`skeleton-${idx}`} aria-hidden>
+                    {selection && <TableCell padding="checkbox" className="pin" sx={{ ...cellSx, ...pinSx(-1, 'body') }} />}
+                    {pinned.map((c, i) => (
+                      <TableCell key={c.id} className="pin" sx={{ ...cellSx, ...pinSx(i, 'body') }}>
+                        <Skeleton animation="wave" variant="text" width={SKELETON_WIDTHS[(idx + i) % SKELETON_WIDTHS.length]} sx={{ fontSize: 13 }} />
+                      </TableCell>
+                    ))}
+                    {shown.map((c, i) => (
+                      <TableCell key={c.id} sx={{ ...cellSx, minWidth: c.width }}>
+                        <Skeleton
+                          animation="wave"
+                          variant="text"
+                          width={SKELETON_WIDTHS[(idx + i + pinned.length) % SKELETON_WIDTHS.length]}
+                          sx={{ fontSize: 13, ml: c.money ? 'auto' : 0 }}
+                        />
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              {!loading && pageRows.map((r, idx) => {
                 const selected = selection?.isSelected(r) ?? false;
                 const active = isActive?.(r) ?? false;
                 // A group ends where the next row starts one: that boundary takes the full-strength stroke.
@@ -361,17 +391,21 @@ export function SheetTable<T>({
                     onClick={() => onRowClick?.(r)}
                     sx={{
                       cursor: onRowClick ? 'pointer' : 'default',
-                      // Group edges take a firm stroke; inside a group the rule is faint and skips the
-                      // checkbox and grouping column, so the group reads as one block with nested rows.
-                      '& > td': endRule
-                        ? { borderBottomColor: colors.ink400 }
-                        : innerRule
-                          ? { borderBottomColor: colors.lineFaint }
-                          : undefined,
+                      // Frozen cells fade with the row; a row an action just changed glows once.
+                      '& > td.pin': { transition: transition(['background-color'], 100) },
+                      '& > td': {
+                        // Group edges take a firm stroke; inside a group the rule is faint and skips the
+                        // checkbox and grouping column, so the group reads as one block with nested rows.
+                        ...(endRule ? { borderBottomColor: colors.ink400 } : innerRule ? { borderBottomColor: colors.lineFaint } : {}),
+                        // A row an action just changed glows once.
+                        ...(flashKeys?.has(rowKey(r)) && { animation: `rowFlash 700ms ${motion.ease}` }),
+                      },
                       ...(innerRule && { [`& > td:nth-of-type(-n+${selection ? 2 : 1})`]: { borderBottomColor: 'transparent' } }),
                       // Frozen cells carry their own background, so they follow the row state.
                       '&:hover > td.pin': { bgcolor: colors.rowHover },
                       '&.Mui-selected, &.Mui-selected:hover': { bgcolor: colors.greenSoft },
+                      // Selected row, three steps of green: the row (lightest), its pills (stronger), their text (strongest).
+                      '&.Mui-selected .row-pill, &.Mui-selected .row-pill:hover': { bgcolor: 'rgba(45, 165, 81, 0.18)', color: colors.greenText },
                       // greenSoft is translucent: paint it over white so scrolled cells don't show through frozen ones.
                       '&.Mui-selected > td.pin': { background: `linear-gradient(${colors.greenSoft}, ${colors.greenSoft}) ${colors.paper}` },
                     }}
@@ -441,12 +475,12 @@ export function SheetTable<T>({
                 {selection && <TableCell padding="checkbox" className="pin" sx={pinSx(-1, 'foot')} />}
                 {pinned.map((c, i) => (
                   <TableCell key={c.id} className="pin" align={totals.has(c.id) ? 'right' : 'left'} sx={{ ...pinSx(i, 'foot'), ...numSx, fontWeight: 700 }}>
-                    {totals.has(c.id) ? formatMoney(totals.get(c.id)!) : i === 0 ? 'Total' : ''}
+                    {totals.has(c.id) ? (loading ? <Skeleton animation="wave" variant="text" width={64} sx={{ ml: 'auto' }} /> : formatMoney(totals.get(c.id)!)) : i === 0 ? 'Total' : ''}
                   </TableCell>
                 ))}
                 {shown.map((c) => (
                   <TableCell key={c.id} align={c.money ? 'right' : 'left'} sx={{ ...numSx, fontWeight: 700 }}>
-                    {totals.has(c.id) ? formatMoney(totals.get(c.id)!) : ''}
+                    {totals.has(c.id) ? (loading ? <Skeleton animation="wave" variant="text" width={64} sx={{ ml: 'auto' }} /> : formatMoney(totals.get(c.id)!)) : ''}
                   </TableCell>
                 ))}
               </TableRow>

@@ -12,6 +12,7 @@ import { SCHEDULE_TZ_LABEL, describeSchedule, formatRun, nextRun } from '../../u
 import { StatusChip } from '../ui/StatusChip';
 import { FORM_FIELD_SX } from './formField';
 import { SettingsTable } from './SettingsTable';
+import { LATENCY, useBusy } from '../../utils/simulate';
 
 const OCCURRENCES: { value: BillOccurrence; label: string }[] = [
   { value: 'daily', label: 'Every day' },
@@ -110,6 +111,7 @@ export function BillScheduleCard({
   sx?: object;
 }) {
   const set = (patch: Partial<BillSchedule>) => onChange({ ...value, ...patch });
+  const { busy, run } = useBusy();
   const off = disabled;
   // The next run comes after the last one, so a run that just happened isn't shown again.
   const next = nextRun(value, nextAfter === undefined ? (lastRun?.at ?? null) : nextAfter);
@@ -268,7 +270,8 @@ export function BillScheduleCard({
         <Button
           variant="outlined"
           disabled={disabled}
-          onClick={onRunNow}
+          loading={busy === 'run'}
+          onClick={() => run('run', LATENCY.runNow, onRunNow)}
           sx={{ height: 36, px: 1.5, borderRadius: '8px', borderColor: colors.line, color: colors.ink800, bgcolor: colors.paper, fontSize: 14, fontWeight: 500, textTransform: 'none', '&:hover': { borderColor: colors.line, bgcolor: colors.surface } }}
         >
           Run now

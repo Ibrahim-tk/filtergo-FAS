@@ -249,7 +249,7 @@ export default function FranchiseReportPage({ franchiseId }: { franchiseId: stri
     const has = (k: 'royaltyPct' | 'feePct' | 'serviceFeePct') => pcts(k).some((p) => p > 0);
     /** The bill the row's bill columns describe: the latest one when the invoice is paid out in installments. */
     const lastBill = (r: Line) => r.bills[r.bills.length - 1];
-    return [
+    const cols: (SheetColumn<Line> | false)[] = [
       {
         id: 'invoice',
         label: 'Invoice',
@@ -267,7 +267,7 @@ export default function FranchiseReportPage({ franchiseId }: { franchiseId: stri
       { id: 'amount', label: 'Original amount', money: true, strong: true, value: (r) => r.split.gross },
       { id: 'royalty', ...rateColE('Royalty', pcts('royaltyPct')), money: true, value: (r) => r.split.royalty },
       { id: 'territory', ...rateColE('Territory', pcts('feePct')), money: true, defaultVisible: has('feePct'), value: (r) => r.split.fees },
-      { id: 'service', ...rateColE('Service', pcts('serviceFeePct')), money: true, defaultVisible: has('serviceFeePct'), value: (r) => r.split.service },
+      has('serviceFeePct') && { id: 'service', ...rateColE('Service', pcts('serviceFeePct')), money: true, value: (r) => r.split.service },
       { id: 'share', label: 'Net payable', money: true, strong: true, weight: 400, value: (r) => r.split.payable },
       { id: 'balance', label: 'Balance', money: true, noTotal: true, value: (r) => r.balance },
       {
@@ -302,6 +302,7 @@ export default function FranchiseReportPage({ franchiseId }: { franchiseId: stri
       },
       { id: 'paidOn', label: 'Paid on', value: (r) => (lastBill(r)?.paidOn ? formatDate(lastBill(r).paidOn) : undefined) },
     ];
+    return cols.filter((c): c is SheetColumn<Line> => !!c);
   }, [myInvoices, billStateOf, dueDateOf]);
 
   const getInvoiceShown = useCallback((id: string) => {

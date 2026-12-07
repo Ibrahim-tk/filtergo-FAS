@@ -51,7 +51,8 @@ export function FranchiseMenu({
         aria-expanded={Boolean(anchor)}
         aria-label={`Franchise: ${current?.name ?? 'none'}`}
         onClick={(e) => setAnchor(e.currentTarget)}
-        sx={{ fontWeight: 600, color: colors.ink, minWidth: 140, justifyContent: 'space-between' }}
+        // The chevron flips while the list is open.
+        sx={{ fontWeight: 600, color: colors.ink, minWidth: 140, justifyContent: 'space-between', '& .MuiButton-endIcon': { transform: anchor ? 'rotate(180deg)' : 'none' } }}
       >
         {current?.name ?? 'Select franchise'}
       </Button>

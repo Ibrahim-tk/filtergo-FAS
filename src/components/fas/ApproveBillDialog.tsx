@@ -11,6 +11,7 @@ import { formatMoney } from '../../utils/payable';
 import { billBreakdown } from './BillSources';
 import { useActionButtonSx } from './DrawerFooter';
 import { colors, radius } from '../../theme/tokens';
+import { LATENCY, useBusy } from '../../utils/simulate';
 
 type Props = {
   bill: Bill | null;
@@ -40,6 +41,7 @@ function Item({ label, value, total }: { label: string; value: string; total?: b
 
 /** Confirms a bill approval with a short bill summary: number, what it covers, and the amounts. */
 export function ApproveBillDialog({ bill, displayId, invoiceNumber, onConfirm, onClose }: Props) {
+  const { busy, run } = useBusy();
   const btn = useActionButtonSx();
   const calc = bill ? billBreakdown(bill) : null;
   const ids = bill ? billInvoiceIds(bill) : [];
@@ -80,10 +82,13 @@ export function ApproveBillDialog({ bill, displayId, invoiceNumber, onConfirm, o
             <Button
               variant="contained"
               sx={btn.action}
-              onClick={() => {
-                onConfirm(bill);
-                onClose();
-              }}
+              loading={busy === 'approve'}
+              onClick={() =>
+                run('approve', LATENCY.approve, () => {
+                  onConfirm(bill);
+                  onClose();
+                })
+              }
             >
               Approve
             </Button>

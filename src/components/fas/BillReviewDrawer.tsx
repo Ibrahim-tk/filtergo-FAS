@@ -14,6 +14,8 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
 import Collapse from '@mui/material/Collapse';
+import Skeleton from '@mui/material/Skeleton';
+import { LATENCY, useSimulatedLoad } from '../../utils/simulate';
 import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
@@ -35,7 +37,7 @@ import { billBreakdown } from './BillSources';
 import { CellLink } from './CellLink';
 import { INLINE_EDIT_SX } from './inlineEdit';
 import { AccountSelect } from './AccountSelect';
-import { FittedPages, InvoiceDocument } from './InvoiceDocument';
+import { FittedPages, InvoiceDocument, PdfLoader } from './InvoiceDocument';
 import { APPROVAL_META_E, PAYOUT_META, PAYOUT_META_E, approvalOf, daysBetween, paymentStatusOf } from './sheetFormat';
 import { useRole } from '../../state/auth';
 import { todayIso } from '../../utils/period';
@@ -74,7 +76,7 @@ function billLines(bill: Parameters<typeof allBillLines>[0], invoices: Invoice[]
 function useBillLines(bill: Parameters<typeof allBillLines>[0], invoices: Invoice[], f: Parameters<typeof allBillLines>[2]) {
   return billLines(bill, invoices, f, useContext(CreditLinesContext));
 }
-import { colors, radius } from '../../theme/tokens';
+import { colors, motion, radius } from '../../theme/tokens';
 import { isOtherFranchise } from '../../utils/other';
 
 /** Width of the bill details pane, the same whether or not the source invoice is open. */
@@ -336,6 +338,7 @@ function BillHeaderB({
   franchiseName,
   split = false,
   edit,
+  loading = false,
 }: {
   bill: Bill;
   invoices: Invoice[];
@@ -343,6 +346,8 @@ function BillHeaderB({
   franchiseName: (id: string) => string;
   /** View C: edge to edge, the left column on grey, a divider, the references on white. */
   split?: boolean;
+  /** The bill is loading: its values show as shimmering bars under their labels. */
+  loading?: boolean;
   /** Edit bill: Bill date and Payment due edit in place; the total comes from the edited lines (red when off). */
   edit?: {
     billDate: string;
@@ -365,11 +370,13 @@ function BillHeaderB({
   const overdue = payments && !edit && paymentStatusOf(bill, due, todayIso()) === 'overdue';
   const overdueDays = overdue ? daysBetween(due, todayIso()) : 0;
   const caps = { fontSize: 12, fontWeight: 500, color: colors.ink600, lineHeight: '16px' } as const;
+  /** While loading, a value is a shimmering bar of about its size. */
+  const shimmer = (width: number | string, height = 14) => <Skeleton animation="wave" variant="rounded" width={width} height={height} sx={{ borderRadius: '4px' }} />;
   const ref = (label: string, value: ReactNode, strong?: boolean) => (
     <Box sx={{ display: 'contents' }}>
       <Typography sx={{ fontSize: 12, color: colors.ink600, lineHeight: '32px' }}>{label}</Typography>
       <Typography component="div" sx={{ fontSize: 13, fontWeight: strong ? 600 : 500, color: colors.ink, lineHeight: '20px', minHeight: 32, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.75, fontVariantNumeric: 'tabular-nums' }}>
-        {value}
+        {loading ? shimmer(72) : value}
       </Typography>
     </Box>
   );
@@ -385,29 +392,41 @@ function BillHeaderB({
       >
         <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', ...(split && { bgcolor: colors.surface, px: 3, py: 2.5 }) }}>
           <Typography sx={caps}>Vendor (Franchise)</Typography>
+          {loading ? (
+            <Box sx={{ mt: 0.75, height: 24, display: 'flex', alignItems: 'center' }}>{shimmer('70%', 16)}</Box>
+          ) : (
           <Typography sx={{ mt: 0.75, fontSize: 17, fontWeight: 700, lineHeight: '24px', letterSpacing: '-0.01em', color: colors.ink, overflowWrap: 'anywhere' }}>
             {billVendor(bill, f)}
           </Typography>
+          )}
           {isOtherFranchise(bill.franchiseId) ? (
             <Typography sx={{ mt: 0.25, fontSize: 13, color: colors.ink600 }}>{invoices[0]?.territory ?? f.territory ?? EMPTY}</Typography>
           ) : (
             // The franchise billed, apart from the vendor: one owner's vendor can be paid for several franchises.
             <>
               <Typography sx={{ ...caps, mt: 2.5 }}>Franchise</Typography>
-              <Typography sx={{ mt: 0.75, fontSize: 14, fontWeight: 600, color: colors.ink, overflowWrap: 'anywhere' }}>{f.name}</Typography>
+              {loading ? (
+                <Box sx={{ mt: 0.75, height: 20, display: 'flex', alignItems: 'center' }}>{shimmer(64)}</Box>
+              ) : (
+                <Typography sx={{ mt: 0.75, fontSize: 14, fontWeight: 600, color: colors.ink, overflowWrap: 'anywhere' }}>{f.name}</Typography>
+              )}
             </>
           )}
           <Typography sx={{ ...caps, mt: 2.5 }}>Memo</Typography>
           <Box sx={{ mt: 0.75, fontSize: 14, color: colors.ink, overflowWrap: 'anywhere' }}>
-            <MemoTags bill={bill} invoices={invoices} />
+            {loading ? <Box sx={{ display: 'flex', gap: 0.75 }}>{shimmer(110, 24)}{shimmer(36, 24)}</Box> : <MemoTags bill={bill} invoices={invoices} />}
           </Box>
           {/* What the franchise receives, pinned to the card's bottom-left beside the references. */}
           <Box sx={{ mt: 'auto', pt: 2.5 }}>
             <Typography sx={caps}>Bill total</Typography>
             <Box sx={{ mt: 0.5, display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              {loading ? (
+                <Box sx={{ height: 32, display: 'flex', alignItems: 'center' }}>{shimmer(130, 24)}</Box>
+              ) : (
               <Typography sx={{ fontSize: 24, fontWeight: 700, lineHeight: '32px', letterSpacing: '-0.01em', color: edit?.mismatch ? colors.red : colors.greenText, fontVariantNumeric: 'tabular-nums' }}>
                 {formatMoney(edit ? edit.total : totals.payable)}
               </Typography>
+              )}
               {edit?.mismatch && (
                 <Tooltip title={edit.mismatch}>
                   <InfoOutlined aria-label={edit.mismatch} sx={{ fontSize: 18, color: colors.red }} />
@@ -627,7 +646,6 @@ function FeeRatesLine({ invoices, onGrey }: { invoices: Invoice[]; /** On a grey
   const rows: { fee: string; rate: string; tone: React.ComponentProps<typeof StatusChip>['tone'] }[] = [
     { fee: 'Royalty', rate: rateText(invoices.map((i) => i.royaltyPct)), tone: 'info' },
     { fee: 'Territory', rate: rateText(invoices.map((i) => i.feePct)), tone: 'warning' },
-    { fee: 'Service', rate: rateText(invoices.map((i) => i.serviceFeePct ?? 0)), tone: 'brand' },
   ];
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
@@ -815,6 +833,7 @@ function BillCardsC({
   companyName,
   onOpenInvoice,
   tableLayout,
+  loading = false,
 }: {
   bill: Bill;
   invoices: Invoice[];
@@ -823,12 +842,39 @@ function BillCardsC({
   companyName: (id: string) => string;
   onOpenInvoice: (invoiceId: string) => void;
   tableLayout?: LinesLayout;
+  /** The bill's lines are on their way: skeleton lines stand in for Bill items. */
+  loading?: boolean;
 }) {
   const f = franchise ?? { id: bill.franchiseId, name: franchiseName(bill.franchiseId), territory: '' };
   return (
     <Box>
-      <BillHeaderB bill={bill} invoices={invoices} franchise={franchise} franchiseName={franchiseName} split />
-      <LineItemsA bill={bill} invoices={invoices} f={f} companyName={companyName} onOpenInvoice={onOpenInvoice} hideCustomer tableLayout={tableLayout} />
+      <BillHeaderB bill={bill} invoices={invoices} franchise={franchise} franchiseName={franchiseName} split loading={loading} />
+      {loading ? (
+        <BillItemsSkeleton />
+      ) : (
+        <Box sx={{ animation: `fadeIn ${motion.base}ms ${motion.ease}` }}>
+          <LineItemsA bill={bill} invoices={invoices} f={f} companyName={companyName} onOpenInvoice={onOpenInvoice} hideCustomer tableLayout={tableLayout} />
+        </Box>
+      )}
+    </Box>
+  );
+}
+
+/** Bill items while the lines load: the section's title and a few line rows, as shimmering bars. */
+function BillItemsSkeleton() {
+  return (
+    <Box aria-hidden sx={{ px: 3, pt: 3, pb: 2 }}>
+      <Skeleton animation="wave" variant="text" width={120} sx={{ fontSize: 18 }} />
+      <Box sx={{ mt: 2.5, display: 'grid', rowGap: 1.75 }}>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Box key={i} sx={{ display: 'grid', gridTemplateColumns: '96px minmax(0, 1fr) minmax(0, 0.8fr) 64px', columnGap: 3, alignItems: 'center' }}>
+            <Skeleton animation="wave" variant="rounded" height={24} sx={{ borderRadius: '999px' }} />
+            <Skeleton animation="wave" variant="text" width={['80%', '64%', '72%'][i % 3]} />
+            <Skeleton animation="wave" variant="text" width={['70%', '56%', '62%'][i % 3]} />
+            <Skeleton animation="wave" variant="text" />
+          </Box>
+        ))}
+      </Box>
     </Box>
   );
 }
@@ -1029,7 +1075,7 @@ function BillLinesTableB({
  * View A summary: a strip pinned just above the action bar (it stays put while the details scroll), three equal
  * cells split by hairlines: Invoice total, Royalty & fees, and Bill total in green.
  */
-function SummaryStripA({ bill, invoices, franchise }: { bill: Bill; invoices: Invoice[]; franchise: Pick<Franchise, 'id' | 'name'> }) {
+function SummaryStripA({ bill, invoices, franchise, loading = false }: { bill: Bill; invoices: Invoice[]; franchise: Pick<Franchise, 'id' | 'name'>; loading?: boolean }) {
   const { totals } = billLines(bill, invoices, franchise);
   const pct = totals.gross ? `${Math.round((totals.retained / totals.gross) * 1000) / 10}%` : '';
   const cells = [
@@ -1057,9 +1103,15 @@ function SummaryStripA({ bill, invoices, franchise }: { bill: Bill; invoices: In
             {c.tag && <StatusChip tone="neutral" label={c.tag} />}
           </Box>
           {/* All three figures match the card's "Payable to franchise" figure (24/32, bold). */}
-          <Typography noWrap sx={{ mt: 0.25, fontSize: 24, fontWeight: 700, lineHeight: '32px', letterSpacing: '-0.01em', color: c.tone, fontVariantNumeric: 'tabular-nums' }}>
-            {c.value}
-          </Typography>
+          {loading ? (
+            <Box sx={{ mt: 0.25, height: 32, display: 'flex', alignItems: 'center' }}>
+              <Skeleton animation="wave" variant="rounded" width={120} height={24} sx={{ borderRadius: '4px' }} />
+            </Box>
+          ) : (
+            <Typography key={c.value} noWrap sx={{ mt: 0.25, fontSize: 24, fontWeight: 700, lineHeight: '32px', letterSpacing: '-0.01em', color: c.tone, fontVariantNumeric: 'tabular-nums', animation: `fadeIn ${motion.base}ms ${motion.ease}` }}>
+              {c.value}
+            </Typography>
+          )}
         </Box>
       ))}
     </Box>
@@ -1094,6 +1146,20 @@ export function BillReviewDrawer({
   const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null);
   const [showCredits, setShowCredits] = useState(false);
   const isOpen = !!bill;
+  /** ‹ / › step: the next bill's content slides in from the side it came from. */
+  const [stepDir, setStepDir] = useState<1 | -1>(1);
+  const goPrev = onPrev && (() => {
+    setStepDir(-1);
+    onPrev();
+  });
+  const goNext = onNext && (() => {
+    setStepDir(1);
+    onNext();
+  });
+  /** Opening or stepping to a bill: its lines load briefly (simulated) behind skeleton lines. */
+  const itemsLoading = useSimulatedLoad(bill?.id, LATENCY.bill);
+  /** Opening the source invoice: the PDF loads behind a page-shaped skeleton. */
+  const docLoading = useSimulatedLoad(docOpen && bill ? bill.id : null, LATENCY.pdf);
   // Layout D: a bill already paid to the franchise needs no approval, so it shows the payout instead.
   const polished = usePolish();
   const paidOutNoApproval = polished && !!bill && !bill.approvedOn && !!bill.paidOn;
@@ -1158,14 +1224,14 @@ export function BillReviewDrawer({
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, flexShrink: 0 }}>
                   <Tooltip title={position ? `Previous bill · ${position}` : 'Previous bill'}>
                     <span>
-                      <IconButton onClick={onPrev} disabled={!onPrev} aria-label="Previous bill" size="small" sx={{ ...iconBtnSx, width: 34, height: 34, color: colors.ink, '&.Mui-disabled': { color: colors.ink500 } }}>
+                      <IconButton onClick={goPrev} disabled={!onPrev} aria-label="Previous bill" size="small" sx={{ ...iconBtnSx, width: 34, height: 34, color: colors.ink, '&.Mui-disabled': { color: colors.ink500 } }}>
                         <ChevronLeftRounded sx={{ fontSize: 26 }} />
                       </IconButton>
                     </span>
                   </Tooltip>
                   <Tooltip title={position ? `Next bill · ${position}` : 'Next bill'}>
                     <span>
-                      <IconButton onClick={onNext} disabled={!onNext} aria-label="Next bill" size="small" sx={{ ...iconBtnSx, width: 34, height: 34, color: colors.ink, '&.Mui-disabled': { color: colors.ink500 } }}>
+                      <IconButton onClick={goNext} disabled={!onNext} aria-label="Next bill" size="small" sx={{ ...iconBtnSx, width: 34, height: 34, color: colors.ink, '&.Mui-disabled': { color: colors.ink500 } }}>
                         <ChevronRightRounded sx={{ fontSize: 26 }} />
                       </IconButton>
                     </span>
@@ -1187,11 +1253,11 @@ export function BillReviewDrawer({
 
             {!layoutE && (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <Button variant="text" size="small" onClick={onPrev} disabled={!onPrev} startIcon={<ChevronLeftRounded />} sx={{ color: colors.ink, fontWeight: 600, textTransform: 'none', '&:hover': { bgcolor: colors.surface }, '&.Mui-disabled': { color: colors.ink500 } }}>
+              <Button variant="text" size="small" onClick={goPrev} disabled={!onPrev} startIcon={<ChevronLeftRounded />} sx={{ color: colors.ink, fontWeight: 600, textTransform: 'none', '&:hover': { bgcolor: colors.surface }, '&.Mui-disabled': { color: colors.ink500 } }}>
                 Prev
               </Button>
               {position && <Typography sx={{ fontSize: 12, color: colors.ink600, px: 1, whiteSpace: 'nowrap' }}>{position}</Typography>}
-              <Button variant="text" size="small" onClick={onNext} disabled={!onNext} endIcon={<ChevronRightRounded />} sx={{ color: colors.ink, fontWeight: 600, textTransform: 'none', '&:hover': { bgcolor: colors.surface }, '&.Mui-disabled': { color: colors.ink500 } }}>
+              <Button variant="text" size="small" onClick={goNext} disabled={!onNext} endIcon={<ChevronRightRounded />} sx={{ color: colors.ink, fontWeight: 600, textTransform: 'none', '&:hover': { bgcolor: colors.surface }, '&.Mui-disabled': { color: colors.ink500 } }}>
                 Next
               </Button>
             </Box>
@@ -1412,11 +1478,18 @@ export function BillReviewDrawer({
                     </Button>
                   </Box>
                 </Box>
-                <FittedPages scrollRef={docScrollRef}>
-                  {invoices.map((inv) => (
-                    <InvoiceDocument key={inv.id} invoice={inv} from={franchiseName(bill.franchiseId)} billTo={companyName(inv.companyId)} />
-                  ))}
-                </FittedPages>
+                {/* The source PDF loads as one file: a spinner until it's ready, then the pages fade in. */}
+                {docLoading ? (
+                  <PdfLoader />
+                ) : (
+                  <FittedPages scrollRef={docScrollRef}>
+                    {invoices.map((inv) => (
+                      <Box key={inv.id} sx={{ animation: `fadeIn ${motion.panel}ms ${motion.ease}` }}>
+                        <InvoiceDocument invoice={inv} from={franchiseName(bill.franchiseId)} billTo={companyName(inv.companyId)} />
+                      </Box>
+                    ))}
+                  </FittedPages>
+                )}
               </Box>
             )}
 
@@ -1437,6 +1510,8 @@ export function BillReviewDrawer({
               >
                 {layoutE ? (
                   <CreditLinesContext.Provider value={showCredits}>
+                  {/* Each bill's content fades in, shifted 8px toward the side it came from (‹ left, › right). */}
+                  <Box key={bill.id} sx={{ animation: `${stepDir > 0 ? 'stepFromRight' : 'stepFromLeft'} ${motion.panel}ms ${motion.ease}` }}>
                   {viewE === 'a' ? (
                     <BillCardsA
                       key={bill.id}
@@ -1458,6 +1533,7 @@ export function BillReviewDrawer({
                       companyName={companyName}
                       onOpenInvoice={onOpenInvoice}
                       tableLayout={linesLayout}
+                      loading={itemsLoading}
                     />
                   ) : (
                     <BillCardsB
@@ -1470,6 +1546,7 @@ export function BillReviewDrawer({
                       onOpenInvoice={onOpenInvoice}
                     />
                   )}
+                  </Box>
                   </CreditLinesContext.Provider>
                 ) : (
                 <>
@@ -1537,7 +1614,7 @@ export function BillReviewDrawer({
               </Box>
               {/* View A: the money summary sits just above the action bar, always in view. */}
               {layoutE && viewE !== 'b' && (
-                <SummaryStripA bill={bill} invoices={invoices} franchise={franchise ?? { id: bill.franchiseId, name: franchiseName(bill.franchiseId), territory: '' }} />
+                <SummaryStripA bill={bill} invoices={invoices} franchise={franchise ?? { id: bill.franchiseId, name: franchiseName(bill.franchiseId), territory: '' }} loading={itemsLoading} />
               )}
               {/* Secondary actions sit at the bottom right, away from Approve in the header. */}
               {/* Layout D: right edge matches the content (24px gutter + 8px scrollbar lane); 16px above, 24px below like the sides. */}

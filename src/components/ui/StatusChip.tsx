@@ -1,7 +1,7 @@
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
-import { colors, radius } from '../../theme/tokens';
+import { colors, motion, radius, transition } from '../../theme/tokens';
 import { polish, usePolish } from '../../theme/polish';
 
 export type StatusTone = 'success' | 'warning' | 'yellow' | 'error' | 'info' | 'neutral' | 'brand';
@@ -43,6 +43,8 @@ export function StatusChip({ tone = 'neutral', label, icon, sx }: Props) {
           borderRadius: `${polished ? polish.radius.pill : radius.sm}px`,
           bgcolor: t.bg,
           color: t.fg,
+          // A status change (Pending → Approved) fades from the old colours to the new.
+          transition: transition(['background-color', 'color'], motion.base),
           lineHeight: 1,
           verticalAlign: 'middle',
           whiteSpace: 'nowrap',

@@ -8,7 +8,6 @@ import MenuItem from '@mui/material/MenuItem';
 import Divider from '@mui/material/Divider';
 import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
-import Snackbar from '@mui/material/Snackbar';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Tooltip from '@mui/material/Tooltip';
@@ -56,7 +55,7 @@ import { computePayable, downloadCsv, formatMoney, invoiceGross, round2, toCsv }
 import { colors, radius } from '../theme/tokens';
 import { LayoutVariantToggle, baseLayout, isPolishedLayout, useLayoutVariant } from '../components/layout/LayoutVariantToggle';
 import { BillLedgerTable } from '../components/fas/BillLedgerTable';
-import { Kpi } from '../components/fas/FranchiseDetailHeader';
+import { FranchiseRateTags, Kpi } from '../components/fas/FranchiseDetailHeader';
 import { approvalOf, paymentStatusOf } from '../components/fas/sheetFormat';
 import { FranchiseInfoButton } from '../components/fas/FranchiseInfoButton';
 import { useFranchiseScope, useRole } from '../state/auth';
@@ -72,6 +71,8 @@ import { QBO_IMPORT_HEADERS, billDueDate, billVendorCode, franchiseVendor, nextB
 import { FranchiseMenu } from '../components/fas/FranchiseMenu';
 import { CreateBillPanel } from '../components/fas/CreateBillPanel';
 import AddRounded from '@mui/icons-material/AddRounded';
+import { LATENCY, useSimulatedLoad } from '../utils/simulate';
+import { useToast } from '../components/ui/Toast';
 
 type WorkspaceTab = 'invoices' | 'bills' | 'reports';
 const TAB_LABEL: Record<WorkspaceTab, string> = { invoices: 'Invoices', bills: 'Bills', reports: 'Reports' };
@@ -154,7 +155,7 @@ function FasWorkspace() {
   const [drawerBillId, setDrawerBillId] = useState<string | null>(null);
   const [drawerGroupKey, setDrawerGroupKey] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<null | { type: 'delete' | 'resync'; bill: Bill }>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const notify = useToast();
   /** Franchise column open, or folded to a narrow rail (desktop). */
   const [franchiseColOpen, setFranchiseColOpen] = useState(true);
   /** Bill waiting on the approval confirmation (layout C). */
@@ -274,6 +275,16 @@ function FasWorkspace() {
       unpaidBills: sheetBills.length - paidBills,
     };
   }, [sheetInvoices, sheetBills, franchiseInvoices]);
+  /** Opening FAS, switching franchise or changing dates: the stats and table load briefly behind skeletons. */
+  const dataLoading = useSimulatedLoad(`${selectedFranchiseId}|${activeRange.label}`, LATENCY.load);
+  /** The table also loads when switching tabs (Bills ↔ Invoices); the stats above don't change with the tab. */
+  const tableLoading = useSimulatedLoad(`${selectedFranchiseId}|${activeRange.label}|${tab}`, LATENCY.load);
+  /** Bills just approved: their rows glow once. */
+  const [flashIds, setFlashIds] = useState<ReadonlySet<string>>(new Set());
+  const flashBills = (ids: string[]) => {
+    setFlashIds(new Set(ids));
+    window.setTimeout(() => setFlashIds(new Set()), 900);
+  };
   const changeCustomPeriod = (r: DateRange | null) => {
     setCustomPeriod(r);
     if (filterTablesByPeriod) {
@@ -355,23 +366,17 @@ function FasWorkspace() {
    * to pick one) at the start, the franchise dropdown at the end. The date filters and Export sit right of a divider.
    */
   const payHeaderFranchise = selectedFranchise ? (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-      <Box sx={{ minWidth: 0 }}>
+    <Box sx={{ minWidth: 0 }}>
+      {/* Name, then the same rate tags as the Home Office header (Royalty, Territory when charged). */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
         <Typography sx={{ fontSize: 20, fontWeight: 700, color: colors.ink, letterSpacing: '-0.02em', lineHeight: 1.3 }} noWrap>
           {selectedFranchise.name}
         </Typography>
-        <Typography sx={{ fontSize: 13, fontWeight: 500, color: colors.ink700, lineHeight: 1.4 }} noWrap>
-          {franchiseVendor(selectedFranchise).name ?? selectedFranchise.territory}
-        </Typography>
+        <FranchiseRateTags franchise={selectedFranchise} />
       </Box>
-      <FranchiseInfoButton
-        franchise={selectedFranchise}
-        companyNames={companies.filter((c) => c.franchiseId === selectedFranchise.id).map((c) => c.name)}
-        invoices={franchiseInvoices}
-        bills={franchiseBills}
-        royaltyPct={selectedFranchise.royaltyPct ?? 0}
-        feePct={selectedFranchise.feePct ?? 0}
-      />
+      <Typography sx={{ fontSize: 13, fontWeight: 500, color: colors.ink700, lineHeight: 1.4 }} noWrap>
+        {franchiseVendor(selectedFranchise).name ?? selectedFranchise.territory}
+      </Typography>
     </Box>
   ) : (
     'Select a franchise'
@@ -379,15 +384,28 @@ function FasWorkspace() {
   const payHeaderTitle = (
     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, minWidth: 0 }}>
       <Box sx={{ minWidth: 0 }}>{payHeaderFranchise}</Box>
-      <FranchiseMenu franchises={pageFranchises} value={selectedFranchiseId} onChange={(id) => selectFranchise(id)} />
+      {/* The franchise's details (info) sit just before the franchise dropdown. */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+        {selectedFranchise && (
+          <FranchiseInfoButton
+            franchise={selectedFranchise}
+            companyNames={companies.filter((c) => c.franchiseId === selectedFranchise.id).map((c) => c.name)}
+            invoices={franchiseInvoices}
+            bills={franchiseBills}
+            royaltyPct={selectedFranchise.royaltyPct ?? 0}
+            feePct={selectedFranchise.feePct ?? 0}
+          />
+        )}
+        <FranchiseMenu franchises={pageFranchises} value={selectedFranchiseId} onChange={(id) => selectFranchise(id)} />
+      </Box>
     </Box>
   );
   /** Downloads bills in QuickBooks' bill import format (layout E). */
   const exportQbo = (list: Bill[]) => {
     const { rows, billCount, skipped } = qboImportRows(list, franchiseOf, getInvoice, companyName);
-    if (!billCount) return setToast('Nothing to export');
+    if (!billCount) return notify('Nothing to export', { variant: 'error' });
     downloadCsv(`quickbooks-bills-all-time-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([...QBO_IMPORT_HEADERS], rows));
-    setToast(`Exported ${billCount} bill${billCount === 1 ? '' : 's'} for QuickBooks${skipped ? ` · ${skipped} skipped` : ''}`);
+    notify(`Exported ${billCount} bill${billCount === 1 ? '' : 's'} for QuickBooks${skipped ? ` · ${skipped} skipped` : ''}`);
   };
   const shownBillNumber = (b: Bill) => (layoutE ? qboNumberOf(b) : billNumber(b, invoiceNumberOf, 'compact'));
   const grossOf = useCallback((id: string) => {
@@ -487,10 +505,11 @@ function FasWorkspace() {
   const processIds = (ids: string[]) => {
     const { created, skipped } = processInvoices(ids);
     setInvoiceSelectedIds(new Set());
-    setToast(
+    notify(
       created
         ? `Created ${created} bill${created === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped` : ''}`
         : `Nothing processed${skipped ? ` · ${skipped} skipped (already processed or unpaid)` : ''}`,
+      { variant: created ? 'success' : 'error' },
     );
   };
 
@@ -502,13 +521,13 @@ function FasWorkspace() {
     const { billIds, included, skipped } = processInvoicesCombined(ids);
     setInvoiceSelectedIds(new Set());
     if (!billIds.length) {
-      setToast(`Nothing to bill${skipped ? ` · ${skipped} skipped (unpaid or already billed)` : ''}`);
+      notify(`Nothing to bill${skipped ? ` · ${skipped} skipped (unpaid or already billed)` : ''}`, { variant: 'error' });
       return;
     }
     setTab('bills');
     setDrawerInvoiceId(null);
     setDrawerBillId(billIds[0]);
-    setToast(
+    notify(
       `Bill ${qboNumberOf({ id: billIds[0], franchiseId: selectedFranchiseId })} created from ${included} invoice${included === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped` : ''}`,
     );
   };
@@ -537,7 +556,7 @@ function FasWorkspace() {
   const markPaid = (ids: string[]) => {
     markBillsPaid(ids);
     setBillSelectedIds(new Set());
-    setToast('Marked as paid to the franchise');
+    notify('Marked as paid to the franchise');
   };
   const unpaidSelected = [...billSelectedIds].filter((id) => !bills.find((b) => b.id === id)?.paidOn);
   // Layout D also leaves out bills already paid to the franchise; they are past approval.
@@ -584,12 +603,21 @@ function FasWorkspace() {
     <AppShell crumbs={[{ label: 'FAS' }]} topBarActions={<LayoutVariantToggle />}>
       <WorkspaceShell>
         <WorkspaceHeader
-          title={payments ? payHeaderTitle : 'Financial Accounting Standards'}
+          // Layout E (Home Office): the franchise dropdown takes the title's place; dates and Export stay on the right.
+          title={
+            payments ? (
+              payHeaderTitle
+            ) : franchiseInHeader ? (
+              <FranchiseMenu franchises={pageFranchises} value={selectedFranchiseId} onChange={selectFranchise} />
+            ) : (
+              'Financial Accounting Standards'
+            )
+          }
           subtitle={variant === 'c' ? undefined :'Select a franchise, review invoices and bills, then process payables.'}
           gutter={variant === 'c' ? 4 : undefined}
           actions={
             <>
-            {/* Layout E: period, then Export just left of the franchise menu at the far right. */}
+            {/* Layout E: period, then Export at the far right (the franchise menu is in the title). */}
             {/* Layout E: ‹ date › stepper with All / Today / This month; it sets the range used everywhere. */}
             {/* Full header height: cancels the header's 12px top and bottom padding. 32px either side: 16px header gap
                 plus 16px on the left, 24px plus the actions' 8px gap on the right. */}
@@ -605,7 +633,6 @@ function FasWorkspace() {
               />
             )}
             {exportMenu}
-            {franchiseInHeader && !payments && <FranchiseMenu franchises={pageFranchises} value={selectedFranchiseId} onChange={selectFranchise} />}
             {/* Create bill: temporarily hidden (SHOW_CREATE_BILL). */}
             {SHOW_CREATE_BILL && layoutE && selectedFranchise && canCreateBill && (
               <Button
@@ -747,6 +774,7 @@ function FasWorkspace() {
                         ? [
                             <Kpi
                               key="paidBills"
+                              loading={dataLoading}
                               dotColumn={colors.green}
                               info="Bills in the selected dates that have been paid to the franchise."
                               status="Paid bills"
@@ -754,6 +782,7 @@ function FasWorkspace() {
                             />,
                             <Kpi
                               key="unpaidBills"
+                              loading={dataLoading}
                               dotColumn={colors.amber}
                               info="Bills in the selected dates that haven't been paid to the franchise yet."
                               status="Unpaid bills"
@@ -761,6 +790,7 @@ function FasWorkspace() {
                             />,
                             <Kpi
                               key="overdueBills"
+                              loading={dataLoading}
                               dotColumn={colors.red}
                               info="Approved bills past their due date that haven't been paid, across all dates."
                               status="Overdue bills"
@@ -768,6 +798,7 @@ function FasWorkspace() {
                             />,
                             <Kpi
                               key="awaiting"
+                              loading={dataLoading}
                               dotColumn={colors.purple}
                               info="Bills that still need approval before they can be paid, across all dates."
                               status="Awaiting approval"
@@ -775,6 +806,7 @@ function FasWorkspace() {
                             />,
                             <Kpi
                               key="overdue"
+                              loading={dataLoading}
                               dotColumn={colors.red}
                               info="The total owed on approved bills past their due date that haven't been paid, across all dates."
                               status="Overdue amount"
@@ -782,6 +814,7 @@ function FasWorkspace() {
                             />,
                             <Kpi
                               key="balance"
+                              loading={dataLoading}
                               dotColumn={colors.yellow}
                               info="Everything still owed to the franchise: unpaid bills, approved or not, across all dates."
                               status="Ending balance"
@@ -796,6 +829,7 @@ function FasWorkspace() {
                               ? [
                                   <Kpi
                                     key="paidBills"
+                                    loading={dataLoading}
                                     dotColumn={colors.green}
                                     info="Total bills that have been paid to the franchise."
                                     status="Paid bills"
@@ -803,6 +837,7 @@ function FasWorkspace() {
                                   />,
                                   <Kpi
                                     key="unpaidBills"
+                                    loading={dataLoading}
                                     dotColumn={colors.amber}
                                     info="Total bills that haven't been paid to the franchise yet."
                                     status="Unpaid bills"
@@ -812,6 +847,7 @@ function FasWorkspace() {
                               : [
                                   <Kpi
                                     key="paid"
+                                    loading={dataLoading}
                                     dotColumn={colors.green}
                                     info="Total invoices that customers have paid in full."
                                     status="Paid invoices"
@@ -819,6 +855,7 @@ function FasWorkspace() {
                                   />,
                                   <Kpi
                                     key="unpaid"
+                                    loading={dataLoading}
                                     dotColumn={colors.amber}
                                     info="Total invoices that customers haven't paid yet."
                                     status="Unpaid invoices"
@@ -827,6 +864,7 @@ function FasWorkspace() {
                                 ]),
                             <Kpi
                               key="outstandingUnpaid"
+                              loading={dataLoading}
                               dotColumn={colors.purple}
                               info="The total amount that customers still owe on unpaid invoices, across all dates."
                               status="Open receivables"
@@ -834,6 +872,7 @@ function FasWorkspace() {
                             />,
                             <Kpi
                               key="outstandingPaid"
+                              loading={dataLoading}
                               dotColumn={colors.blue}
                               info="The total amount from paid invoices that hasn't been added to a bill yet, across all dates."
                               status="Ending balance"
@@ -880,7 +919,7 @@ function FasWorkspace() {
                     }
                     onApplyCharges={({ royaltyPct, feePct, serviceFeePct }) => {
                       upsertFeeOverride({ franchiseId: selectedFranchise.id, royaltyPct, feePct, serviceFeePct });
-                      setToast(`Service charges updated for ${selectedFranchise.name}`);
+                      notify(`Service charges updated for ${selectedFranchise.name}`);
                     }}
                   />
 
@@ -937,6 +976,7 @@ function FasWorkspace() {
                     {tab === 'invoices' && variant === 'c' && (
                       <InvoiceSheetTable
                         key={selectedFranchise.id}
+                        loading={tableLoading}
                         invoices={sheetInvoices}
                         layoutE={layoutE}
                         feeless={isOther}
@@ -982,6 +1022,8 @@ function FasWorkspace() {
                     {tab === 'bills' && variant === 'c' && (
                       <BillSheetTable
                         key={`${selectedFranchise.id}:${tab}`}
+                        loading={tableLoading}
+                        flashBillIds={flashIds}
                         bills={sheetBills}
                         paymentView={payments ? 'franchise' : undefined}
                         franchiseName={franchiseName}
@@ -1044,7 +1086,7 @@ function FasWorkspace() {
                           canUpdateBill
                             ? (id) => {
                                 syncBills([id]);
-                                setToast('Sync attempted');
+                                notify('Sync attempted');
                               }
                             : undefined
                         }
@@ -1104,7 +1146,7 @@ function FasWorkspace() {
           layoutE && drawerInvoice && canEditInvoice
             ? () => {
                 markInvoicesPaid([drawerInvoice.id]);
-                setToast(`${invoiceNumberQbo(drawerInvoice.number)} marked as paid`);
+                notify(`${invoiceNumberQbo(drawerInvoice.number)} marked as paid`);
               }
             : undefined
         }
@@ -1185,7 +1227,7 @@ function FasWorkspace() {
           canUpdateBill
             ? (b) => {
                 syncBills([b.id]);
-                setToast('Sync attempted');
+                notify('Sync attempted');
               }
             : undefined
         }
@@ -1204,7 +1246,8 @@ function FasWorkspace() {
         onClose={() => setApproveBillId(null)}
         onConfirm={(b) => {
           approveBills([b.id]);
-          setToast(`Bill ${shownBillNumber(b)} approved`);
+          flashBills([b.id]);
+          notify(`Bill ${shownBillNumber(b)} approved`);
         }}
       />
 
@@ -1216,8 +1259,9 @@ function FasWorkspace() {
         onClose={() => setBulkApproveIds(null)}
         onConfirm={(ids) => {
           approveBills(ids);
+          flashBills(ids);
           setBillSelectedIds(new Set());
-          setToast(`${ids.length} ${ids.length === 1 ? 'bill' : 'bills'} approved`);
+          notify(`${ids.length} ${ids.length === 1 ? 'bill' : 'bills'} approved`);
         }}
       />
 
@@ -1259,7 +1303,7 @@ function FasWorkspace() {
               onClick={() => {
                 syncBills(syncable);
                 setBillSelectedIds(new Set());
-                setToast(`Synced ${syncable.length} bill(s)`);
+                notify(`Synced ${syncable.length} bill(s)`);
               }}
             >
               Sync selected
@@ -1394,7 +1438,7 @@ function FasWorkspace() {
                   setTab('bills');
                   setDrawerInvoiceId(null);
                   setDrawerBillId(billIds[0]);
-                  setToast(`Created ${layoutE ? qboNumberOf({ id: billIds[0], franchiseId: selectedFranchiseId }) : billIds[0]} from ${included} invoice${included === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped` : ''}`);
+                  notify(`Created ${layoutE ? qboNumberOf({ id: billIds[0], franchiseId: selectedFranchiseId }) : billIds[0]} from ${included} invoice${included === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped` : ''}`);
                 }
               }}
             >
@@ -1422,7 +1466,7 @@ function FasWorkspace() {
               setTab('bills');
               setDrawerInvoiceId(null);
               setDrawerBillId(billId);
-              setToast(`Bill ${qboNumberOf({ id: billId, franchiseId: selectedFranchise.id })} created${skipped ? ` · ${skipped} invoice${skipped === 1 ? '' : 's'} skipped` : ''}`);
+              notify(`Bill ${qboNumberOf({ id: billId, franchiseId: selectedFranchise.id })} created${skipped ? ` · ${skipped} invoice${skipped === 1 ? '' : 's'} skipped` : ''}`);
             }
           }}
         />
@@ -1443,7 +1487,7 @@ function FasWorkspace() {
             if (!editBill) return;
             updateBill(input);
             setEditBillId(null);
-            setToast(`Bill ${qboNumberOf(editBill)} updated`);
+            notify(`Bill ${qboNumberOf(editBill)} updated`);
           }}
         />
       )}
@@ -1478,7 +1522,7 @@ function FasWorkspace() {
         onConfirm={() => {
           if (bulkConfirm) {
             syncBills(bulkConfirm.ids);
-            setToast(`Synced ${bulkConfirm.ids.length} bill(s)`);
+            notify(`Synced ${bulkConfirm.ids.length} bill(s)`);
           }
           setBulkConfirm(null);
         }}
@@ -1495,7 +1539,7 @@ function FasWorkspace() {
           if (confirm?.bill) {
             deleteBill(confirm.bill.id);
             if (drawerBillId === confirm.bill.id) setDrawerBillId(null);
-            setToast('Bill deleted');
+            notify('Bill deleted');
           }
         }}
       />
@@ -1509,16 +1553,9 @@ function FasWorkspace() {
         onConfirm={() => {
           if (confirm?.bill) {
             resyncBill(confirm.bill.id);
-            setToast('Bill resynced');
+            notify('Bill resynced');
           }
         }}
-      />
-
-      <Snackbar
-        open={!!toast}
-        autoHideDuration={4000}
-        onClose={() => setToast(null)}
-        message={toast}
       />
     </AppShell>
   );

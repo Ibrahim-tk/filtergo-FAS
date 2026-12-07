@@ -3,7 +3,6 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import MenuItem from '@mui/material/MenuItem';
-import Snackbar from '@mui/material/Snackbar';
 import Switch from '@mui/material/Switch';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
@@ -25,8 +24,11 @@ import { useRole } from '../state/auth';
 import { usePermissions } from '../state/permissions';
 import type { Franchise } from '../types/fas';
 import { StatusChip } from '../components/ui/StatusChip';
-import { colors, radius, shadows } from '../theme/tokens';
+import { colors, radius, shadows, motion } from '../theme/tokens';
 import { polish } from '../theme/polish';
+import Collapse from '@mui/material/Collapse';
+import { LATENCY, useBusy } from '../utils/simulate';
+import { useToast } from '../components/ui/Toast';
 
 // Same tab metrics as the Invoices page; 2px underline (SoT, all reference repos).
 const tabsSx = {
@@ -220,7 +222,7 @@ export default function SettingsPage() {
   const [roleId, setRoleId] = useState(ROLES[0].id);
   const [rolesDraft, setRolesDraft] = useState(rolePermissions);
   const [drawer, setDrawer] = useState<OverrideDraft | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const notify = useToast();
   // The accountant role (Scott) only reads billing settings, whatever the access setting says.
   const accountant = useRole() === 'accountant';
   // Settings → Roles & permissions decide what this account can change; "View only" access (Account → Access)
@@ -315,7 +317,7 @@ export default function SettingsPage() {
             if (canGlobal && dueDaysDirty) setDefaultBillDueDays(dueDaysDraft);
             if (canSchedule && scheduleDirty) setBillSchedule(schedule);
             if (canGlobal && presetDirty) setDefaultPresetLines(presetDraft);
-            setToast('Global settings saved');
+            notify('Global settings saved');
           },
         }
       : activeItem.key === 'roles' && !rolesReadOnly && rolesDirty
@@ -323,10 +325,14 @@ export default function SettingsPage() {
             onReset: () => setRolesDraft(rolePermissions),
             onSave: () => {
               setRolePermissions(rolesDraft);
-              setToast('Roles & permissions saved');
+              notify('Roles & permissions saved');
             },
           }
         : null;
+
+  const { busy, run } = useBusy();
+  // While it slides away there's nothing left to save, so its buttons do nothing.
+  const shownBar = saveBar ?? { onReset: () => undefined, onSave: () => undefined, saveDisabled: false };
 
   return (
     <AppShell crumbs={[{ label: 'Settings' }]}>
@@ -535,7 +541,7 @@ export default function SettingsPage() {
                     description="Automatically creates one bill per franchise for all paid, unbilled invoices. Franchises with their own bill schedule follow it instead."
                     onRunNow={!canSchedule || !can('bills.records', 'create') ? undefined : () => {
                       const { created, included } = runScheduledBills();
-                      setToast(created ? `Created ${created} ${created === 1 ? 'bill' : 'bills'} from ${included} remaining ${included === 1 ? 'invoice' : 'invoices'}` : 'No remaining invoices to bill');
+                      notify(created ? `Created ${created} ${created === 1 ? 'bill' : 'bills'} from ${included} remaining ${included === 1 ? 'invoice' : 'invoices'}` : 'No remaining invoices to bill', { variant: created ? 'success' : 'error' });
                     }}
                   />
                 </Box>
@@ -587,7 +593,7 @@ export default function SettingsPage() {
                       disabled={!admin}
                       onChange={(e) => {
                         setSettingsAccess(e.target.value as 'read' | 'write');
-                        setToast('Access updated');
+                        notify('Access updated');
                       }}
                       slotProps={{ htmlInput: { 'aria-label': 'Billing settings access' } }}
                       sx={{ width: 200, '& .MuiOutlinedInput-root': fieldRootSx }}
@@ -609,22 +615,23 @@ export default function SettingsPage() {
         </WorkspaceBody>
 
         {/* Sticky save bar: pinned under the scrolling content while the open section has unsaved changes. */}
-        {saveBar && (
+        {/* Slides up when there are changes and back down once they're saved or reset. */}
+        <Collapse in={!!saveBar} timeout={{ enter: motion.panel, exit: 170 }} unmountOnExit sx={{ flexShrink: 0 }}>
           <Box
             role="region"
             aria-label="Unsaved changes"
-            sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2, px: { xs: 2, md: 4 }, py: 1.5, borderTop: `1px solid ${colors.line}`, bgcolor: colors.paper, boxShadow: '0 -4px 12px rgba(16, 24, 40, 0.04)' }}
+            sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2, px: { xs: 2, md: 4 }, py: 1.5, borderTop: `1px solid ${colors.line}`, bgcolor: colors.paper, boxShadow: '0 -4px 12px rgba(16, 24, 40, 0.04)' }}
           >
             <Box sx={{ display: 'flex', gap: 1.5 }}>
-              <Button variant="outlined" color="secondary" onClick={saveBar.onReset}>
+              <Button variant="outlined" color="secondary" onClick={shownBar.onReset} disabled={busy === 'save'}>
                 Reset
               </Button>
-              <Button variant="contained" disabled={saveBar.saveDisabled} onClick={saveBar.onSave}>
+              <Button variant="contained" disabled={shownBar.saveDisabled} loading={busy === 'save'} onClick={() => run('save', LATENCY.save, shownBar.onSave)}>
                 Save changes
               </Button>
             </Box>
           </Box>
-        )}
+        </Collapse>
       </WorkspaceShell>
 
       <FranchiseConfigDrawer
@@ -640,13 +647,11 @@ export default function SettingsPage() {
             // The franchise's own vendor clears the choice; another franchise's vendor is kept on it.
             setFranchiseVendor(f.id, code === ownVendor(f).code ? undefined : vendorOptions(franchises).find((v) => v.code === code));
           }
-          setToast(`${franchiseName(d.franchiseId)} configuration saved`);
+          notify(`${franchiseName(d.franchiseId)} configuration saved`);
           setDrawer(null);
         }}
         franchises={franchises}
       />
-
-      <Snackbar open={Boolean(toast)} autoHideDuration={3000} onClose={() => setToast(null)} message={toast} />
     </AppShell>
   );
 }

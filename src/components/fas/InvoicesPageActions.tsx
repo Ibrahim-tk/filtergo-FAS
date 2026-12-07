@@ -19,6 +19,7 @@ import { downloadCsv, invoiceGross, toCsv } from '../../utils/payable';
 import { billCompanyIds, billInvoiceList } from '../../utils/bills';
 import { colors, radius, shadows } from '../../theme/tokens';
 import { outlineButtonE } from './buttonStyles';
+import { LATENCY, useBusy } from '../../utils/simulate';
 
 type Props = {
   franchises: Franchise[];
@@ -172,6 +173,18 @@ export function InvoicesPageActions({
     setExportAnchor(null);
   };
 
+  // Export: the menu closes at once and the Export button spins while the file is built.
+  const { busy, run } = useBusy();
+  const later = (action: () => void) => () => {
+    setExportAnchor(null);
+    run('export', LATENCY.export, action);
+  };
+  // The download arrow dips 1px on hover; the chevron flips while the menu is open.
+  const exportMotion = {
+    '&:hover .MuiButton-startIcon': { transform: 'translateY(1px)' },
+    '& .MuiButton-endIcon': { transform: exportAnchor ? 'rotate(180deg)' : 'none' },
+  };
+
   return (
     <Box sx={{ display: 'flex', gap: 1 }}>
       <Tooltip title="Export">
@@ -179,9 +192,12 @@ export function InvoicesPageActions({
         <Button
           variant="outlined"
           startIcon={<FileDownloadOutlined />}
-          sx={outlineButtonE}
+          sx={{ ...outlineButtonE, ...exportMotion }}
+          loading={busy === 'export'}
+          loadingPosition="start"
           endIcon={<KeyboardArrowDownRounded />}
           aria-haspopup="menu"
+          aria-expanded={!!exportAnchor}
           onClick={(e) => setExportAnchor(e.currentTarget)}
         >
           Export
@@ -191,7 +207,10 @@ export function InvoicesPageActions({
         variant="outlined"
         startIcon={<FileDownloadOutlined />}
         endIcon={<KeyboardArrowDownRounded />}
+        loading={busy === 'export'}
+        loadingPosition="start"
         aria-haspopup="menu"
+        aria-expanded={!!exportAnchor}
         onClick={(e) => setExportAnchor(e.currentTarget)}
         sx={{
           height: 36,
@@ -199,6 +218,7 @@ export function InvoicesPageActions({
           borderColor: colors.line,
           fontWeight: 600,
           '&:hover': { borderColor: colors.ink400, bgcolor: colors.surfaceAlt },
+          ...exportMotion,
         }}
       >
         Export
@@ -232,21 +252,18 @@ export function InvoicesPageActions({
           Export (.csv)
         </Typography>
         {/* Layout E: plain text items, no icons or captions. */}
-        {!paymentsOnly && <Item icon={qboExport ? undefined : <ReceiptLongOutlined fontSize="small" />} primary="Invoices" disabled={!invoices.length} onClick={exportInvoices} />}
+        {!paymentsOnly && <Item icon={qboExport ? undefined : <ReceiptLongOutlined fontSize="small" />} primary="Invoices" disabled={!invoices.length} onClick={later(exportInvoices)} />}
         {qboExport ? (
           <Item
             primary="Bills"
             disabled={!qboExport.count}
-            onClick={() => {
-              setExportAnchor(null);
-              qboExport.onExport();
-            }}
+            onClick={later(qboExport.onExport)}
           />
         ) : (
-          <Item icon={<RequestQuoteOutlined fontSize="small" />} primary="Bills" disabled={!bills.length} onClick={exportBills} />
+          <Item icon={<RequestQuoteOutlined fontSize="small" />} primary="Bills" disabled={!bills.length} onClick={later(exportBills)} />
         )}
         {/* MUI Menu takes no Fragment children, so Report is its own conditional. */}
-        {!qboExport && !paymentsOnly && <Item icon={<StorefrontOutlined fontSize="small" />} primary="Report" onClick={exportSummary} />}
+        {!qboExport && !paymentsOnly && <Item icon={<StorefrontOutlined fontSize="small" />} primary="Report" onClick={later(exportSummary)} />}
       </Menu>
 
       <Menu
