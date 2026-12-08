@@ -113,7 +113,7 @@ export function ApprovalHero({ groups, age, franchiseName, lastApprovedOn, onApp
                   borderBottom: i === arr.length - 1 ? 'none' : `1px solid ${colors.line}`,
                 }}
               >
-                <Tooltip title={g.hasFailed ? 'Has a failed QuickBooks sync' : 'Synced or pending sync'}>
+                <Tooltip title={g.hasFailed ? 'Sync failed' : 'Synced or pending'}>
                   <Box sx={{ width: 9, height: 9, borderRadius: '50%', flexShrink: 0, bgcolor: g.hasFailed ? '#E43F32' : colors.purple }} />
                 </Tooltip>
                 <Box sx={{ flex: 1, minWidth: 0 }}>

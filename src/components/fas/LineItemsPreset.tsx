@@ -16,7 +16,7 @@ const ACCOUNT_SX = {
   '& .MuiAutocomplete-popupIndicator': { color: colors.ink500 },
 } as const;
 /** Light placeholder text for the royalty and territory rows, which start with no description. */
-const PLACEHOLDER: Partial<Record<PresetLine['kind'], string>> = { royaltyIncome: 'Royalty income', territoryNote: 'Territory note' };
+const PLACEHOLDER: Partial<Record<PresetLine['kind'], string>> = { royaltyIncome: 'Royalty/Service Fee', territoryNote: 'Territory Sales' };
 const label = { fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600 } as const;
 
 /**

@@ -196,7 +196,7 @@ export function ProfessionalInvoice({
               borderTop: `1px solid ${colors.line}`,
             }}
           >
-            <Typography sx={{ fontWeight: 600, fontSize: 13, color: colors.ink }}>Payable to franchise</Typography>
+            <Typography sx={{ fontWeight: 600, fontSize: 13, color: colors.ink }}>Payout</Typography>
             <Typography
               sx={{
                 fontSize: 20,
@@ -227,7 +227,7 @@ export function ProfessionalInvoice({
         >
           <span>
             <Button variant="contained" disabled={!canProcess} onClick={onProcess}>
-              Process into bill
+              Create bill
             </Button>
           </span>
         </Tooltip>

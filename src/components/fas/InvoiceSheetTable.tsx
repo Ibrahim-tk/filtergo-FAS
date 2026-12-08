@@ -13,7 +13,7 @@ import { colors } from '../../theme/tokens';
 import { PlainFilter, SheetSearch } from './SheetFilters';
 import { CellLink } from './CellLink';
 import { invoiceNumberCompact, invoiceNumberQbo } from '../../utils/ledger';
-import { SheetTable, type SheetColumn } from './SheetTable';
+import { SheetTable, type SelectAllNotice, type SheetColumn, type SheetExport } from './SheetTable';
 import { RowActionGroup, RowIcon } from './RowActionGroup';
 import { SheetEmpty } from './SheetEmpty';
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
@@ -53,6 +53,11 @@ type Props = {
   selectedIds: Set<string>;
   onToggleSelect: (id: string) => void;
   onToggleSelectAll: (ids: string[]) => void;
+  /** Select-all bar: every billable invoice on every page, and clearing the selection. */
+  onSelectIds?: (ids: string[]) => void;
+  onClearSelection?: () => void;
+  /** Hands the select-all notice to the page, which shows it above the bulk action bar. */
+  onSelectAllNotice?: (notice: SelectAllNotice | null) => void;
   onRowClick: (id: string) => void;
   activeId?: string | null;
   /** Data is on its way: skeleton rows stand in for the invoices. */
@@ -63,6 +68,8 @@ type Props = {
   feeless?: boolean;
   /** Layout E: the Export menu, placed right of Customize. */
   toolbarEnd?: ReactNode;
+  /** Layout E: filled with the table as shown, for the header's Excel and PDF export. */
+  exportRef?: { current: (() => SheetExport) | null };
   /** Layout E: the row's check-mark action; approves a paid, unbilled invoice by creating its bill. */
   onApprove?: (invoiceId: string) => void;
 };
@@ -103,12 +110,16 @@ export function InvoiceSheetTable({
   selectedIds,
   onToggleSelect,
   onToggleSelectAll,
+  onSelectIds,
+  onClearSelection,
+  onSelectAllNotice,
   onRowClick,
   activeId,
   loading = false,
   layoutE = false,
   feeless = false,
   toolbarEnd,
+  exportRef,
   onApprove,
 }: Props) {
   // Layout E shows QuickBooks' invoice numbers (US_232332); layout C the compact I232332.
@@ -231,7 +242,7 @@ export function InvoiceSheetTable({
           }
         : { id: 'payment', label: 'Payment status', value: (r) => (r.inv.paidStatus === 'paid' ? 'Paid' : 'Unpaid'), render: (r) => chip(r.inv.paidStatus === 'paid' ? { label: 'Paid', tone: 'success' } : { label: 'Unpaid', tone: 'warning' }) },
       // Layout E: the franchise amount reads at regular weight (the total row stays bold).
-      { id: 'share', label: layoutE ? 'Franchise' : 'Franchise share', money: true, strong: true, ...(layoutE && { weight: 400 }), value: (r) => r.split.payable },
+      { id: 'share', label: 'Payout', money: true, strong: true, ...(layoutE && { weight: 400 }), value: (r) => r.split.payable },
       has('royaltyPct') && { id: 'royalty', ...(layoutE ? rateColE('Royalty', pcts('royaltyPct')) : { label: rl('Royalty', pcts('royaltyPct')) }), money: true, value: (r) => r.split.royalty },
       // Layout E keeps the fee columns available in Customize, but shows Territory by default only when the franchise charges it.
       layoutE
@@ -240,7 +251,7 @@ export function InvoiceSheetTable({
       has('serviceFeePct') && { id: 'service', ...(layoutE ? rateColE('Service', pcts('serviceFeePct')) : { label: rateLabel('Service fee', pcts('serviceFeePct')) }), money: true, value: (r) => r.split.service },
       !layoutE && {
         id: 'retained',
-        label: rateLabel('Royalty & fees', keptPct),
+        label: rateLabel('Fees', keptPct),
         money: true,
         value: (r) => round2(r.split.royalty + r.split.fees + r.split.service),
       },
@@ -260,7 +271,9 @@ export function InvoiceSheetTable({
             ? `Approve ${no} and create its bill`
             : r.billing === 'unpaid'
               ? "The customer hasn't paid this invoice yet"
-              : 'Already billed';
+              : r.billing === 'toBill'
+                ? 'No access to create bills'
+                : 'Already billed';
           return (
             <RowActionGroup label={`Actions for ${no}`}>
               {/* Approve first, then View (matches the Bills tab: action, then the secondary icon). */}
@@ -284,11 +297,11 @@ export function InvoiceSheetTable({
   const pinned: SheetColumn<Row>[] = [
     // Layout E: QuickBooks' own column names (Date, No.).
     // Layout E: the date leads the row in bold ink, like the Bills tab's Bill date.
-    { id: 'date', label: 'Invoice date', width: 120, ...(layoutE && { weight: 600, color: colors.ink }), value: (r) => formatDate(r.inv.invoiceDate) },
+    { id: 'date', label: 'Invoice date', width: 120, ...(layoutE && { weight: 400, color: colors.ink700 }), value: (r) => formatDate(r.inv.invoiceDate) },
     {
       id: 'num',
       label: 'Invoice #',
-      width: 150,
+      width: 176,
       strong: true,
       value: (r) => shownNumber(r.inv.number),
       render: (r) => (
@@ -301,11 +314,15 @@ export function InvoiceSheetTable({
   ];
 
   const count = (pred: (r: Row) => boolean) => rows.filter(pred).length;
+  // Layout E: each filter counts the rows the other filter leaves, so the numbers always match the table.
+  const byBilling = (r: Row) => !billedFilter || (billedFilter === 'billed') === (r.bills > 0);
+  const byPaid = (r: Row) => !paidFilter || r.inv.paidStatus === paidFilter;
 
   return (
     <SheetTable
       rows={filtered}
       rowKey={(r) => r.inv.id}
+      dateOf={(r) => r.inv.invoiceDate}
       loading={loading}
       pinned={pinned}
       columns={columns}
@@ -313,6 +330,7 @@ export function InvoiceSheetTable({
       exportName="invoices-reconciliation.csv"
       hideExport={layoutE}
       toolbarEnd={toolbarEnd}
+      exportRef={exportRef}
       customizeAs={layoutE ? 'drawer' : 'dialog'}
       emptyText={
         !layoutE ? (
@@ -362,8 +380,13 @@ export function InvoiceSheetTable({
         hint: 'Select all to bill',
         isSelected: (r) => selectedIds.has(r.inv.id),
         canSelect: (r) => r.billing === 'toBill',
+        disabledReason: (r) => (r.billing === 'unpaid' ? "Customer hasn't paid" : 'Already billed'),
         onToggle: (r) => onToggleSelect(r.inv.id),
         onToggleAll: (list) => onToggleSelectAll(list.map((r) => r.inv.id)),
+        ...(onSelectIds && { onSelectRows: (list: Row[]) => onSelectIds(list.map((r) => r.inv.id)) }),
+        onClearAll: onClearSelection,
+        scopeWord: 'billable',
+        onSelectAllNotice,
       }}
       filters={
         <>
@@ -375,9 +398,9 @@ export function InvoiceSheetTable({
               value={paidFilter}
               onChange={setPaidFilter}
               options={[
-                { value: '' as const, label: 'All invoices', count: rows.length },
-                { value: 'paid' as const, label: 'Paid invoices', count: count((r) => r.inv.paidStatus === 'paid') },
-                { value: 'unpaid' as const, label: 'Unpaid invoices', count: count((r) => r.inv.paidStatus !== 'paid') },
+                { value: '' as const, label: 'All invoices', count: count(byBilling) },
+                { value: 'paid' as const, label: 'Paid invoices', count: count((r) => byBilling(r) && r.inv.paidStatus === 'paid') },
+                { value: 'unpaid' as const, label: 'Unpaid invoices', count: count((r) => byBilling(r) && r.inv.paidStatus !== 'paid') },
               ]}
             />
             <PlainFilter
@@ -385,9 +408,9 @@ export function InvoiceSheetTable({
               value={billedFilter}
               onChange={setBilledFilter}
               options={[
-                { value: '' as const, label: 'All billing', count: rows.length },
-                { value: 'unbilled' as const, label: 'Unbilled invoices', count: count((r) => r.bills === 0) },
-                { value: 'billed' as const, label: 'Billed invoices', count: count((r) => r.bills > 0) },
+                { value: '' as const, label: 'All billing', count: count(byPaid) },
+                { value: 'unbilled' as const, label: 'Unbilled invoices', count: count((r) => byPaid(r) && r.bills === 0) },
+                { value: 'billed' as const, label: 'Billed invoices', count: count((r) => byPaid(r) && r.bills > 0) },
               ]}
             />
             </>

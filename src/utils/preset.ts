@@ -11,8 +11,8 @@ export const presetId = () => `pl-${Date.now().toString(36)}-${(presetSeq += 1)}
 export function standardPreset(f?: Pick<Franchise, 'id' | 'name'>): PresetLine[] {
   const [clearing] = accountOptions(f);
   return [
-    { id: presetId(), kind: 'payment', description: 'Payment to franchise', account: clearing.code },
-    { id: presetId(), kind: 'retained', description: 'Royalty & territory collected', account: clearing.code },
+    { id: presetId(), kind: 'payment', description: 'Payment', account: clearing.code },
+    { id: presetId(), kind: 'retained', description: 'Royalty/Service Fee', account: clearing.code },
     // Royalty and territory: their rows are set, but nothing is allocated yet (no account, and the description is only a
     // placeholder); both are filled in Settings.
     { id: presetId(), kind: 'royaltyIncome', description: '', account: '' },

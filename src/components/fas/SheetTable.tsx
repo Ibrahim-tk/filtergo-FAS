@@ -1,5 +1,5 @@
 import { StatusChip } from '../ui/StatusChip';
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
@@ -12,6 +12,7 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
+import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
 import Skeleton from '@mui/material/Skeleton';
 import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
@@ -21,10 +22,15 @@ import ViewColumnOutlined from '@mui/icons-material/ViewColumnOutlined';
 import { TableCheckbox } from '../ui/TableCheckbox';
 import { downloadCsv, formatMoney, round2, toCsv } from '../../utils/payable';
 import { polish, usePolish } from '../../theme/polish';
+import { todayIso } from '../../utils/period';
 import { colors, layout, motion, transition } from '../../theme/tokens';
 import { ColumnCustomizationDialog } from './ColumnCustomizationDialog';
 import { outlineButtonE } from './buttonStyles';
 import GridViewOutlined from '@mui/icons-material/GridViewOutlined';
+import type { ExportTable } from '../../utils/reportExport';
+
+/** The table as shown (every filtered row, the visible columns, money totals) for an Excel or PDF export. */
+export type SheetExport = Pick<ExportTable, 'headers' | 'money' | 'rows' | 'totals'>;
 
 export type SheetColumn<T> = {
   id: string;
@@ -55,7 +61,18 @@ type Selection<T> = {
   onToggle: (row: T) => void;
   onToggleAll: (rows: T[]) => void;
   hint: string;
+  /** Why a row can't be selected, shown on its disabled checkbox ("Customer hasn't paid"). */
+  disabledReason?: (row: T) => string;
+  /** Selects every selectable row, on every page ("Select all 248 billable invoices"). */
+  onSelectRows?: (rows: T[]) => void;
+  onClearAll?: () => void;
+  /** The word before the noun in the select-all bar ("billable"). */
+  scopeWord?: string;
+  /** Receives the select-all notice to show by the bulk action bar (null when none); the table then doesn't draw it. */
+  onSelectAllNotice?: (notice: SelectAllNotice | null) => void;
 };
+
+export type SelectAllNotice = { message: string; action: string; onAction: () => void };
 
 type Props<T> = {
   rows: T[];
@@ -88,6 +105,12 @@ type Props<T> = {
   loading?: boolean;
   /** Rows just changed by an action (e.g. approved): they glow softly once, then settle. */
   flashKeys?: ReadonlySet<string>;
+  /** Row date (YYYY-MM-DD): a thin date row heads each run of rows on the same date. */
+  dateOf?: (row: T) => string;
+  /** Group the date rows by day (default) or by week. */
+  groupBy?: 'day' | 'week';
+  /** Filled with a function that returns the table as shown, for the page header's Export. */
+  exportRef?: { current: (() => SheetExport) | null };
 };
 
 /** Skeleton bar widths, cycled across cells so the placeholder reads like real text. */
@@ -124,6 +147,32 @@ const baseCellSx = {
 };
 const numSx = { fontVariantNumeric: 'tabular-nums' as const };
 
+/** Date row label: Today, Yesterday, a weekday with its date within the last week, else the full date. */
+function dayLabel(date: string): string {
+  const at = (d: string) => new Date(`${d}T00:00:00`);
+  const days = Math.round((at(todayIso()).getTime() - at(date).getTime()) / 86_400_000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days > 1 && days < 7) return at(date).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
+  return at(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+/** The Sunday that starts the week of a date (YYYY-MM-DD). */
+function weekStart(date: string): string {
+  const d = new Date(`${date}T00:00:00`);
+  d.setDate(d.getDate() - d.getDay());
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Week row label: This week, Last week, else the week's first day. */
+function weekLabel(start: string): string {
+  const at = (d: string) => new Date(`${d}T00:00:00`);
+  const weeks = Math.round((at(weekStart(todayIso())).getTime() - at(start).getTime()) / (7 * 86_400_000));
+  if (weeks === 0) return 'This week';
+  if (weeks === 1) return 'Last week';
+  return `Week of ${at(start).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+}
+
 const fmt = <T,>(c: SheetColumn<T>, row: T): ReactNode => {
   if (c.render) return c.render(row);
   const v = c.value(row);
@@ -156,6 +205,9 @@ export function SheetTable<T>({
   emptyText,
   loading = false,
   flashKeys,
+  dateOf,
+  groupBy = 'day',
+  exportRef,
 }: Props<T>) {
   // Layout D: 24px cell gutters, one #E6E6E7 row stroke and a single header style (SoT §9).
   const polished = usePolish();
@@ -196,6 +248,28 @@ export function SheetTable<T>({
   const selectable = selection ? pageRows.filter(selection.canSelect) : [];
   const allSelected = selectable.length > 0 && selectable.every(selection!.isSelected);
   const someSelected = selectable.some((r) => selection!.isSelected(r));
+  /** Every selectable row across all pages, and how many of them are selected (for the select-all bar). */
+  const allSelectable = selection ? rows.filter(selection.canSelect) : [];
+  const selectedEverywhere = selection ? allSelectable.filter(selection.isSelected).length : 0;
+  const showSelectAllBar = !!selection?.onSelectRows && allSelected && allSelectable.length > selectable.length;
+  const scopedNoun = (n: number) => [selection?.scopeWord, n === 1 ? noun[0] : noun[1]].filter(Boolean).join(' ');
+  // The page shows the notice beside its bulk action bar; the latest selection callbacks are read through a ref.
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const everyIdle = selectedEverywhere < allSelectable.length;
+  useEffect(() => {
+    const s = selectionRef.current;
+    if (!s?.onSelectAllNotice) return;
+    // Only while more can be selected; once everything is, the note goes away.
+    if (!showSelectAllBar || !everyIdle) {
+      s.onSelectAllNotice(null);
+      return;
+    }
+    s.onSelectAllNotice({ message: '', action: `Select all ${allSelectable.length.toLocaleString()}`, onAction: () => selectionRef.current?.onSelectRows?.(allSelectable) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showSelectAllBar, everyIdle, selectable.length, allSelectable.length]);
+  // Leaving the table (another tab or franchise) takes the notice away.
+  useEffect(() => () => selectionRef.current?.onSelectAllNotice?.(null), []);
 
   const totals = new Map<string, number>();
   for (const c of [...pinned, ...shown]) if (c.money && !c.noTotal) totals.set(c.id, round2(rows.reduce((s, r) => s + Number(c.value(r) ?? 0), 0)));
@@ -257,6 +331,17 @@ export function SheetTable<T>({
     }),
   });
 
+  if (exportRef)
+    exportRef.current = () => {
+      const cols = [...pinned, ...shown];
+      return {
+        headers: cols.map((c) => (c.tag ? `${c.label} (${c.tag})` : c.label)),
+        money: cols.map((c) => !!c.money),
+        rows: rows.map((r) => cols.map((c) => c.value(r) ?? '')),
+        totals: cols.map((c, i) => (i === 0 ? 'Total' : (totals.get(c.id) ?? null))),
+      };
+    };
+
   const exportCsv = () => {
     const cols = [...pinned, ...shown];
     downloadCsv(exportName, toCsv(cols.map((c) => c.label), rows.map((r) => cols.map((c) => c.value(r) ?? ''))));
@@ -301,6 +386,27 @@ export function SheetTable<T>({
           </Tooltip>
         )}
       </Box>
+
+      {/* Select-all bar: the page's rows are selected; offer every matching row, then a way to clear. */}
+      {showSelectAllBar && selection && !selection.onSelectAllNotice && (
+        <Box role="status" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 1, mx: { xs: 2, md: 0 }, mb: 1.5, px: 2, py: 1, borderRadius: '8px', bgcolor: colors.surface, fontSize: 13, color: colors.ink800 }}>
+          {selectedEverywhere < allSelectable.length ? (
+            <>
+              <span>All {selectable.length.toLocaleString()} {scopedNoun(selectable.length)} on this page are selected.</span>
+              <ButtonBase onClick={() => selection.onSelectRows?.(allSelectable)} sx={{ fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: colors.greenText, borderRadius: '4px', '&:hover': { textDecoration: 'underline' } }}>
+                Select all {allSelectable.length.toLocaleString()} {scopedNoun(allSelectable.length)}
+              </ButtonBase>
+            </>
+          ) : (
+            <>
+              <span>All {allSelectable.length.toLocaleString()} {scopedNoun(allSelectable.length)} are selected.</span>
+              <ButtonBase onClick={() => selection.onClearAll?.()} sx={{ fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: colors.greenText, borderRadius: '4px', '&:hover': { textDecoration: 'underline' } }}>
+                Clear selection
+              </ButtonBase>
+            </>
+          )}
+        </Box>
+      )}
 
       {/* The table scrolls vertically here; sideways scrolling is driven by the bar below the
           scrolling columns, so the frozen columns never sit over a scrollbar. */}
@@ -383,9 +489,26 @@ export function SheetTable<T>({
                 // A group ends where the next row starts one: that boundary takes the full-strength stroke.
                 const endRule = idx + 1 < pageRows.length && !!groupStart?.(pageRows[idx + 1], idx + 1, pageRows);
                 const innerRule = idx + 1 < pageRows.length && !!continues?.(pageRows[idx + 1]);
+                const groupOf = (row: T) => {
+                  const d = dateOf?.(row);
+                  return d && groupBy === 'week' ? weekStart(d) : d;
+                };
+                const day = groupOf(r);
+                const newDay = !!day && (idx === 0 || groupOf(pageRows[idx - 1]) !== day);
+                const pinSpan = (selection ? 1 : 0) + pinned.length;
+                const dayCellSx = { py: 0.25, px: cellSx.px, height: 20, bgcolor: colors.rowHover, borderBottom: `1px solid ${colors.line}`, fontSize: 11, lineHeight: '16px', fontWeight: 500, color: colors.ink600 };
                 return (
+                  <Fragment key={rowKey(r)}>
+                  {newDay && (
+                    <TableRow aria-hidden>
+                      {/* The label starts where the row checkboxes do. */}
+                      <TableCell colSpan={pinSpan} sx={{ ...dayCellSx, ...(selection && { pl: 2 }), position: 'sticky', left: 0, zIndex: 1 }}>
+                        {groupBy === 'week' ? weekLabel(day) : dayLabel(day)}
+                      </TableCell>
+                      {shown.length > 0 && <TableCell colSpan={shown.length} sx={dayCellSx} />}
+                    </TableRow>
+                  )}
                   <TableRow
-                    key={rowKey(r)}
                     hover
                     selected={selected || active}
                     onClick={() => onRowClick?.(r)}
@@ -412,7 +535,12 @@ export function SheetTable<T>({
                   >
                     {selection && (
                       <TableCell padding="checkbox" className="pin" sx={{ ...cellSx, ...pinSx(-1, 'body') }} onClick={(e) => e.stopPropagation()}>
-                        <TableCheckbox checked={selected} disabled={!selection.canSelect(r)} onChange={() => selection.onToggle(r)} />
+                        {/* A row that can't be selected says why on hover. */}
+                        <Tooltip title={!selection.canSelect(r) ? (selection.disabledReason?.(r) ?? '') : ''} placement="right">
+                          <span>
+                            <TableCheckbox checked={selected} disabled={!selection.canSelect(r)} onChange={() => selection.onToggle(r)} />
+                          </span>
+                        </Tooltip>
                       </TableCell>
                     )}
                     {pinned.map((c, i) => {
@@ -438,6 +566,7 @@ export function SheetTable<T>({
                       );
                     })}
                   </TableRow>
+                  </Fragment>
                 );
               })}
               {/* Spacer: soaks up the spare height so rows keep their size; frozen cells keep their divider. */}

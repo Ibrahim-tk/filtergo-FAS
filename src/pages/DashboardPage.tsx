@@ -140,8 +140,8 @@ export default function DashboardPage() {
             cells={
               payments
                 ? [
-                    { key: 'awaitingApproval', value: pay.awaitingApproval, label: 'Awaiting approval', dot: colors.purple, noun: ['bill', 'bills'], scope: 'open', onClick: () => document.getElementById('approvals')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
-                    { key: 'readyToPay', value: pay.readyToPay, label: 'Ready to pay', dot: colors.blue, noun: ['bill', 'bills'], scope: 'open', to: '/invoices' },
+                    { key: 'awaitingApproval', value: pay.awaitingApproval, label: 'Pending', dot: colors.purple, noun: ['bill', 'bills'], scope: 'open', onClick: () => document.getElementById('approvals')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
+                    { key: 'readyToPay', value: pay.readyToPay, label: 'Scheduled', dot: colors.blue, noun: ['bill', 'bills'], scope: 'open', to: '/invoices' },
                     { key: 'overdue', value: pay.overdue, label: 'Overdue', dot: colors.red, noun: ['bill', 'bills'], scope: 'open', to: '/invoices' },
                     { key: 'paidOut', value: pay.paidOut, label: 'Paid to franchises', dot: colors.green, noun: ['bill', 'bills'], scope: 'period' },
                   ]

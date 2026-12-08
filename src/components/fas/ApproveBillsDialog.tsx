@@ -101,7 +101,7 @@ export function ApproveBillsDialog({ bills, billNumber, franchiseName, companyNa
                 {totals.fees > 0 && <Item label="Territory fee" value={`− ${formatMoney(totals.fees)}`} />}
                 {totals.service > 0 && <Item label="Service fee" value={`− ${formatMoney(totals.service)}`} />}
                 <Box sx={{ borderTop: rule, mt: 0.5 }}>
-                  <Item label="Payable to franchise" value={formatMoney(totals.payable)} total />
+                  <Item label="Payout" value={formatMoney(totals.payable)} total />
                 </Box>
               </Box>
             </Box>

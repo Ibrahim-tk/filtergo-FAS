@@ -112,6 +112,14 @@ export function useRole(): UserRole {
   return useAuth().session?.role ?? 'admin';
 }
 
+/** Franchise accounts: every franchise the owner has (empty for Home Office users). */
+export function useOwnedFranchises(): string[] {
+  const { session } = useAuth();
+  if (session?.role !== 'franchise') return [];
+  const demo = findDemoUser(session.email);
+  return demo?.franchiseIds ?? (session.franchiseId ? [session.franchiseId] : []);
+}
+
 /** Franchise accounts: the franchise they're limited to (undefined for Home Office users). */
 export function useFranchiseScope(): string | undefined {
   const { session } = useAuth();

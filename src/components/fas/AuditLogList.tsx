@@ -17,6 +17,7 @@ import { colors } from '../../theme/tokens';
 const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit' });
 /** What changed, e.g. "Changed royalty from 20% to 25% and territory from 3% to 0%". */
 function action(e: AuditEntry) {
+  if (e.note) return e.note;
   const parts = [
     e.before.royaltyPct !== e.after.royaltyPct && `royalty from ${e.before.royaltyPct}% to ${e.after.royaltyPct}%`,
     e.before.feePct !== e.after.feePct && `territory from ${e.before.feePct}% to ${e.after.feePct}%`,
@@ -34,12 +35,12 @@ const COLUMNS: { key: string; label: string; value: (e: AuditEntry) => string }[
 const th = { py: 1.5, px: 2, fontSize: 13, fontWeight: 500, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
 const td = { py: 1.75, px: 2, fontSize: 14, color: colors.ink600, borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
 
-/** Just the franchise: older entries carried its location too ("FA0002 / Houston, TX"). */
+/** Just the franchise: older entries carried its location too ("FG0002 / Houston, TX"). */
 const franchiseOnly = (scope: string) => scope.split(' / ')[0];
 
 /**
  * One row per change: when the same person makes the same rate change to several franchises on the same day,
- * the franchises share a row ("FA0002, FA0003"), timed at the latest of them.
+ * the franchises share a row ("FG0002, FG0003"), timed at the latest of them.
  */
 function mergeEntries(entries: AuditEntry[]): AuditEntry[] {
   const rows: AuditEntry[] = [];

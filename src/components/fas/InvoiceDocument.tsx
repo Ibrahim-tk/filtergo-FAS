@@ -192,7 +192,7 @@ export function InvoiceDocument({
             <SumRow label="Total" value={formatMoney(total)} strong big />
             <SumRow label="Payment" value={paid ? `-${formatMoney(total)}` : formatMoney(0)} />
             <Box sx={{ borderTop: `1px solid ${colors.line}` }} />
-            <SumRow label="Balance due" value={formatMoney(paid ? 0 : total)} strong big />
+            <SumRow label="Balance" value={formatMoney(paid ? 0 : total)} strong big />
             {paid && <Typography sx={{ textAlign: 'right', fontSize: 20, fontWeight: 700, color: colors.green, mt: 1.5 }}>Paid in Full</Typography>}
           </Box>
         </Box>

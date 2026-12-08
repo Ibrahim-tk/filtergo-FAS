@@ -47,7 +47,7 @@ export function PipelineStrip({
       scope: 'open',
       to: '/invoices?layout=d&tab=invoices',
     },
-    { key: 'awaitingApproval', label: 'Awaiting approval', dot: colors.purple, noun: ['bill', 'bills'], scope: 'open', onClick: onShowApprovals },
+    { key: 'awaitingApproval', label: 'Pending', dot: colors.purple, noun: ['bill', 'bills'], scope: 'open', onClick: onShowApprovals },
     {
       key: 'approvedUnpaid',
       label: 'Approved, not paid out',

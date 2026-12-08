@@ -1,17 +1,16 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Checkbox from '@mui/material/Checkbox';
+import ButtonBase from '@mui/material/ButtonBase';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { BillOccurrence, BillSchedule } from '../../types/fas';
 import { colors } from '../../theme/tokens';
 import type { ScheduledRun } from '../../state/fasStore';
-import { SCHEDULE_TZ_LABEL, describeSchedule, formatRun, nextRun } from '../../utils/billSchedule';
-import { StatusChip } from '../ui/StatusChip';
+import { describeSchedule, formatRun, nextRun, scheduleZone, zoneInfo } from '../../utils/billSchedule';
 import { FORM_FIELD_SX } from './formField';
-import { SettingsTable } from './SettingsTable';
 import { LATENCY, useBusy } from '../../utils/simulate';
 
 const OCCURRENCES: { value: BillOccurrence; label: string }[] = [
@@ -23,65 +22,80 @@ const OCCURRENCES: { value: BillOccurrence; label: string }[] = [
 ];
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-/** Custom days are listed and tagged Monday first. */
+/** Days are shown Monday first. */
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
-const GAP = 4;
-/** Room kept for the "+N" tag. */
-const COUNT_TAG_WIDTH = 34;
-
-/**
- * Tags on one line inside a field: as many as fit, then a "+N" count tag, so the field never grows.
- * An invisible copy of every tag is measured to decide how many fit.
- */
-function FittedTags({ labels }: { labels: string[] }) {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const measureRef = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(labels.length);
-  const key = labels.join('|');
-  useLayoutEffect(() => {
-    const box = boxRef.current;
-    const measure = measureRef.current;
-    if (!box || !measure) return undefined;
-    // The observer reports once on observe, then on every resize.
-    const ro = new ResizeObserver(() => {
-      const widths = Array.from(measure.children, (c) => (c as HTMLElement).offsetWidth);
-      let used = 0;
-      let n = 0;
-      for (const [i, w] of widths.entries()) {
-        const left = widths.length - (i + 1);
-        if (used + (n ? GAP : 0) + w + (left ? GAP + COUNT_TAG_WIDTH : 0) > box.clientWidth) break;
-        used += (n ? GAP : 0) + w;
-        n += 1;
-      }
-      setVisible(n);
-    });
-    ro.observe(box);
-    return () => ro.disconnect();
-  }, [key]);
-  return (
-    <Box ref={boxRef} sx={{ position: 'relative', display: 'flex', alignItems: 'center', gap: `${GAP}px`, width: '100%', minWidth: 0, overflow: 'hidden' }}>
-      {labels.slice(0, visible).map((l) => (
-        <StatusChip key={l} label={l} />
-      ))}
-      {labels.length > visible && <StatusChip label={`+${labels.length - visible}`} />}
-      <Box ref={measureRef} aria-hidden sx={{ position: 'absolute', top: 0, left: 0, display: 'flex', gap: `${GAP}px`, visibility: 'hidden', pointerEvents: 'none' }}>
-        {labels.map((l) => (
-          <StatusChip key={l} label={l} />
-        ))}
-      </Box>
-    </Box>
-  );
-}
 
 /** 1–28 so every month has the day, plus 0 for the month's last day. */
 const MONTH_DAYS = [...Array.from({ length: 28 }, (_, i) => i + 1), 0];
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 const monthDayLabel = (d: number) => (d === 0 ? 'Last day' : ordinal(d));
 
+/** One setting: its name, what it does, and its control on the right (stacked when the panel is narrow). */
+function Row({ label, description, children }: { label: string; description: string; children: ReactNode }) {
+  return (
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: 'minmax(140px, 22%) minmax(0, 1fr) auto',
+        alignItems: 'center',
+        columnGap: 4,
+        rowGap: 1.25,
+        py: 2,
+        borderBottom: `1px solid ${colors.line}`,
+        '@container (max-width: 680px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
+      }}
+    >
+      <Typography sx={{ fontSize: 14, fontWeight: 500, color: colors.ink }}>{label}</Typography>
+      <Typography sx={{ fontSize: 14, color: colors.ink600, maxWidth: 420 }}>{description}</Typography>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', '@container (max-width: 680px)': { justifyContent: 'flex-start' } }}>{children}</Box>
+    </Box>
+  );
+}
+
+/** Round weekday buttons (Mo … Su): one pick for weekly schedules, any number for custom ones. */
+function DayCircles({ selected, onToggle, multiple, disabled }: { selected: number[]; onToggle: (day: number) => void; multiple: boolean; disabled?: boolean }) {
+  return (
+    <Box role={multiple ? 'group' : 'radiogroup'} aria-label="Days" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+      {DAY_ORDER.map((d) => {
+        const on = selected.includes(d);
+        return (
+          <Tooltip key={d} title={WEEKDAYS[d]}>
+            <span>
+              <ButtonBase
+                role={multiple ? 'checkbox' : 'radio'}
+                aria-checked={on}
+                aria-label={WEEKDAYS[d]}
+                disabled={disabled}
+                onClick={() => onToggle(d)}
+                sx={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: '50%',
+                  fontFamily: 'inherit',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: on ? colors.paper : colors.ink800,
+                  bgcolor: on ? colors.green : colors.paper,
+                  border: `1px solid ${on ? colors.green : colors.line}`,
+                  transition: 'background-color 120ms ease, color 120ms ease, border-color 120ms ease',
+                  '&:hover': { borderColor: on ? colors.green : colors.ink400 },
+                  '&.Mui-disabled': { opacity: on ? 0.6 : 0.5 },
+                }}
+              >
+                {WEEKDAYS[d].slice(0, 2)}
+              </ButtonBase>
+            </span>
+          </Tooltip>
+        );
+      })}
+    </Box>
+  );
+}
+
 /**
- * Bill schedule: a Setting | Description | Value table of Occurrence, Day, Start date and Time. On each run every franchise it covers gets one bill for
- * its remaining (paid, unbilled) invoices. Used for the global schedule and for a franchise's own schedule; with
- * `inherited`, the fields give way to a one-line summary of the schedule being followed.
+ * Bill schedule: Occurrence, Day(s) and Time, each as a name · description · control row. On each run every
+ * franchise it covers gets one bill for its remaining (paid, unbilled) invoices. Used for the global schedule and for
+ * a franchise's own schedule; with `inherited`, the rows give way to a one-line summary of the schedule followed.
  * The run details (next run, last run, Run now) sit underneath.
  */
 export function BillScheduleCard({
@@ -115,67 +129,45 @@ export function BillScheduleCard({
   const off = disabled;
   // The next run comes after the last one, so a run that just happened isn't shown again.
   const next = nextRun(value, nextAfter === undefined ? (lastRun?.at ?? null) : nextAfter);
+  const zone = zoneInfo(scheduleZone(value));
 
-  const select = (label: string, current: string | number, onValue: (v: string) => void, options: { value: string | number; label: string }[]) => (
-    <TextField
-      select
-      fullWidth
-      size="small"
-      value={String(current)}
-      disabled={off}
-      onChange={(e) => onValue(e.target.value)}
-      slotProps={{ select: { SelectDisplayProps: { 'aria-label': label } } }}
-      sx={FORM_FIELD_SX}
-    >
-      {options.map((o) => (
-        <MenuItem key={o.value} value={String(o.value)} sx={{ fontSize: 13 }}>
-          {o.label}
-        </MenuItem>
-      ))}
-    </TextField>
-  );
+  const setOccurrence = (occurrence: BillOccurrence) =>
+    // Custom starts from the weekly day when no days are picked yet.
+    set({ occurrence, ...(occurrence === 'custom' && !value.weekdays.length && { weekdays: [value.weekday] }) });
+  const toggleCustomDay = (d: number) => set({ weekdays: value.weekdays.includes(d) ? value.weekdays.filter((x) => x !== d) : [...value.weekdays, d] });
 
-  /** Custom: pick any weekdays with checkboxes; closed, the picks show as tags with a "+N" for the rest. */
-  const daysSelect = (
-    <TextField
-      select
-      fullWidth
-      size="small"
-      value={value.weekdays.map(String)}
-      disabled={off}
-      onChange={(e) => {
-        const picked = e.target.value as unknown as string[];
-        set({ weekdays: picked.map(Number) });
-      }}
-      slotProps={{
-        select: {
-          multiple: true,
-          displayEmpty: true,
-          SelectDisplayProps: { 'aria-label': 'Days' },
-          renderValue: (picked) => {
-            const days = (picked as string[]).map(Number);
-            return days.length ? (
-              <FittedTags labels={DAY_ORDER.filter((d) => days.includes(d)).map((d) => WEEKDAYS[d].slice(0, 3))} />
-            ) : (
-              <Box component="span" sx={{ color: colors.ink500 }}>Select days</Box>
-            );
-          },
-        },
-      }}
-      sx={{ ...FORM_FIELD_SX, '& .MuiSelect-select': { display: 'flex', alignItems: 'center', minWidth: 0 } }}
-    >
-      {DAY_ORDER.map((d) => (
-        <MenuItem key={d} value={String(d)} sx={{ fontSize: 13, py: 0.25, pl: 1 }}>
-          <Checkbox size="small" checked={value.weekdays.includes(d)} tabIndex={-1} disableRipple sx={{ p: 0.75, mr: 0.5 }} />
-          {WEEKDAYS[d]}
-        </MenuItem>
-      ))}
-    </TextField>
-  );
+  const dayRow =
+    value.occurrence === 'monthly' ? (
+      <Row label="Day of month" description="The day of the month bills are created; past the month's end means its last day.">
+        <TextField
+          select
+          size="small"
+          value={String(value.monthDay)}
+          disabled={off}
+          onChange={(e) => set({ monthDay: Number(e.target.value) })}
+          slotProps={{ select: { SelectDisplayProps: { 'aria-label': 'Day of month' } } }}
+          sx={{ ...FORM_FIELD_SX, width: 160 }}
+        >
+          {MONTH_DAYS.map((d) => (
+            <MenuItem key={d} value={String(d)} sx={{ fontSize: 13 }}>
+              {monthDayLabel(d)}
+            </MenuItem>
+          ))}
+        </TextField>
+      </Row>
+    ) : value.occurrence === 'custom' ? (
+      <Row label="Days" description="The weekdays bills are created on.">
+        <DayCircles multiple selected={value.weekdays} onToggle={toggleCustomDay} disabled={off} />
+      </Row>
+    ) : value.occurrence === 'daily' ? null : (
+      <Row label="Day" description={`The weekday bills are created on${value.occurrence === 'biweekly' ? ', every other week' : ''}.`}>
+        <DayCircles multiple={false} selected={[value.weekday]} onToggle={(d) => set({ weekday: d })} disabled={off} />
+      </Row>
+    );
 
   return (
     <>
-      <Box sx={{ mt: 3, ...sx }}>
+      <Box sx={{ mt: 3, containerType: 'inline-size', ...sx }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
           <Typography component="h3" sx={{ fontSize: 16, fontWeight: 700, lineHeight: '24px', color: colors.ink }}>
             Bill schedule
@@ -189,62 +181,38 @@ export function BillScheduleCard({
             <Typography sx={{ mt: 0.25, fontSize: 14, fontWeight: 500, color: colors.ink }}>{describeSchedule(value)}</Typography>
           </Box>
         ) : (
-        // Setting | Description | Value, one row per field.
-        <SettingsTable
-          rows={[
-            {
-              key: 'occurrence',
-              label: 'Occurrence',
-              description: 'How often bills are created.',
-              control: select('Occurrence', value.occurrence, (v) => {
-                const occurrence = v as BillOccurrence;
-                // Custom starts from the weekly day when no days are picked yet.
-                set({ occurrence, ...(occurrence === 'custom' && !value.weekdays.length && { weekdays: [value.weekday] }) });
-              }, OCCURRENCES),
-            },
-            value.occurrence === 'monthly'
-              ? { key: 'day', label: 'Day of month', description: "The day of the month bills are created; past the month's end means its last day.", control: select('Day of month', value.monthDay, (v) => set({ monthDay: Number(v) }), MONTH_DAYS.map((d) => ({ value: d, label: monthDayLabel(d) }))) }
-              : value.occurrence === 'daily'
-                ? { key: 'day', label: 'Day', description: 'Daily schedules run every day.', control: <TextField fullWidth size="small" value="Every day" disabled slotProps={{ htmlInput: { 'aria-label': 'Day' } }} sx={FORM_FIELD_SX} /> }
-                : value.occurrence === 'custom'
-                  ? { key: 'day', label: 'Days', description: 'The weekdays bills are created on.', control: daysSelect }
-                  : { key: 'day', label: 'Day', description: `The weekday bills are created on${value.occurrence === 'biweekly' ? ', every other week' : ''}.`, control: select('Day', value.weekday, (v) => set({ weekday: Number(v) }), WEEKDAYS.map((label, i) => ({ value: i, label }))) },
-            {
-              key: 'start',
-              label: 'Start date',
-              description: 'The first day the schedule can run.',
-              control: (
-                <TextField
-                  fullWidth
-                  size="small"
-                  type="date"
-                  value={value.startDate}
-                  disabled={off}
-                  onChange={(e) => e.target.value && set({ startDate: e.target.value })}
-                  slotProps={{ htmlInput: { 'aria-label': 'Start date' } }}
-                  sx={FORM_FIELD_SX}
-                />
-              ),
-            },
-            {
-              key: 'time',
-              label: `Time (${SCHEDULE_TZ_LABEL})`,
-              description: 'The time of day the run happens, in Pacific Time.',
-              control: (
-                <TextField
-                  fullWidth
-                  size="small"
-                  type="time"
-                  value={value.time}
-                  disabled={off}
-                  onChange={(e) => e.target.value && set({ time: e.target.value })}
-                  slotProps={{ htmlInput: { 'aria-label': 'Time, Pacific Time', step: 300 } }}
-                  sx={FORM_FIELD_SX}
-                />
-              ),
-            },
-          ]}
-        />
+          <Box sx={{ mt: 1.5, borderTop: `1px solid ${colors.line}` }}>
+            <Row label="Occurrence" description="How often bills are created.">
+              <TextField
+                select
+                size="small"
+                value={value.occurrence}
+                disabled={off}
+                onChange={(e) => setOccurrence(e.target.value as BillOccurrence)}
+                slotProps={{ select: { SelectDisplayProps: { 'aria-label': 'Occurrence' } } }}
+                sx={{ ...FORM_FIELD_SX, width: 180 }}
+              >
+                {OCCURRENCES.map((o) => (
+                  <MenuItem key={o.value} value={o.value} sx={{ fontSize: 13 }}>
+                    {o.label}
+                  </MenuItem>
+                ))}
+              </TextField>
+
+            </Row>
+            {dayRow}
+            <Row label={`Time (${zone.short})`} description={`The time of day the run happens, in ${zone.label}.`}>
+              <TextField
+                size="small"
+                type="time"
+                value={value.time}
+                disabled={off}
+                onChange={(e) => e.target.value && set({ time: e.target.value })}
+                slotProps={{ htmlInput: { 'aria-label': `Time, ${zone.label}`, step: 300 } }}
+                sx={{ ...FORM_FIELD_SX, width: 150 }}
+              />
+            </Row>
+          </Box>
         )}
       </Box>
       <Box sx={{ mt: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap' }}>
@@ -253,13 +221,13 @@ export function BillScheduleCard({
             <Typography sx={{ fontSize: 13, color: colors.ink600 }}>
               Next run:{' '}
               <Box component="span" sx={{ color: colors.greenText, fontWeight: 600 }}>
-                {formatRun(next)}
+                {formatRun(next, zone.value)}
               </Box>
             </Typography>
           )}
           {lastRun && (
             <Typography sx={{ mt: 0.25, fontSize: 13, color: colors.ink600 }}>
-              Last run{lastRun.manual ? ' (Run now)' : ''} {formatRun(lastRun.at)}:{' '}
+              Last run{lastRun.manual ? ' (Run now)' : ''} {formatRun(lastRun.at, zone.value)}:{' '}
               {lastRun.created
                 ? `${lastRun.created} ${lastRun.created === 1 ? 'bill' : 'bills'} from ${lastRun.included} ${lastRun.included === 1 ? 'invoice' : 'invoices'}`
                 : 'no remaining invoices to bill'}
@@ -267,15 +235,15 @@ export function BillScheduleCard({
           )}
         </Box>
         {onRunNow && (
-        <Button
-          variant="outlined"
-          disabled={disabled}
-          loading={busy === 'run'}
-          onClick={() => run('run', LATENCY.runNow, onRunNow)}
-          sx={{ height: 36, px: 1.5, borderRadius: '8px', borderColor: colors.line, color: colors.ink800, bgcolor: colors.paper, fontSize: 14, fontWeight: 500, textTransform: 'none', '&:hover': { borderColor: colors.line, bgcolor: colors.surface } }}
-        >
-          Run now
-        </Button>
+          <Button
+            variant="outlined"
+            disabled={disabled}
+            loading={busy === 'run'}
+            onClick={() => run('run', LATENCY.runNow, onRunNow)}
+            sx={{ height: 36, px: 1.5, borderRadius: '8px', borderColor: colors.line, color: colors.ink800, bgcolor: colors.paper, fontSize: 14, fontWeight: 500, textTransform: 'none', '&:hover': { borderColor: colors.line, bgcolor: colors.surface } }}
+          >
+            Run now
+          </Button>
         )}
       </Box>
     </>

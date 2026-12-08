@@ -15,8 +15,8 @@ import { AuditLogList, DataTable, type DataColumn } from '../components/fas';
 import { filterSelectProps } from '../components/fas/filterSelect';
 import { BillScheduleCard } from '../components/fas/BillScheduleCard';
 import { LineItemsPreset } from '../components/fas/LineItemsPreset';
-import { PermissionMatrix, ROLES, RolesNav, type RoleScope } from '../components/fas/RolePermissions';
-import { TERMS_OPTIONS, accountOptions, billDueLabelFor, ownVendor, vendorName, vendorOptions } from '../utils/qboBill';
+import { EDITABLE_ROLE_IDS, PermissionMatrix, ROLES, RolesNav } from '../components/fas/RolePermissions';
+import { TERMS_OPTIONS, accountOptions, billDueLabelFor, franchiseChart, ownVendor, vendorName, vendorOptions, type QboAccount } from '../utils/qboBill';
 import { FranchiseConfigDrawer, type OverrideDraft } from '../components/fas/FranchiseConfigDrawer';
 import { FORM_FIELD_SX, READONLY_FIELD_SX, franchiseShare } from '../components/fas/formField';
 import { useFas } from '../state/fasStore';
@@ -135,7 +135,7 @@ function FranchiseShareField({ royaltyPct, territoryPct, label, disabled }: { ro
   return (
     <Box sx={{ minWidth: 0 }}>
       {label && <Typography sx={{ fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600, mb: 0.75 }}>{label}</Typography>}
-      <Tooltip title="100% less royalty and territory" placement="top-start">
+      <Tooltip title="100% minus royalty and territory" placement="top-start">
         <TextField
           fullWidth
           size="small"
@@ -149,26 +149,20 @@ function FranchiseShareField({ royaltyPct, territoryPct, label, disabled }: { ro
   );
 }
 
-type SectionKey = 'overrides' | 'defaults' | 'roles' | 'access' | 'audit';
+type SectionKey = 'overrides' | 'defaults' | 'roles' | 'access' | 'audit' | 'qbo' | 'coa' | 'none';
 
 /** Top tabs group the settings; each tab has its own left-hand section list. */
 const NAV: { label: string; items: { key: SectionKey; label: string; description: string }[] }[] = [
   {
     label: 'Configuration',
     items: [
-      { key: 'defaults', label: 'Global', description: 'Configure the default billing terms, bill items and bill schedule for all franchises. Franchises inherit these settings unless they are overridden.' },
+      { key: 'defaults', label: 'Global', description: 'Configure the default billing terms, bill items and bill schedule for all franchises.' },
       { key: 'overrides', label: 'Franchises', description: '' },
     ],
   },
   {
     label: 'Roles & permissions',
     items: [{ key: 'roles', label: 'Roles & permissions', description: '' }],
-  },
-  {
-    label: 'Account',
-    items: [
-      { key: 'access', label: 'Access', description: 'Manage who can view and edit billing settings.' },
-    ],
   },
   {
     label: 'Audit log',
@@ -209,6 +203,10 @@ export default function SettingsPage() {
     setIsAdmin,
     rolePermissions,
     setRolePermissions,
+    qbo,
+    setQboConnected,
+    syncQbo,
+    bills,
   } = useFas();
 
   const [tab, setTab] = useState(0);
@@ -218,8 +216,7 @@ export default function SettingsPage() {
   const [dueDaysDraft, setDueDaysDraft] = useState(defaultBillDueDays);
   const [schedule, setSchedule] = useState(billSchedule);
   const [presetDraft, setPresetDraft] = useState(defaultPresetLines);
-  const [roleScope, setRoleScope] = useState<RoleScope>('ho');
-  const [roleId, setRoleId] = useState(ROLES[0].id);
+  const [roleId, setRoleId] = useState(EDITABLE_ROLE_IDS[0]);
   const [rolesDraft, setRolesDraft] = useState(rolePermissions);
   const [drawer, setDrawer] = useState<OverrideDraft | null>(null);
   const notify = useToast();
@@ -227,13 +224,13 @@ export default function SettingsPage() {
   const accountant = useRole() === 'accountant';
   // Settings → Roles & permissions decide what this account can change; "View only" access (Account → Access)
   // still holds every billing setting read-only on top of that.
-  const { can } = usePermissions();
+  const { can, roleId: viewerRole } = usePermissions();
   const viewOnly = settingsAccess === 'read';
   const canGlobal = can('settings.global', 'update') && !viewOnly;
   const canSchedule = can('settings.schedule', 'update') && !viewOnly;
   const canFranchises = can('settings.franchises', 'update') && !viewOnly;
   const sectionOpen = (key: SectionKey) =>
-    key === 'defaults' ? can('settings.global') || can('settings.schedule') : key === 'overrides' ? can('settings.franchises') : key === 'roles' ? can('settings.access') : key === 'audit' ? can('audit') : true;
+    key === 'defaults' ? can('settings.global') || can('settings.schedule') : key === 'overrides' ? can('settings.franchises') : key === 'roles' ? can('settings.access') : key === 'audit' ? can('audit') : key === 'qbo' || key === 'coa' ? can('settings.global') : true;
   const nav = NAV.map((g) => ({ ...g, items: g.items.filter((i) => sectionOpen(i.key)) })).filter((g) => g.items.length);
   /** Administrator access as shown: never for the accountant. */
   const admin = isAdmin && !accountant;
@@ -251,8 +248,16 @@ export default function SettingsPage() {
   const defaultsTooHigh = defaults.royaltyPct + defaults.feePct > 100;
   const role = ROLES.find((r) => r.id === roleId) ?? ROLES[0];
   const rolesDirty = JSON.stringify(rolesDraft) !== JSON.stringify(rolePermissions);
-  /** Roles change only with Update on Roles & permissions (Administrator by default). */
-  const rolesReadOnly = !can('settings.access', 'update');
+  /**
+   * Who can change which role: Home Office sets the Accountant's permissions; the Accountant can't change Home
+   * Office's. The Administrator can change both.
+   */
+  const rolesReadOnly =
+    viewerRole === 'administrator'
+      ? false
+      : roleId === 'accountant'
+        ? !(viewerRole === 'home-officer' || can('settings.access', 'update'))
+        : true;
 
   /** A franchise's own configuration: its franchise-level override if it has one, else its rates as they stand. */
   const configOf = (f: Franchise): OverrideDraft => {
@@ -281,7 +286,7 @@ export default function SettingsPage() {
     { key: 'location', label: 'Location', value: (f) => f.territory || '—', render: (f) => muted(f.territory || '—') },
     { key: 'royalty', label: 'Royalty', align: 'right', value: (f) => ratesOf(f).royaltyPct, render: (f) => muted(rateText(ratesOf(f).royaltyPct, ratesOf(f).royaltyType)) },
     { key: 'territory', label: 'Territory', align: 'right', value: (f) => ratesOf(f).feePct, render: (f) => muted(rateText(ratesOf(f).feePct, ratesOf(f).feeType)) },
-    { key: 'franchiseShare', label: 'Franchise', align: 'right', value: (f) => shareOf(f) ?? '', render: (f) => muted(shareOf(f) === null ? '—' : `${shareOf(f)}%`) },
+    { key: 'franchiseShare', label: 'Payout', align: 'right', value: (f) => shareOf(f) ?? '', render: (f) => muted(shareOf(f) === null ? '—' : `${shareOf(f)}%`) },
     {
       key: 'source',
       label: 'Config',
@@ -290,12 +295,24 @@ export default function SettingsPage() {
     },
   ];
 
+  type CoaRow = { franchise: Franchise; parent: QboAccount; account: QboAccount; sub: string };
+  const coaRows: CoaRow[] = franchises.flatMap((f) => franchiseChart(f).map((c) => ({ franchise: f, ...c })));
+  const coaColumns: DataColumn<CoaRow>[] = [
+    { key: 'franchise', label: 'Franchise', value: (r) => r.franchise.name, render: (r) => <Typography sx={{ fontSize: 13, fontWeight: 600, color: colors.ink }}>{r.franchise.name}</Typography> },
+    { key: 'code', label: 'Number', value: (r) => r.parent.code, render: (r) => muted(r.parent.code) },
+    { key: 'parent', label: 'Parent account', value: (r) => r.parent.name, render: (r) => muted(r.parent.name) },
+    { key: 'sub', label: 'Sub-account', value: (r) => r.sub, render: (r) => <Typography sx={{ fontSize: 13, color: colors.ink }}>{r.sub}</Typography> },
+  ];
+  const waitingBills = bills.filter((b) => b.status === 'pending' || b.status === 'failed').length;
+  const syncedAt = qbo.lastSync ? new Date(qbo.lastSync).toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit' }) : '—';
+
   const franchiseOptions = Object.fromEntries([['', 'All'], ...franchises.map((f) => [f.id, f.name])]) as Record<string, string>;
   const visibleFranchises = franchiseFilter ? franchises.filter((f) => f.id === franchiseFilter) : franchises;
 
   const tabIndex = Math.min(tab, nav.length - 1);
-  const group = nav[tabIndex];
-  const activeItem = group.items.find((i) => i.key === section) ?? group.items[0];
+  // A role with no settings sections (the franchise owner) gets an empty page rather than an error.
+  const group = nav[tabIndex] ?? { label: '', items: [] };
+  const activeItem = group.items.find((i) => i.key === section) ?? group.items[0] ?? { key: 'none' as SectionKey, label: '', description: '' };
 
   /**
    * Unsaved changes: a bar sticks to the bottom of the page with Reset and Save, and only shows once the open section
@@ -371,11 +388,6 @@ export default function SettingsPage() {
             {activeItem.key === 'roles' ? (
               <Box sx={{ position: { md: 'sticky' }, top: { md: 0 } }}>
                 <RolesNav
-                  scope={roleScope}
-                  onScope={(sc) => {
-                    setRoleScope(sc);
-                    setRoleId(ROLES.find((r) => r.scope === sc)!.id);
-                  }}
                   roleId={roleId}
                   onRole={setRoleId}
                 />
@@ -538,7 +550,7 @@ export default function SettingsPage() {
                     onChange={setSchedule}
                     disabled={!canSchedule}
                     lastRun={lastScheduledRun}
-                    description="Automatically creates one bill per franchise for all paid, unbilled invoices. Franchises with their own bill schedule follow it instead."
+                    description="Automatically creates one bill per franchise for all paid, unbilled invoices."
                     onRunNow={!canSchedule || !can('bills.records', 'create') ? undefined : () => {
                       const { created, included } = runScheduledBills();
                       notify(created ? `Created ${created} ${created === 1 ? 'bill' : 'bills'} from ${included} remaining ${included === 1 ? 'invoice' : 'invoices'}` : 'No remaining invoices to bill', { variant: created ? 'success' : 'error' });
@@ -602,6 +614,63 @@ export default function SettingsPage() {
                       <MenuItem value="read">View only</MenuItem>
                     </TextField>
                   </Row>
+                </Box>
+              )}
+
+              {activeItem.key === 'qbo' && (
+                <Box sx={{ pt: 1 }}>
+                  {!canGlobal && <ReadOnlyNote />}
+                  <Row label="Company">
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+                      <Typography sx={{ fontSize: 14, fontWeight: 600, color: colors.ink }}>{qbo.company}</Typography>
+                      <StatusChip tone={qbo.connected ? 'success' : 'neutral'} label={qbo.connected ? 'Connected' : 'Not connected'} />
+                      <Button
+                        variant="outlined"
+                        color="secondary"
+                        disabled={!canGlobal}
+                        onClick={() => {
+                          setQboConnected(!qbo.connected);
+                          notify(qbo.connected ? 'QuickBooks disconnected' : 'QuickBooks connected');
+                        }}
+                        sx={{ ml: 'auto' }}
+                      >
+                        {qbo.connected ? 'Disconnect' : 'Connect'}
+                      </Button>
+                    </Box>
+                  </Row>
+                  <Row label="Last sync">
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+                      <Typography sx={{ fontSize: 14, color: colors.ink }}>{syncedAt}</Typography>
+                      <StatusChip tone={waitingBills ? 'warning' : 'neutral'} label={`${waitingBills} ${waitingBills === 1 ? 'bill' : 'bills'} waiting`} />
+                      <Button
+                        variant="contained"
+                        disabled={!canGlobal || !qbo.connected || busy === 'sync'}
+                        loading={busy === 'sync'}
+                        onClick={() =>
+                          run('sync', LATENCY.save, () => {
+                            const { sent } = syncQbo();
+                            notify(`Synced ${sent} ${sent === 1 ? 'bill' : 'bills'} with QuickBooks`);
+                          })
+                        }
+                        sx={{ ml: 'auto' }}
+                      >
+                        Sync now
+                      </Button>
+                    </Box>
+                  </Row>
+                </Box>
+              )}
+
+              {activeItem.key === 'coa' && (
+                <Box sx={{ pt: 1 }}>
+                  <DataTable
+                    noun={['account', 'accounts']}
+                    columns={coaColumns}
+                    rows={coaRows}
+                    rowKey={(r) => `${r.franchise.id}:${r.parent.code}`}
+                    exportName="chart-of-accounts.csv"
+                    emptyText="No accounts."
+                  />
                 </Box>
               )}
 

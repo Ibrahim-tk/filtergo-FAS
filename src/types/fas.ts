@@ -30,6 +30,9 @@ export type Invoice = {
   territory?: string;
   /** Sales tax rate QuickBooks applied (tax-inclusive amounts); shown beside the invoice's sales tax. */
   salesTaxPct?: number;
+  /** The franchise owner confirmed the service was rendered (portal), YYYY-MM-DD, and who did. */
+  ownerApprovedOn?: string;
+  ownerApprovedBy?: string;
 };
 
 export type Company = {
@@ -102,6 +105,8 @@ export type QboBillLine = {
   id: string;
   /** Invoice the line comes from; empty for a line added by hand. */
   invoiceId?: string;
+  /** Edit bill: a bill-wide item added to every invoice; its lines share this id (one description, one account). */
+  itemId?: string;
   /** Account code (28000, 450200, 170012); empty until one is chosen. */
   account: string;
   productService?: string;
@@ -154,8 +159,18 @@ export type BillSchedule = {
   monthDay: number;
   /** First date the schedule can run, YYYY-MM-DD. */
   startDate: string;
-  /** Time of day the run happens, HH:MM (24-hour, Pacific Time). */
+  /** Time of day the run happens, HH:MM (24-hour, in the schedule's time zone). */
   time: string;
+  /** IANA time zone the schedule runs in (Pacific Time when absent). */
+  timeZone?: string;
+};
+
+/** The QuickBooks Online company the app syncs bills with. */
+export type QboConnection = {
+  connected: boolean;
+  company: string;
+  /** Last sync, ISO timestamp. */
+  lastSync?: string;
 };
 
 /** One line of a franchise's line items preset (Settings): which account each part of an invoice posts to. */
@@ -196,6 +211,8 @@ export type AuditEntry = {
   scope: string;
   before: FeeDefaults;
   after: FeeDefaults;
+  /** Any other action (an invoice approved, a QuickBooks sync), written out; rate changes leave it empty. */
+  note?: string;
 };
 
 export type UserProfile = {

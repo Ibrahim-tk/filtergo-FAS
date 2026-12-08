@@ -30,6 +30,7 @@ import type {
   Franchise,
   Invoice,
   PresetLine,
+  QboConnection,
   SettingsAccess,
   UserProfile,
 } from '../types/fas';
@@ -40,7 +41,7 @@ import { DEFAULT_BILL_DUE_DAYS, billDueDate, billVendorCode, nextBillNumber, num
 import { standardPreset } from '../utils/preset';
 import { defaultRolePermissions, type RolePermissions } from '../components/fas/RolePermissions';
 import { isOtherFranchise } from '../utils/other';
-import { isRunDue, pacificStamp, pacificToday } from '../utils/billSchedule';
+import { isRunDue, pacificStamp, pacificToday, scheduleZone } from '../utils/billSchedule';
 
 type FasState = {
   franchises: Franchise[];
@@ -62,6 +63,7 @@ type FasState = {
   isAdmin: boolean;
   /** Settings → Roles & permissions: what each role may do in each module. */
   rolePermissions: RolePermissions;
+  qbo: QboConnection;
 };
 
 type FasActions = {
@@ -77,8 +79,14 @@ type FasActions = {
    * Layout E Edit bill: saves the same fields as Create bill onto an existing bill. Invoices taken off the bill
    * go back to unbilled (unless another bill covers them); added ones must be paid and unbilled.
    */
-  updateBill: (input: { billId: string; invoiceIds: string[]; billDate: string; qbo: QboBillMeta }) => void;
+  updateBill: (input: { billId: string; invoiceIds: string[]; billDate: string; qbo: QboBillMeta; number?: string }) => void;
   syncBills: (billIds: string[]) => void;
+  /** Connects or disconnects the QuickBooks Online company. */
+  setQboConnected: (connected: boolean) => void;
+  /** Sends every bill waiting on QuickBooks (pending or failed) and stamps the sync time. */
+  syncQbo: () => { sent: number };
+  /** Franchise portal: the owner confirms the service on these invoices was rendered. */
+  approveInvoices: (invoiceIds: string[]) => void;
   /** "Other" only: an unbilled invoice's own rates (franchise invoices follow their franchise). */
   setInvoiceRates: (invoiceId: string, rates: FeeDefaults) => void;
   /** Records that the customer paid these invoices; they leave open receivables and can be billed. */
@@ -222,10 +230,13 @@ function seedPaidOut(bills: Bill[]): Bill[] {
  * - Billed in the last 2 days: still awaiting approval.
  * - Not yet due: about 6 in 10 are approved a day or two after the bill date (ready to pay); about 2 in 10 of those
  *   single-invoice bills were then paid early, the day after approval and never after today. The rest wait.
- * - Past due: up to 3 per franchise (oldest first) were approved but not paid, so they are overdue; the rest are
+ * - Past due: up to 12 per franchise (the most recent) were approved but not paid, so they are overdue; the rest are
  *   still awaiting approval, so they can't be overdue yet.
  * Deterministic (hashed by bill ID), so reloads show the same data.
  */
+/** Demo data: how many past-due bills per franchise are approved but unpaid (so overdue). */
+const OVERDUE_PER_FRANCHISE = 12;
+
 function seedPaymentFlow(bills: Bill[], franchises: Franchise[]): Bill[] {
   const today = new Date().toISOString().slice(0, 10);
   const byId = new Map(franchises.map((f) => [f.id, f]));
@@ -239,15 +250,21 @@ function seedPaymentFlow(bills: Bill[], franchises: Franchise[]): Bill[] {
   const candidates = bills
     .filter((b) => !b.paidOn && !b.approvedOn && b.status === 'synced')
     .sort((a, b) => a.billDate.localeCompare(b.billDate) || a.id.localeCompare(b.id, undefined, { numeric: true }));
+  // The most recent past-due bills per franchise are the approved, unpaid ones (overdue by days or weeks, not months).
+  const pastDue = (b: Bill) => billDueDate(b, byId.get(b.franchiseId)) < today;
+  const overdueIds = new Set<string>();
+  for (const b of [...candidates].reverse()) {
+    if (!pastDue(b)) continue;
+    const n = overdueCount.get(b.franchiseId) ?? 0;
+    if (n >= OVERDUE_PER_FRANCHISE) continue;
+    overdueCount.set(b.franchiseId, n + 1);
+    overdueIds.add(b.id);
+  }
   for (const b of candidates) {
     const h = hashOf(b.id);
     const approvedOn = [addDays(b.billDate, 1 + (h % 2)), today].sort()[0];
-    if (billDueDate(b, byId.get(b.franchiseId)) < today) {
-      const n = overdueCount.get(b.franchiseId) ?? 0;
-      if (n < 3) {
-        overdueCount.set(b.franchiseId, n + 1);
-        next.set(b.id, { approvedOn });
-      }
+    if (pastDue(b)) {
+      if (overdueIds.has(b.id)) next.set(b.id, { approvedOn });
       continue;
     }
     if (b.billDate > addDays(today, -2) || h % 10 >= 6) continue;
@@ -352,8 +369,11 @@ function addDays(iso: string, days: number) {
  * Each invoice is on exactly one bill (the source has one bill per invoice; nothing splits it).
  */
 function seedCombined(bills: Bill[]): Bill[] {
+  // This month the busy franchise is billed daily, one bill per invoice, so its bills this month stay single.
+  const now = new Date();
+  const monthStartIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
   const byFranchise = new Map<string, Bill[]>();
-  for (const b of bills) if (!b.installment) byFranchise.set(b.franchiseId, [...(byFranchise.get(b.franchiseId) ?? []), b]);
+  for (const b of bills) if (!b.installment && !(b.franchiseId === 'fr-01' && b.billDate >= monthStartIso)) byFranchise.set(b.franchiseId, [...(byFranchise.get(b.franchiseId) ?? []), b]);
   const merged = new Map<string, Bill>(); // first bill id -> combined bill
   const absorbed = new Set<string>();
   for (const list of byFranchise.values()) {
@@ -460,6 +480,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
   const [settingsAccess, setSettingsAccess] = useState<SettingsAccess>('write');
   const [isAdmin, setIsAdmin] = useState(true);
   const [rolePermissions, setRolePermissions] = useState<RolePermissions>(defaultRolePermissions);
+  const [qbo, setQbo] = useState<QboConnection>(() => ({ connected: true, company: 'Pure Air Franchise LLC', lastSync: new Date(Date.now() - 2 * 3600_000).toISOString() }));
 
   const franchiseName = useCallback(
     (id: string) => franchises.find((f) => f.id === id)?.name ?? (isOtherFranchise(id) ? 'Other' : id),
@@ -484,6 +505,15 @@ export function FasProvider({ children }: { children: ReactNode }) {
       ...prev,
     ]);
   }, [profile.name]);
+
+  /** An activity that isn't a rate change, written out (an invoice approved, a QuickBooks sync). */
+  const logActivity = useCallback(
+    (scope: string, note: string) => {
+      const none = { royaltyPct: 0, feePct: 0 };
+      setAudit((prev) => [{ id: nextId('aud'), at: new Date().toISOString(), who: profile.name, scope, before: none, after: none, note }, ...prev]);
+    },
+    [profile.name],
+  );
 
   /**
    * Push a new rate set down the hierarchy: every franchise's shown rate, and every invoice
@@ -665,12 +695,13 @@ export function FasProvider({ children }: { children: ReactNode }) {
         .filter((i) => (franchiseId ? i.franchiseId === franchiseId : !own.has(i.franchiseId)))
         .map((i) => i.id);
       const { created, included } = processInvoicesCombined(remaining);
-      const run = { at: pacificStamp(), created, included, manual };
+      const zone = scheduleZone(franchiseId ? ownSchedules.find((o) => o.franchiseId === franchiseId)?.billSchedule : billSchedule);
+      const run = { at: pacificStamp(new Date(), zone), created, included, manual };
       if (franchiseId) setFranchiseRuns((prev) => ({ ...prev, [franchiseId]: run }));
       else setLastScheduledRun(run);
       return run;
     },
-    [invoices, processInvoicesCombined, ownSchedules],
+    [invoices, processInvoicesCombined, ownSchedules, billSchedule],
   );
   const runScheduledBills = useCallback((franchiseId?: string) => runBills(true, franchiseId), [runBills]);
 
@@ -683,7 +714,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       const due = (key: string, schedule: BillSchedule, lastAt: string | undefined) => {
         const last = [lastAt ?? null, ranOn.current[key] ?? null].filter(Boolean).sort().pop() ?? null;
         if (!isRunDue(schedule, last)) return false;
-        ranOn.current[key] = pacificStamp();
+        ranOn.current[key] = pacificStamp(new Date(), scheduleZone(schedule));
         return true;
       };
       for (const o of ownSchedules) if (due(o.franchiseId, o.billSchedule, franchiseRuns[o.franchiseId]?.at)) runBills(false, o.franchiseId);
@@ -746,7 +777,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
   );
 
   const updateBill = useCallback(
-    ({ billId: id, invoiceIds, billDate, qbo }: { billId: string; invoiceIds: string[]; billDate: string; qbo: QboBillMeta }) => {
+    ({ billId: id, invoiceIds, billDate, qbo, number }: { billId: string; invoiceIds: string[]; billDate: string; qbo: QboBillMeta; number?: string }) => {
       const bill = bills.find((b) => b.id === id);
       if (!bill) return;
       const own = new Set(billInvoiceIds(bill));
@@ -792,6 +823,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
         invoiceDate: eligible[0].invoiceDate,
         billDate,
         qbo,
+        ...(number && { number }),
       };
       const kept = new Set(eligible.map((i) => i.id));
       // Invoices dropped from this bill go back to unbilled unless another bill still covers them.
@@ -832,6 +864,36 @@ export function FasProvider({ children }: { children: ReactNode }) {
       }),
     );
   }, []);
+
+  const setQboConnected = useCallback(
+    (connected: boolean) => {
+      setQbo((q) => ({ ...q, connected }));
+      logActivity('QuickBooks', connected ? `Connected ${qbo.company}` : `Disconnected ${qbo.company}`);
+    },
+    [logActivity, qbo.company],
+  );
+
+  const syncQbo = useCallback(() => {
+    const ids = bills.filter((b) => b.status === 'pending' || b.status === 'failed').map((b) => b.id);
+    syncBills(ids);
+    setQbo((q) => ({ ...q, lastSync: new Date().toISOString() }));
+    logActivity('QuickBooks', `Synced ${ids.length} ${ids.length === 1 ? 'bill' : 'bills'}`);
+    return { sent: ids.length };
+  }, [bills, syncBills, logActivity]);
+
+  const approveInvoices = useCallback(
+    (invoiceIds: string[]) => {
+      const ids = new Set(invoiceIds);
+      const today = new Date().toISOString().slice(0, 10);
+      const fresh = invoices.filter((i) => ids.has(i.id) && !i.ownerApprovedOn);
+      if (!fresh.length) return;
+      setInvoices((prev) => prev.map((i) => (ids.has(i.id) && !i.ownerApprovedOn ? { ...i, ownerApprovedOn: today, ownerApprovedBy: profile.name } : i)));
+      const byFranchise = new Map<string, string[]>();
+      for (const i of fresh) byFranchise.set(i.franchiseId, [...(byFranchise.get(i.franchiseId) ?? []), i.number]);
+      for (const [fid, nums] of byFranchise) logActivity(franchiseName(fid), `Approved invoice${nums.length === 1 ? '' : 's'} ${nums.join(', ')}`);
+    },
+    [invoices, profile.name, logActivity, franchiseName],
+  );
 
   const resyncBill = useCallback((billId: string) => {
     const today = new Date().toISOString().slice(0, 10);
@@ -963,6 +1025,10 @@ export function FasProvider({ children }: { children: ReactNode }) {
       settingsAccess,
       isAdmin,
       rolePermissions,
+      qbo,
+      setQboConnected,
+      syncQbo,
+      approveInvoices,
       processInvoices,
       processInvoicesCombined,
       createBill,
@@ -1008,6 +1074,10 @@ export function FasProvider({ children }: { children: ReactNode }) {
       settingsAccess,
       isAdmin,
       rolePermissions,
+      qbo,
+      setQboConnected,
+      syncQbo,
+      approveInvoices,
       markBillsPaid,
       approveBills,
       processInvoices,

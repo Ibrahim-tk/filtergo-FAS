@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../state/auth';
 import { DEMO_USERS, LOGIN_PICKS, findDemoUser } from '../data/users';
@@ -27,12 +27,6 @@ import { LATENCY, latency } from '../utils/simulate';
  */
 const AUTH_IMAGE_URL = loginHero;
 
-const SLIDES = [
-  { title: 'Reconcile franchise royalties', body: 'Paid invoices become franchise bills in a few clicks.' },
-  { title: 'Bills synced to QuickBooks', body: 'Track pending, failed and synced payables in one place.' },
-  { title: 'Reports you can act on', body: 'Royalty, paid and outstanding amounts by franchise.' },
-];
-
 const fieldSx = {
   '& .MuiOutlinedInput-root': { borderRadius: `${radius.md}px`, fontSize: 14, bgcolor: colors.paper, height: 46 },
 };
@@ -57,12 +51,6 @@ export default function LoginPage() {
   const [remember, setRemember] = useState(true);
   /** Shown under the password when a demo account's password is wrong. */
   const [error, setError] = useState('');
-  const [slide, setSlide] = useState(0);
-
-  useEffect(() => {
-    const t = window.setInterval(() => setSlide((s) => (s + 1) % SLIDES.length), 6000);
-    return () => window.clearInterval(t);
-  }, []);
 
   // Dummy auth: any email/password (even blank) signs in and stores a token; demo accounts (Scott) need their password.
   const onSubmit = (e: FormEvent) => {
@@ -111,29 +99,6 @@ export default function LoginPage() {
             Image placeholder
           </Typography>
         )}
-        <Box sx={{ textAlign: 'center', maxWidth: 440, position: 'relative' }} aria-live="polite">
-          <Typography sx={{ color: '#fff', fontSize: 28, fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.2 }}>
-            {SLIDES[slide].title}
-          </Typography>
-          <Typography sx={{ color: 'rgba(255,255,255,0.78)', fontSize: 15, mt: 1.25 }}>{SLIDES[slide].body}</Typography>
-          <Box sx={{ display: 'flex', justifyContent: 'center', gap: 1, mt: 3 }}>
-            {SLIDES.map((s, i) => (
-              <ButtonBase
-                key={s.title}
-                aria-label={`Show slide ${i + 1}`}
-                aria-current={i === slide}
-                onClick={() => setSlide(i)}
-                sx={{
-                  width: i === slide ? 22 : 8,
-                  height: 8,
-                  borderRadius: `${radius.pill}px`,
-                  bgcolor: i === slide ? '#fff' : 'rgba(255,255,255,0.45)',
-                  transition: 'all 200ms ease',
-                }}
-              />
-            ))}
-          </Box>
-        </Box>
       </Box>
 
       {/* Right — auth module */}
@@ -182,10 +147,10 @@ export default function LoginPage() {
             <Box component="img" src={logo} alt="FilterGo" sx={{ height: 28, display: 'block', mx: 'auto', mb: 5 }} />
 
             <Typography component="h1" sx={{ fontSize: 28, fontWeight: 700, color: colors.ink, letterSpacing: '-0.02em', textAlign: 'center' }}>
-              Sign in to FilterGo
+              Welcome to FAS
             </Typography>
             <Typography sx={{ fontSize: 14, color: colors.ink600, mt: 0.75, mb: 4, textAlign: 'center' }}>
-              Franchise accounting and royalty reconciliation.
+              Log in to FAS to reconcile franchise royalties and manage bills.
             </Typography>
 
             <Box component="form" noValidate onSubmit={onSubmit} sx={{ display: 'grid', gap: 2.25 }}>

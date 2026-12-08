@@ -141,7 +141,7 @@ export default function BillsPage() {
           >
             {statCell('', 'All bills', String(stats.total), 'across all franchises', 'Show every bill')}
             {statCell('pending', 'Pending sync', String(stats.pending), 'awaiting QuickBooks', 'Bills created but not yet synced', colors.amber)}
-            {statCell('failed', 'Failed', String(stats.failed), 'need attention', 'Bills QuickBooks rejected — resync after fixing', colors.red)}
+            {statCell('failed', 'Failed', String(stats.failed), 'need attention', 'Bills QuickBooks rejected — retry after fixing', colors.red)}
             {statCell('synced', 'Synced', String(stats.synced), 'in QuickBooks', 'Bills already in QuickBooks', colors.greenText)}
             <Box sx={{ cursor: 'default' }}>
               <Kpi
@@ -253,14 +253,14 @@ export default function BillsPage() {
       />
       <ConfirmDialog
         open={confirm?.type === 'resync'}
-        title="Resync to QuickBooks?"
+        title="Retry sync to QuickBooks?"
         description="QuickBooks will be updated to match this bill. Confirm only if the amounts look correct."
-        confirmLabel="Resync"
+        confirmLabel="Retry"
         onClose={() => setConfirm(null)}
         onConfirm={() => {
           if (confirm?.bill) {
             resyncBill(confirm.bill.id);
-            notify('Bill resynced');
+            notify('Bill synced');
           }
         }}
       />

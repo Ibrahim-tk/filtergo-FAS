@@ -158,7 +158,7 @@ export function InvoiceLedgerDrawer({
               <Row label={`Royalty (${pct(g.plan.royalty, g.plan.gross)}%)`} value={`− ${formatMoney(g.plan.royalty)}`} />
               <Row label={`Territory fee (${pct(g.plan.fees, g.plan.gross)}%)`} value={`− ${formatMoney(g.plan.fees)}`} />
               <Box sx={{ mt: 1, pt: 1, borderTop: `1px solid ${colors.line}` }}>
-                <Row label="Payable to franchise" value={formatMoney(g.plan.amount)} strong />
+                <Row label="Payout" value={formatMoney(g.plan.amount)} strong />
               </Box>
             </Section>
 

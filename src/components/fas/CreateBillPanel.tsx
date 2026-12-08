@@ -364,7 +364,7 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, b
           </Typography>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, minmax(0, 1fr))' }, columnGap: 2, rowGap: 2 }}>
             <Summary label="Bill Number" required locked>
-              <Tooltip title="Numbered automatically for this franchise" placement="top-start">
+              <Tooltip title="Auto-numbered" placement="top-start">
                 <TextField fullWidth value={billNumber} sx={FIELD_SX} slotProps={{ htmlInput: { readOnly: true, 'aria-label': 'Bill Number' } }} />
               </Tooltip>
             </Summary>
@@ -375,7 +375,7 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, b
                 </Summary>
               ) : (
                 <Summary label="Vendor (Franchise)" required locked>
-                  <Tooltip title="The franchise this bill pays" placement="top-start">
+                  <Tooltip title="Franchisee being paid" placement="top-start">
                     <TextField fullWidth value={vendorName(franchise)} sx={FIELD_SX} slotProps={{ htmlInput: { readOnly: true, 'aria-label': 'Vendor' } }} />
                   </Tooltip>
                 </Summary>
@@ -520,7 +520,7 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, b
                     <Box component="th" sx={{ ...th, width: 110, textAlign: 'right' }}>
                       <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
                         Amount
-                        <Tooltip title="These amounts come from the invoice and can't be changed. To adjust the bill, use Add line.">
+                        <Tooltip title="From the invoice. Use Add line to adjust.">
                           <InfoOutlined aria-label="About line amounts" sx={{ fontSize: 14, color: colors.ink500, cursor: 'help' }} />
                         </Tooltip>
                       </Box>
@@ -637,7 +637,7 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, b
           </Typography>
           {/* No caption line; only an edited total that no longer matches the invoices gets a quiet flag. */}
           {off && (
-            <Tooltip title={`Differs from the invoices' payout of ${formatMoney(expected)}`}>
+            <Tooltip title={`Expected ${formatMoney(expected)}`}>
               <InfoOutlined aria-label={`Differs from the invoices' payout of ${formatMoney(expected)}`} sx={{ fontSize: 16, color: colors.amber, alignSelf: 'center' }} />
             </Tooltip>
           )}

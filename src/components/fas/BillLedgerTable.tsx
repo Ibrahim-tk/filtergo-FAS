@@ -108,12 +108,12 @@ const STACKED = new Set<ColId>(['bill', 'billId', 'billDate', 'billAmount']);
 /** Invoice is always first; these can be added, removed and reordered from Customize. */
 const LEDGER_COLUMNS: (ColumnDef & { id: ColId; money?: boolean })[] = [
   { id: 'billDate', label: 'Bill date', defaultVisible: true },
-  { id: 'invoice', label: 'Invoice', defaultVisible: true },
+  { id: 'invoice', label: 'Invoice #', defaultVisible: true },
   { id: 'bill', label: 'Bill', defaultVisible: true },
   { id: 'billId', label: 'Bill ID', defaultVisible: true },
-  { id: 'billAmount', label: 'Bill amount', defaultVisible: true, money: true },
+  { id: 'billAmount', label: 'Gross', defaultVisible: true, money: true },
   { id: 'left', label: 'Outstanding', defaultVisible: true, money: true },
-  { id: 'payable', label: 'Payable', defaultVisible: true, money: true },
+  { id: 'payable', label: 'Payout', defaultVisible: true, money: true },
   { id: 'status', label: 'Status', defaultVisible: true },
   { id: 'company', label: 'Company', defaultVisible: false },
   { id: 'invoiceDate', label: 'Invoice date', defaultVisible: false },
@@ -200,7 +200,7 @@ export function BillLedgerTable({
   const totalLeft = useMemo(() => round2(filtered.reduce((s, g) => s + g.remaining.amount, 0)), [filtered]);
 
   const exportCsv = () => {
-    const headers = ['Invoice #', 'Company', 'Bill ID', 'Bill', 'Bill date', 'Gross', 'Royalty', 'Fees', 'Payable', 'Status', 'Paid on'];
+    const headers = ['Invoice #', 'Company', 'Bill ID', 'Bill', 'Bill date', 'Gross', 'Royalty', 'Fees', 'Payout', 'Status', 'Paid on'];
     const rows = filtered.flatMap((g) =>
       g.bills.map((b) => [
         g.invoiceNumbers.join('; '),

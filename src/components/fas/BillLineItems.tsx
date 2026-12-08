@@ -156,7 +156,7 @@ export function BillLineItems({ bill, getInvoice }: { bill: Bill; getInvoice: (i
                   <SumLine label={`Royalty (${pct(bill.royalty)}%)`} value={`− ${formatMoney(bill.royalty)}`} />
                   {bill.fees > 0 && <SumLine label={`Territory fee (${pct(bill.fees)}%)`} value={`− ${formatMoney(bill.fees)}`} />}
                   {(bill.service ?? 0) > 0 && <SumLine label="Service fee" value={`− ${formatMoney(bill.service ?? 0)}`} />}
-                  <SumLine label="Payable to franchise" value={formatMoney(bill.amount)} total />
+                  <SumLine label="Payout" value={formatMoney(bill.amount)} total />
                 </Box>
               </Box>
             ) : (

@@ -18,7 +18,7 @@ import { SheetEmpty } from './SheetEmpty';
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
 import FilterListOffRounded from '@mui/icons-material/FilterListOffRounded';
 import RequestQuoteOutlined from '@mui/icons-material/RequestQuoteOutlined';
-import { SheetTable, type SheetColumn } from './SheetTable';
+import { SheetTable, type SheetColumn, type SheetExport } from './SheetTable';
 import { CellLink } from './CellLink';
 import { RowActionGroup, RowIcon } from './RowActionGroup';
 import EditOutlined from '@mui/icons-material/EditOutlined';
@@ -112,6 +112,8 @@ type Props = {
   onMarkPaid?: (billId: string) => void;
   /** Layout E: the Export menu, placed right of Customize. */
   toolbarEnd?: ReactNode;
+  /** Layout E: filled with the table as shown, for the header's Excel and PDF export. */
+  exportRef?: { current: (() => SheetExport) | null };
 };
 
 /** 'overdue' (payments view only): approved, unpaid bills past their due date. */
@@ -184,6 +186,7 @@ export function BillSheetTable({
   layoutE = false,
   feeless = false,
   toolbarEnd,
+  exportRef,
   billNumberOf,
   dueDateOf,
   paymentView,
@@ -399,7 +402,7 @@ export function BillSheetTable({
       { id: 'invoiceDate', label: 'Invoice date', defaultVisible: false, value: (l) => formatDate(l.bill.invoiceDate) },
       { id: 'due', label: 'Pay date', defaultVisible: false, value: (l) => (l.bill.payDate ? formatDate(l.bill.payDate) : undefined) },
       // Payable sits just left of Approve, so the amount being approved reads next to the action.
-      { id: 'payment', label: 'Payable', money: true, strong: true, value: (l) => l.payment },
+      { id: 'payment', label: 'Payout', money: true, strong: true, value: (l) => l.payment },
       // Layout E: approval is its own one-word status; the Action column then only offers Approve.
       layoutE && {
         id: 'approval',
@@ -411,7 +414,7 @@ export function BillSheetTable({
           const tip = l.bill.approvedOn
             ? `Approved ${formatDate(l.bill.approvedOn)}`
             : l.bill.paidOn
-              ? `Paid to the franchise ${formatDate(l.bill.paidOn)}`
+              ? `Paid ${formatDate(l.bill.paidOn)}`
               : '';
           return (
             <Tooltip title={tip}>
@@ -456,9 +459,9 @@ export function BillSheetTable({
           // Layout D: a bill already paid to the franchise is past approval, so it gets no Approve button.
           if (polished && !done && l.bill.paidOn)
             return (
-              <Tooltip title={`Paid to the franchise ${formatDate(l.bill.paidOn)}; no approval needed`}>
+              <Tooltip title={`Paid ${formatDate(l.bill.paidOn)}`}>
                 <Box component="span" aria-label={`Bill ${l.billNo} already paid out`} sx={{ fontSize: 13, color: colors.ink500 }}>
-                  Paid out
+                  Paid
                 </Box>
               </Tooltip>
             );
@@ -515,7 +518,7 @@ export function BillSheetTable({
       // Bill date and Bill no. are the frozen columns; then Reference no. … Action.
       const pay: (SheetColumn<Line> | false | undefined)[] = [
         // Reference no.: the customer invoice(s) the bill pays out, as an invoice pill plus a "+N" pill for the rest.
-        invoicesCol && { ...invoicesCol, id: 'refNo', label: 'Reference no.' },
+        invoicesCol && { ...invoicesCol, id: 'refNo', label: 'Invoices' },
         approval && { ...approval, label: 'Bill approval' },
         { id: 'dueDate', label: 'Due date', value: (l) => formatDate(due(l)) },
         {
@@ -543,7 +546,7 @@ export function BillSheetTable({
         { id: 'royalty', ...rateColE('Royalty', pcts('royaltyPct')), money: true, value: (l) => l.royalty },
         // Territory only when the franchise charges a territory fee.
         has('feePct') && { id: 'territory', ...rateColE('Territory', pcts('feePct')), money: true, value: (l) => l.territory },
-        { id: 'payable', label: 'Payable', money: true, strong: true, value: (l) => l.payment },
+        { id: 'payable', label: 'Payout', money: true, strong: true, value: (l) => l.payment },
         {
           id: 'approve',
           label: 'Action',
@@ -585,9 +588,9 @@ export function BillSheetTable({
     id: 'date',
     label: 'Bill date',
     width: 110,
-    // Layout E: the date leads the row in bold.
-    weight: layoutE ? 600 : 400,
-    color: layoutE ? colors.ink : colors.gray500,
+    // Layout E: regular weight in the secondary grey, like the invoices table's date and the other columns.
+    weight: 400,
+    color: layoutE ? colors.ink700 : colors.gray500,
     value: (l) => formatDate(l.bill.billDate),
   };
   // Layout D, by invoice: a combined bill's invoices sit together and the bill number shows once.
@@ -602,7 +605,7 @@ export function BillSheetTable({
     render: (l) =>
       (view === 'bill' && l.cont) || (markCombined && l.sameBill) ? null : (
         // Layout E, by bill: an underlined link rather than a pill.
-        <CellLink pill={!(layoutE && view === 'bill')} {...(layoutE && view === 'bill' && { color: colors.gray900 })} label={`Open bill ${l.billNo}`} onClick={() => onRowClick(l.bill.id)}>
+        <CellLink pill={!(layoutE && view === 'bill')} {...(layoutE && view === 'bill' && { color: colors.gray900 })} label={`View bill ${l.billNo}`} onClick={() => onRowClick(l.bill.id)}>
           {l.billNo}
         </CellLink>
       ),
@@ -642,6 +645,7 @@ export function BillSheetTable({
       exportName="bills-register.csv"
       hideExport={layoutE}
       toolbarEnd={toolbarEnd}
+      exportRef={exportRef}
       // Layout E: By bill / By invoice sits just left of Customize.
       // Temporarily hidden: layout E shows bills one row per bill only (view stays 'bill').
       toolbarBeforeCustomize={
@@ -699,6 +703,8 @@ export function BillSheetTable({
       onRowClick={(l) => onRowClick(l.bill.id)}
       isActive={(l) => l.bill.id === activeId}
       continues={(l) => !!l.cont}
+      dateOf={view === 'bill' ? (l) => l.bill.billDate : undefined}
+      groupBy="week"
       groupStart={(l, i, page) => !l.cont && ((l.groupSize ?? 1) > 1 || (page[i - 1]?.groupSize ?? 1) > 1)}
       // The payments view (accountant) is view only: no row selection.
       selection={paymentView ? undefined : {

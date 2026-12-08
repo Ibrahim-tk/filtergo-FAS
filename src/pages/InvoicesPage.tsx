@@ -1,4 +1,9 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { exportXlsx } from '../utils/reportExport';
+import { PaymentsTable, paymentLines } from '../components/fas/PaymentsTable';
+import type { SelectAllNotice } from '../components/fas/SheetTable';
+import { reportPeriodFor } from '../utils/transactionReportCsv';
+import type { SheetExport } from '../components/fas/SheetTable';
 import { useSearchParams } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -50,15 +55,15 @@ import { PeriodMenu } from '../components/fas/PeriodMenu';
 import { InvoiceSheetTable } from '../components/fas/InvoiceSheetTable';
 import { BillSheetTable } from '../components/fas/BillSheetTable';
 import { BillInvoiceItems, itemize } from '../components/fas/BillInvoiceItems';
-import type { Bill, PeriodKey } from '../types/fas';
-import { computePayable, downloadCsv, formatMoney, invoiceGross, round2, toCsv } from '../utils/payable';
+import type { Bill, Invoice, PeriodKey } from '../types/fas';
+import { computePayable, downloadCsv, formatDate, formatMoney, invoiceGross, round2, toCsv } from '../utils/payable';
 import { colors, radius } from '../theme/tokens';
 import { LayoutVariantToggle, baseLayout, isPolishedLayout, useLayoutVariant } from '../components/layout/LayoutVariantToggle';
 import { BillLedgerTable } from '../components/fas/BillLedgerTable';
-import { FranchiseRateTags, Kpi } from '../components/fas/FranchiseDetailHeader';
+import { FranchiseIdentity, FranchiseRateTags, Kpi } from '../components/fas/FranchiseDetailHeader';
 import { approvalOf, paymentStatusOf } from '../components/fas/sheetFormat';
 import { FranchiseInfoButton } from '../components/fas/FranchiseInfoButton';
-import { useFranchiseScope, useRole } from '../state/auth';
+import { useOwnedFranchises, useRole } from '../state/auth';
 import { usePermissions } from '../state/permissions';
 import FranchiseReportPage from './FranchiseReportPage';
 import { InvoiceLedgerDrawer } from '../components/fas/InvoiceLedgerDrawer';
@@ -67,15 +72,15 @@ import { billNumber, buildInvoiceGroups, invoiceNumberCompact, invoiceNumberQbo 
 import { STAT_PERIODS, STAT_PERIODS_E, STAT_PERIOD_LABEL, customRange, statPeriodRange, type DateRange, type StatPeriod } from '../utils/period';
 import { StatPeriodSegments } from '../components/fas/StatPeriodSegments';
 import { PeriodNavigator } from '../components/fas/PeriodNavigator';
-import { QBO_IMPORT_HEADERS, billDueDate, billVendorCode, franchiseVendor, nextBillNumber, qboBillNumber, qboImportRows } from '../utils/qboBill';
+import { QBO_IMPORT_HEADERS, billDueDate, billVendor, billVendorCode, franchiseVendor, nextBillNumber, qboBillNumber, qboImportRows } from '../utils/qboBill';
 import { FranchiseMenu } from '../components/fas/FranchiseMenu';
 import { CreateBillPanel } from '../components/fas/CreateBillPanel';
 import AddRounded from '@mui/icons-material/AddRounded';
 import { LATENCY, useSimulatedLoad } from '../utils/simulate';
 import { useToast } from '../components/ui/Toast';
 
-type WorkspaceTab = 'invoices' | 'bills' | 'reports';
-const TAB_LABEL: Record<WorkspaceTab, string> = { invoices: 'Invoices', bills: 'Bills', reports: 'Reports' };
+type WorkspaceTab = 'invoices' | 'bills' | 'reports' | 'payments';
+const TAB_LABEL: Record<WorkspaceTab, string> = { invoices: 'Invoices', bills: 'Bills', reports: 'Reports', payments: 'Payments' };
 
 /** Header "Create bill" button is temporarily hidden; set to true to show it again. */
 const SHOW_CREATE_BILL = false;
@@ -85,8 +90,8 @@ const todayIso = () => new Date().toLocaleDateString('en-CA');
 
 /** Franchise accounts get their own single-franchise report; everyone else the FAS workspace. */
 export default function InvoicesPage() {
-  const franchiseId = useFranchiseScope();
-  return franchiseId ? <FranchiseReportPage franchiseId={franchiseId} /> : <FasWorkspace />;
+  const owned = useOwnedFranchises();
+  return owned.length ? <FranchiseReportPage franchiseIds={owned} /> : <FasWorkspace />;
 }
 
 function FasWorkspace() {
@@ -103,7 +108,6 @@ function FasWorkspace() {
     createBill,
     updateBill,
     setInvoiceRates,
-    markInvoicesPaid,
     syncBills,
     resyncBill,
     markBillsPaid,
@@ -124,17 +128,17 @@ function FasWorkspace() {
   const initialPaidFilter = paidParam === 'paid' || paidParam === 'unpaid' ? paidParam : '';
 
   /**
-   * Accountant (Scott): the page header holds the franchise (or "Select a franchise" until one is picked), payment
-   * stats run in one row, and the tabs are Bills (view only, with payment status) and Invoices.
+   * Payments view, Home Office (Scott) in layout E: his six payment stats, and the tabs Invoices, Bills and Payments,
+   * with every control. The accountant (Tayyab) gets Invoices and Bills only, to review invoices and make bills.
    */
-  const payments = useRole() === 'accountant';
+  const payments = useRole() === 'admin' && layoutChoice === 'e';
   // Optional deep link from the dashboard: ?franchise=<id>&tab=invoices|bills. Without them nothing changes.
   const [selectedFranchiseId, setSelectedFranchiseId] = useState(() => {
     const fromUrl = searchParams.get('franchise');
     if (fromUrl && pageFranchises.some((f) => f.id === fromUrl)) return fromUrl;
     return franchises[0]?.id ?? '';
   });
-  const [tabState, setTab] = useState<WorkspaceTab>(() => (searchParams.get('tab') === 'bills' || payments ? 'bills' : 'invoices'));
+  const [tabState, setTab] = useState<WorkspaceTab>(() => (searchParams.get('tab') === 'bills' || (payments && layoutChoice !== 'e') ? 'bills' : 'invoices'));
   /** Layout E only: no Reports tab; landing on E from Reports shows Invoices. */
   const showReportsTab = layoutChoice !== 'e';
   // Settings → Roles & permissions: which tabs open, and which actions show.
@@ -142,14 +146,18 @@ function FasWorkspace() {
   const canCreateBill = can('bills.records', 'create');
   const canUpdateBill = can('bills.records', 'update');
   const canDeleteBill = can('bills.records', 'delete');
-  // The accountant's bills are view only: no approving or paying from FAS.
-  const canApprove = !payments && can('bills.approval', 'update');
-  const canPay = !payments && can('payments', 'create');
+  // Layout E: the accountant has every Home Office control, plus the Payments tab.
+  const canApprove = can('bills.approval', 'update');
+  // Payments are made and recorded in QuickBooks; FAS only shows them, so nothing here marks a bill paid.
+  const canPay = false;
   const canEditInvoice = can('invoices', 'update');
   const tabOpen = (t: WorkspaceTab) =>
-    t === 'invoices' ? can('invoices') : t === 'bills' ? can('bills') : !payments && showReportsTab && can('reports');
+    t === 'invoices' ? can('invoices') : t === 'bills' ? can('bills') : t === 'payments' ? false : !payments && showReportsTab && can('reports');
   const tab: WorkspaceTab = tabOpen(tabState) ? tabState : ((['invoices', 'bills', 'reports'] as const).find(tabOpen) ?? 'invoices');
   const [invoiceSelectedIds, setInvoiceSelectedIds] = useState<Set<string>>(new Set());
+  /** The table's "Select all N billable invoices" note, shown above the bulk action bar; closing hides it until it changes. */
+  const [selectNotice, setSelectNotice] = useState<SelectAllNotice | null>(null);
+  const [noticeClosed, setNoticeClosed] = useState<string | null>(null);
   const [billSelectedIds, setBillSelectedIds] = useState<Set<string>>(new Set());
   const [drawerInvoiceId, setDrawerInvoiceId] = useState<string | null>(null);
   const [drawerBillId, setDrawerBillId] = useState<string | null>(null);
@@ -170,6 +178,8 @@ function FasWorkspace() {
   const [newBillInvoiceIds, setNewBillInvoiceIds] = useState<string[] | null>(null);
   /** Layout E Edit bill panel (the Create bill form on an existing bill); null when closed. */
   const [editBillId, setEditBillId] = useState<string | null>(null);
+  /** Edit bill was opened from the bill panel: closing it goes back there instead of to the table. */
+  const [editFromPanel, setEditFromPanel] = useState(false);
   const [period, setPeriod] = useState<PeriodKey>('30d');
 
   const selectedFranchise = pageFranchises.find((f) => f.id === selectedFranchiseId);
@@ -204,7 +214,7 @@ function FasWorkspace() {
 
   /**
    * Layout B header: the franchise's money for today, this week (Monday to Sunday) or this month.
-   * Gross receipts − Royalty & fees = Payable to franchise; Bills paid is what went out in the period.
+   * Gross receipts − Royalty & fees = Payout; Bills paid is what went out in the period.
    */
   const [statPeriodState, setStatPeriod] = useState<StatPeriod>(() => (layoutChoice === 'e' ? 'all' : 'week'));
   // Each layout offers its own periods; one the current layout lacks falls back to its default (E: All, others: This week).
@@ -338,6 +348,16 @@ function FasWorkspace() {
     [bills, pageFranchises],
   );
   const dueDateOf = useCallback((b: Bill) => billDueDate(b, franchiseOf(b.franchiseId)), [franchiseOf]);
+  /** Payments tab: who each bill pays ("FG-00001 Lone Star Air Filter Services LLC"). */
+  const payeeOf = useCallback((b: Bill) => {
+    const f = franchiseOf(b.franchiseId);
+    return f ? billVendor(b, f) : franchiseName(b.franchiseId);
+  }, [franchiseOf, franchiseName]);
+  /** Payments tab: the selected franchise's bills due in the selected dates. */
+  const paymentBills = useMemo(
+    () => (filterTablesByPeriod ? franchiseBills.filter((b) => activeRange.contains(dueDateOf(b))) : franchiseBills),
+    [filterTablesByPeriod, franchiseBills, activeRange, dueDateOf],
+  );
   /**
    * Payments stats (accountant), for the selected franchise. Counts: paid and unpaid follow the selected dates
    * (by bill date, like the Bills table); overdue and awaiting approval cover every bill as of today. Amounts: overdue
@@ -573,7 +593,66 @@ function FasWorkspace() {
   const bulkCount =
     tab === 'invoices' ? invoiceSelectedIds.size : tab === 'bills' ? billSelectedIds.size : 0;
 
-  /** Header Export menu (layout E: just Invoices and Bills, Bills in QuickBooks' import columns). */
+  /** Layout E: the table showing (its columns, filtered rows and totals), exported as Excel or PDF like the franchise owner's report. */
+  const tableExport = useRef<(() => SheetExport) | null>(null);
+  /**
+   * Header Export: the selected franchise's invoices, bills or payments for the selected dates, as an Excel file,
+   * whichever tab is open.
+   */
+  const exportReport = (kind: 'invoices' | 'bills' | 'payments') => {
+    if (!selectedFranchise) return;
+    const build = <R,>(title: string, rows: R[], dateOf: (r: R) => string, cols: { header: string; money?: boolean; total?: boolean; value: (r: R) => string | number }[]) => {
+      const legal = selectedFranchise.isOther ? '' : franchiseVendor(selectedFranchise).name;
+      const table = {
+        title,
+        subtitle: [selectedFranchise.name, legal, reportPeriodFor(customPeriod, rows.map(dateOf))].filter(Boolean).join(' · '),
+        headers: cols.map((c) => c.header),
+        money: cols.map((c) => !!c.money),
+        rows: rows.map((r) => cols.map((c) => c.value(r))),
+        totals: cols.map((c, i) => (i === 0 ? 'Total' : c.total ? round2(rows.reduce((t, r) => t + Number(c.value(r)), 0)) : null)),
+      };
+      const code = selectedFranchise.isOther ? 'Other' : franchiseVendor(selectedFranchise).code;
+      exportXlsx(`${code} ${title}.xlsx`, table).catch(() => notify('Couldn’t create the Excel file'));
+    };
+    if (kind === 'invoices') {
+      const split = (inv: Invoice) => computePayable(invoiceGross(inv), inv.royaltyPct, inv.feePct, inv.serviceFeePct);
+      build('Invoices', sheetInvoices, (i) => i.invoiceDate, [
+        { header: 'Invoice date', value: (i) => formatDate(i.invoiceDate) },
+        { header: 'Invoice #', value: (i) => shownInvoiceNumber(i.number) },
+        { header: 'Customer', value: (i) => companyName(i.companyId) },
+        { header: 'Invoice status', value: (i) => (i.paidStatus === 'paid' ? 'Paid' : 'Unpaid') },
+        { header: 'Amount', money: true, total: true, value: (i) => split(i).gross },
+        { header: 'Payout', money: true, total: true, value: (i) => split(i).payable },
+        { header: 'Royalty', money: true, total: true, value: (i) => split(i).royalty },
+        { header: 'Territory fee', money: true, total: true, value: (i) => split(i).fees },
+        { header: 'Billing status', value: (i) => (i.status === 'processed' ? 'Billed' : 'Unbilled') },
+      ]);
+    } else if (kind === 'bills') {
+      build('Bills', sheetBills, (b) => b.billDate, [
+        { header: 'Bill date', value: (b) => formatDate(b.billDate) },
+        { header: 'Bill #', value: (b) => qboNumberOf(b) },
+        { header: 'Invoices', value: (b) => billInvoiceIds(b).map(sheetInvoiceNumber).join(', ') },
+        { header: 'Customer', value: (b) => [...new Set(billInvoiceIds(b).map((id) => sheetInvoiceCompany(id)))].join(', ') },
+        { header: 'Amount', money: true, total: true, value: (b) => b.gross },
+        { header: 'Royalty', money: true, total: true, value: (b) => b.royalty },
+        { header: 'Payout', money: true, total: true, value: (b) => b.amount },
+        { header: 'Bill status', value: (b) => (b.paidOn ? 'Paid' : 'Unpaid') },
+        { header: 'Approval', value: (b) => (approvalOf(b) === 'approved' ? 'Approved' : 'Pending') },
+      ]);
+    } else {
+      build('Payments', paymentLines(paymentBills, qboNumberOf, payeeOf, dueDateOf), (l) => l.bill.billDate, [
+        { header: 'Bill date', value: (l) => formatDate(l.bill.billDate) },
+        { header: 'Bill #', value: (l) => l.billNo },
+        { header: 'Payee', value: (l) => l.payee },
+        { header: 'Due date', value: (l) => formatDate(l.due) },
+        { header: 'Payout status', value: (l) => `${l.label} · ${l.sub}` },
+        { header: 'Open balance', money: true, total: true, value: (l) => l.open },
+        { header: 'Payout', money: true, total: true, value: (l) => l.payout },
+      ]);
+    }
+  };
+
+  /** Header Export menu (layout E: Excel and PDF of the table showing). */
   const exportMenu = (
     <InvoicesPageActions
       hideActions
@@ -587,6 +666,15 @@ function FasWorkspace() {
       onProcessAll={(ids) => setBulkConfirm({ type: 'process', ids })}
       onSyncAll={(ids) => setBulkConfirm({ type: 'sync', ids })}
       invoiceNumber={layoutE ? invoiceNumberQbo : undefined}
+      // Home Office and the accountant: pick the report; every one downloads as Excel.
+      reports={
+        layoutE
+          ? [
+              { label: 'Invoices', onExport: () => exportReport('invoices') },
+              { label: 'Bills', onExport: () => exportReport('bills') },
+            ]
+          : undefined
+      }
       qboExport={
         layoutE && selectedFranchise
           ? {
@@ -600,15 +688,40 @@ function FasWorkspace() {
   );
 
   return (
-    <AppShell crumbs={[{ label: 'FAS' }]} topBarActions={<LayoutVariantToggle />}>
+    <AppShell
+      crumbs={[{ label: 'FAS' }]}
+      topBarActions={
+        <>
+          {/* Layout E (Home Office): the franchise picker sits left of the bell. */}
+          {franchiseInHeader && (
+            <FranchiseMenu franchises={pageFranchises} value={selectedFranchiseId} onChange={selectFranchise} />
+          )}
+          <LayoutVariantToggle />
+        </>
+      }
+    >
       <WorkspaceShell>
         <WorkspaceHeader
           // Layout E (Home Office): the franchise dropdown takes the title's place; dates and Export stay on the right.
           title={
-            payments ? (
+            payments && !franchiseInHeader ? (
               payHeaderTitle
             ) : franchiseInHeader ? (
-              <FranchiseMenu franchises={pageFranchises} value={selectedFranchiseId} onChange={selectFranchise} />
+              selectedFranchise ? (
+                <FranchiseIdentity
+                  key={selectedFranchise.id}
+                  franchise={selectedFranchise}
+                  companyNames={companies.filter((c) => c.franchiseId === selectedFranchise.id).map((c) => c.name)}
+                  invoices={franchiseInvoices}
+                  bills={franchiseBills}
+                  onApplyCharges={({ royaltyPct, feePct, serviceFeePct }) => {
+                    upsertFeeOverride({ franchiseId: selectedFranchise.id, royaltyPct, feePct, serviceFeePct });
+                    notify(`Service charges updated for ${selectedFranchise.name}`);
+                  }}
+                />
+              ) : (
+                'Select a franchise'
+              )
             ) : (
               'Financial Accounting Standards'
             )
@@ -621,7 +734,7 @@ function FasWorkspace() {
             {/* Layout E: ‹ date › stepper with All / Today / This month; it sets the range used everywhere. */}
             {/* Full header height: cancels the header's 12px top and bottom padding. 32px either side: 16px header gap
                 plus 16px on the left, 24px plus the actions' 8px gap on the right. */}
-            {payments && <Divider orientation="vertical" flexItem sx={{ ml: '16px', mr: '24px', my: -1.5, borderColor: colors.line }} />}
+            {payments && !layoutE && <Divider orientation="vertical" flexItem sx={{ ml: '16px', mr: '24px', my: -1.5, borderColor: colors.line }} />}
             {layoutE && <PeriodNavigator onChange={changeCustomPeriod} />}
             {variant === 'c' && !layoutE && (
               <StatPeriodSegments
@@ -756,7 +869,7 @@ function FasWorkspace() {
                     key={selectedFranchise.id}
                     franchise={selectedFranchise}
                     hideCharges={payments}
-                    statsOnly={payments}
+                    statsOnly={payments || layoutE}
                     companyCount={companyCount}
                     kpis={kpis}
                     companyNames={companies.filter((c) => c.franchiseId === selectedFranchise.id).map((c) => c.name)}
@@ -770,13 +883,14 @@ function FasWorkspace() {
                       variant === 'b' ? <StatPeriodMenu value={statPeriod} onChange={setStatPeriod} /> : undefined
                     }
                     statCells={
+                      // The accountant always sees his six payment stats.
                       payments
                         ? [
                             <Kpi
                               key="paidBills"
                               loading={dataLoading}
                               dotColumn={colors.green}
-                              info="Bills in the selected dates that have been paid to the franchise."
+                              info="Bills paid to the franchisee"
                               status="Paid bills"
                               value={String(payStats.paidBills)}
                             />,
@@ -784,7 +898,7 @@ function FasWorkspace() {
                               key="unpaidBills"
                               loading={dataLoading}
                               dotColumn={colors.amber}
-                              info="Bills in the selected dates that haven't been paid to the franchise yet."
+                              info="Bills not paid yet"
                               status="Unpaid bills"
                               value={String(payStats.unpaidBills)}
                             />,
@@ -792,7 +906,7 @@ function FasWorkspace() {
                               key="overdueBills"
                               loading={dataLoading}
                               dotColumn={colors.red}
-                              info="Approved bills past their due date that haven't been paid, across all dates."
+                              info="Approved, unpaid bills past their due date"
                               status="Overdue bills"
                               value={String(payStats.overdueCount)}
                             />,
@@ -800,23 +914,24 @@ function FasWorkspace() {
                               key="awaiting"
                               loading={dataLoading}
                               dotColumn={colors.purple}
-                              info="Bills that still need approval before they can be paid, across all dates."
-                              status="Awaiting approval"
+                              info="Bills waiting for approval"
+                              status="Pending"
                               value={String(payStats.awaitingCount)}
                             />,
                             <Kpi
                               key="overdue"
                               loading={dataLoading}
                               dotColumn={colors.red}
-                              info="The total owed on approved bills past their due date that haven't been paid, across all dates."
+                              info="Total of overdue bills"
                               status="Overdue amount"
                               value={formatMoney(payStats.overdue)}
+                              valueColor={colors.red}
                             />,
                             <Kpi
                               key="balance"
                               loading={dataLoading}
-                              dotColumn={colors.yellow}
-                              info="Everything still owed to the franchise: unpaid bills, approved or not, across all dates."
+                              dotColumn={colors.green}
+                              info="Total still owed to the franchisee"
                               status="Ending balance"
                               value={formatMoney(payStats.balance)}
                               valueColor={colors.greenText}
@@ -831,7 +946,7 @@ function FasWorkspace() {
                                     key="paidBills"
                                     loading={dataLoading}
                                     dotColumn={colors.green}
-                                    info="Total bills that have been paid to the franchise."
+                                    info="Bills paid to the franchisee"
                                     status="Paid bills"
                                     value={String(eStats.paidBills)}
                                   />,
@@ -839,7 +954,7 @@ function FasWorkspace() {
                                     key="unpaidBills"
                                     loading={dataLoading}
                                     dotColumn={colors.amber}
-                                    info="Total bills that haven't been paid to the franchise yet."
+                                    info="Bills not paid yet"
                                     status="Unpaid bills"
                                     value={String(eStats.unpaidBills)}
                                   />,
@@ -849,7 +964,7 @@ function FasWorkspace() {
                                     key="paid"
                                     loading={dataLoading}
                                     dotColumn={colors.green}
-                                    info="Total invoices that customers have paid in full."
+                                    info="Invoices paid in full"
                                     status="Paid invoices"
                                     value={String(eStats.paid)}
                                   />,
@@ -857,7 +972,7 @@ function FasWorkspace() {
                                     key="unpaid"
                                     loading={dataLoading}
                                     dotColumn={colors.amber}
-                                    info="Total invoices that customers haven't paid yet."
+                                    info="Invoices not paid yet"
                                     status="Unpaid invoices"
                                     value={String(eStats.unpaid)}
                                   />,
@@ -866,15 +981,15 @@ function FasWorkspace() {
                               key="outstandingUnpaid"
                               loading={dataLoading}
                               dotColumn={colors.purple}
-                              info="The total amount that customers still owe on unpaid invoices, across all dates."
-                              status="Open receivables"
+                              info="Owed by customers on unpaid invoices"
+                              status="Balance"
                               value={formatMoney(eStats.outstandingUnpaid)}
                             />,
                             <Kpi
                               key="outstandingPaid"
                               loading={dataLoading}
                               dotColumn={colors.blue}
-                              info="The total amount from paid invoices that hasn't been added to a bill yet, across all dates."
+                              info="Paid invoices not billed yet"
                               status="Ending balance"
                               value={formatMoney(eStats.outstandingPaid)}
                               valueColor={colors.greenText}
@@ -895,7 +1010,7 @@ function FasWorkspace() {
                               dotColumn={variant === 'c' ? colors.purple : undefined}
                               hint={weekKpis.range}
                               card={variant === 'b'}
-                              status="Royalty & fees"
+                              status="Fees"
                               value={formatMoney(weekKpis.retained)}
                             />,
                             <Kpi
@@ -903,7 +1018,7 @@ function FasWorkspace() {
                               dotColumn={variant === 'c' ? colors.amber : undefined}
                               hint={weekKpis.range}
                               card={variant === 'b'}
-                              status="Payable to franchise"
+                              status="Payout"
                               value={formatMoney(weekKpis.payable)}
                             />,
                             <Kpi
@@ -966,7 +1081,7 @@ function FasWorkspace() {
                       }}
                     >
                       {/* Accountant: Bills, Invoices. Everyone else: Invoices, Bills, Reports. */}
-                      {(payments ? (['bills', 'invoices'] as const) : (['invoices', 'bills', 'reports'] as const)).map(
+                      {(payments ? (layoutE ? (['invoices', 'bills'] as const) : (['bills', 'invoices'] as const)) : (['invoices', 'bills', 'reports'] as const)).map(
                         (t) => tabOpen(t) && <Tab key={t} value={t} label={TAB_LABEL[t]} disableRipple />,
                       )}
                     </Tabs>
@@ -976,6 +1091,7 @@ function FasWorkspace() {
                     {tab === 'invoices' && variant === 'c' && (
                       <InvoiceSheetTable
                         key={selectedFranchise.id}
+                        exportRef={tableExport}
                         loading={tableLoading}
                         invoices={sheetInvoices}
                         layoutE={layoutE}
@@ -986,6 +1102,9 @@ function FasWorkspace() {
                         selectedIds={invoiceSelectedIds}
                         onToggleSelect={toggleInvoiceSelect}
                         onToggleSelectAll={toggleInvoiceSelectAll}
+                        onSelectIds={(ids) => setInvoiceSelectedIds(new Set(ids))}
+                        onClearSelection={() => setInvoiceSelectedIds(new Set())}
+                        onSelectAllNotice={setSelectNotice}
                         onRowClick={(id) => setDrawerInvoiceId(id)}
                         activeId={drawerInvoiceId}
                       />
@@ -1019,13 +1138,56 @@ function FasWorkspace() {
                       />
                     )}
 
-                    {tab === 'bills' && variant === 'c' && (
+                    {tab === 'payments' && variant === 'c' && (
+                      <PaymentsTable
+                        key={`${selectedFranchise.id}:payments`}
+                        exportRef={tableExport}
+                        loading={tableLoading}
+                        bills={paymentBills}
+                        numberOf={qboNumberOf}
+                        payeeOf={payeeOf}
+                        dueOf={dueDateOf}
+                        invoiceNumber={sheetInvoiceNumber}
+                        invoiceCompany={sheetInvoiceCompany}
+                        activeId={drawerBillId}
+                        onOpen={(id) => {
+                          setDrawerInvoiceId(null);
+                          setDrawerBillId(id);
+                        }}
+                      />
+                    )}
+
+                    {/* Home Office (payments view): Bills is the payments table with every bill, the bill columns in Customize. */}
+                    {tab === 'bills' && variant === 'c' && payments && layoutE && (
+                      <PaymentsTable
+                        key={`${selectedFranchise.id}:bills`}
+                        exportRef={tableExport}
+                        loading={tableLoading}
+                        bills={sheetBills}
+                        includePending
+                        noun={['bill', 'bills']}
+                        numberOf={qboNumberOf}
+                        payeeOf={payeeOf}
+                        dueOf={dueDateOf}
+                        invoiceNumber={sheetInvoiceNumber}
+                        invoiceCompany={sheetInvoiceCompany}
+                        activeId={drawerBillId}
+                        onOpen={(id) => {
+                          setDrawerInvoiceId(null);
+                          setDrawerBillId(id);
+                        }}
+                      />
+                    )}
+
+                    {tab === 'bills' && variant === 'c' && !(payments && layoutE) && (
                       <BillSheetTable
                         key={`${selectedFranchise.id}:${tab}`}
+                        exportRef={tableExport}
                         loading={tableLoading}
                         flashBillIds={flashIds}
                         bills={sheetBills}
-                        paymentView={payments ? 'franchise' : undefined}
+                        // Layout E: the accountant sees the same bills table as Home Office.
+                        paymentView={payments && !layoutE ? 'franchise' : undefined}
                         franchiseName={franchiseName}
                         layoutE={layoutE}
                         feeless={isOther}
@@ -1048,7 +1210,7 @@ function FasWorkspace() {
                           setDrawerInvoiceId(id);
                         }}
                         onApprove={canApprove ? setApproveBillId : undefined}
-                        onEdit={layoutE && !payments && canUpdateBill ? setEditBillId : undefined}
+                        onEdit={layoutE && tab === 'bills' && canUpdateBill ? (id) => { setEditFromPanel(false); setEditBillId(id); } : undefined}
                         onMarkPaid={payments && canPay ? (id) => markPaid([id]) : undefined}
                         activeId={drawerBillId}
                       />
@@ -1142,14 +1304,6 @@ function FasWorkspace() {
         layoutE={layoutE}
         // "Other" invoices set their own rates here; franchise invoices follow the franchise.
         onRatesChange={drawerInvoice && canEditInvoice && isOtherFranchise(drawerInvoice.franchiseId) ? (rates) => setInvoiceRates(drawerInvoice.id, rates) : undefined}
-        onMarkPaid={
-          layoutE && drawerInvoice && canEditInvoice
-            ? () => {
-                markInvoicesPaid([drawerInvoice.id]);
-                notify(`${invoiceNumberQbo(drawerInvoice.number)} marked as paid`);
-              }
-            : undefined
-        }
       />
 
       <InvoiceDetailDrawer
@@ -1195,12 +1349,13 @@ function FasWorkspace() {
         }}
         onApprove={canApprove ? (b) => setApproveBillId(b.id) : undefined}
         // Accountant: reads and pays bills; no edit or delete, and an approved bill can be marked paid.
-        onDelete={payments || !canDeleteBill ? undefined : (b) => setConfirm({ type: 'delete', bill: b })}
+        onDelete={(payments && !layoutE) || !canDeleteBill ? undefined : (b) => setConfirm({ type: 'delete', bill: b })}
         onMarkPaid={payments && canPay ? (b) => markPaid([b.id]) : undefined}
         onEdit={
-          layoutChoice === 'e' && !payments && canUpdateBill
+          layoutChoice === 'e' && canUpdateBill
             ? (b) => {
                 setDrawerBillId(null);
+                setEditFromPanel(true);
                 setEditBillId(b.id);
               }
             : undefined
@@ -1269,8 +1424,13 @@ function FasWorkspace() {
         selectedCount={bulkCount}
         label={`${tab === 'invoices' ? 'invoice' : 'bill'}${bulkCount === 1 ? '' : 's'} selected`}
         floating={layoutE}
+        notice={
+          tab === 'invoices' && selectNotice && noticeClosed !== selectNotice.message
+            ? { ...selectNotice, onClose: () => setNoticeClosed(selectNotice.message) }
+            : null
+        }
         actions={
-          payments && tab === 'invoices' ? null : payments ? (
+          payments && !layoutE && tab === 'invoices' ? null : tab === 'payments' || (payments && !layoutE) ? (
             <Box sx={{ display: 'flex', gap: 1 }}>
               {canApprove && (
                 <Button variant="outlined" color="secondary" disabled={!approvableSelected.length} onClick={() => setBulkApproveIds(approvableSelected)}>
@@ -1418,7 +1578,7 @@ function FasWorkspace() {
                 </Box>
               ))}
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', pt: 1, borderTop: `1px solid ${colors.line}` }}>
-                <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Payable to franchise</Typography>
+                <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Payout</Typography>
                 <Typography sx={{ fontSize: 20, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
                   {formatMoney(createBillSummary.totals.payable)}
                 </Typography>
@@ -1482,12 +1642,16 @@ function FasWorkspace() {
           franchiseName={franchiseName}
           companyName={companyName}
           getInvoice={getInvoiceShown}
-          onClose={() => setEditBillId(null)}
+          onClose={() => {
+            // Back to where Edit bill was opened: the bill panel, or the table.
+            if (editFromPanel && editBillId) setDrawerBillId(editBillId);
+            setEditBillId(null);
+          }}
           onSave={(input) => {
             if (!editBill) return;
             updateBill(input);
             setEditBillId(null);
-            notify(`Bill ${qboNumberOf(editBill)} updated`);
+            notify(`Bill ${input.number || qboNumberOf(editBill)} updated`);
           }}
         />
       )}
@@ -1546,14 +1710,14 @@ function FasWorkspace() {
 
       <ConfirmDialog
         open={confirm?.type === 'resync'}
-        title="Resync to QuickBooks?"
+        title="Retry sync to QuickBooks?"
         description="QuickBooks will be updated to match this bill. Confirm only if the amounts look correct."
-        confirmLabel="Resync"
+        confirmLabel="Retry"
         onClose={() => setConfirm(null)}
         onConfirm={() => {
           if (confirm?.bill) {
             resyncBill(confirm.bill.id);
-            notify('Bill resynced');
+            notify('Bill synced');
           }
         }}
       />

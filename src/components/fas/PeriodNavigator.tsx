@@ -17,7 +17,7 @@ const SEGMENTS = [
  * Today / This month stay selected only while the field shows the current day or month.
  * Emits the range in use, or null for all dates.
  */
-export function PeriodNavigator({ onChange }: { onChange: (range: DateRange | null) => void }) {
+export function PeriodNavigator({ onChange, soft = false }: { onChange: (range: DateRange | null) => void; /** Signal pages: a soft green pick with green text, like the platform's nav, at 13px. */ soft?: boolean }) {
   const [range, setRangeState] = useState<DateRange | null>(null);
   const setRange = (r: DateRange | null) => {
     setRangeState(r);
@@ -36,17 +36,17 @@ export function PeriodNavigator({ onChange }: { onChange: (range: DateRange | nu
     height: 30,
     px: 2,
     borderRadius: '6px',
-    fontSize: 14,
+    fontSize: soft ? 13 : 14,
     fontWeight: 500,
     fontFamily: 'inherit',
     whiteSpace: 'nowrap',
     // The green fill is the sliding SegmentPill behind the options, so a new pick glides across.
     position: 'relative',
     zIndex: 1,
-    color: on ? colors.paper : colors.ink700,
+    color: on ? (soft ? colors.greenText : colors.paper) : colors.ink700,
     bgcolor: 'transparent',
     transition: transition(['background-color', 'color']),
-    '&:hover': { color: on ? colors.paper : colors.ink, bgcolor: on ? 'transparent' : colors.surface },
+    '&:hover': { color: on ? (soft ? colors.greenText : colors.paper) : colors.ink, bgcolor: on ? 'transparent' : colors.surface },
     '&:focus-visible': { outline: `2px solid ${colors.green}`, outlineOffset: 1 },
   });
 
@@ -54,7 +54,7 @@ export function PeriodNavigator({ onChange }: { onChange: (range: DateRange | nu
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
       <DateRangeField value={range} onChange={setRange} />
       <Box role="radiogroup" aria-label="Period" sx={box}>
-        <SegmentPill color={colors.green} />
+        <SegmentPill color={soft ? colors.greenTextSoft : colors.green} />
         {SEGMENTS.map(([unit, text]) => {
           const on = selected(unit);
           return (

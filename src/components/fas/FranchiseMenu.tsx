@@ -16,7 +16,7 @@ import { franchiseVendor } from '../../utils/qboBill';
 
 /**
  * Layout E: franchise picker in the page header, replacing the franchise column.
- * Outlined 36px trigger ("FA0001 ▾") with a searchable list of franchise numbers.
+ * Outlined 36px trigger ("FG0001 ▾") with a searchable list of franchise numbers.
  */
 export function FranchiseMenu({
   franchises,

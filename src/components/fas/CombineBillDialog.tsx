@@ -64,9 +64,9 @@ export function CombineBillDialog({ open, invoices, skipped, billNumber, onConfi
         {n > 0 && (
           <Box sx={{ border: `1px solid ${colors.line}`, borderRadius: '8px', px: 2, py: 0.75, bgcolor: colors.surfaceAlt }}>
             <Row label="Invoice total" value={formatMoney(totals.gross)} />
-            <Row label="Royalty & fees" tag={pct} value={`−${formatMoney(kept)}`} />
+            <Row label="Fees" tag={pct} value={`−${formatMoney(kept)}`} />
             <Box sx={{ borderTop: `1px solid ${colors.line}`, mt: 0.75 }}>
-              <Row label="Bill total" value={formatMoney(totals.payable)} total />
+              <Row label="Payout" value={formatMoney(totals.payable)} total />
             </Box>
           </Box>
         )}

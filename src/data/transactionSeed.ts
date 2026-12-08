@@ -6,91 +6,91 @@ import type { Bill, Company, FeeOverride, Franchise, Invoice } from '../types/fa
 export const reportFranchises: Franchise[] = [
   {
     "id": "fr-01",
-    "name": "FA0001",
+    "name": "FG0001",
     "territory": "Dallas–Fort Worth, TX",
     "royaltyPct": 25,
     "feePct": 0
   },
   {
     "id": "fr-02",
-    "name": "FA0002",
+    "name": "FG0002",
     "territory": "Houston, TX",
     "royaltyPct": 15,
     "feePct": 0
   },
   {
     "id": "fr-03",
-    "name": "FA0003",
+    "name": "FG0003",
     "territory": "Phoenix, AZ",
     "royaltyPct": 15,
     "feePct": 0
   },
   {
     "id": "fr-04",
-    "name": "FA0004",
+    "name": "FG0004",
     "territory": "Atlanta, GA",
     "royaltyPct": 15,
     "feePct": 0
   },
   {
     "id": "fr-05",
-    "name": "FA0005",
+    "name": "FG0005",
     "territory": "Tampa, FL",
     "royaltyPct": 15,
     "feePct": 0
   },
   {
     "id": "fr-06",
-    "name": "FA0006",
+    "name": "FG0006",
     "territory": "Charlotte, NC",
     "royaltyPct": 15,
     "feePct": 0
   },
   {
     "id": "fr-07",
-    "name": "FA0007",
+    "name": "FG0007",
     "territory": "Nashville, TN",
     "royaltyPct": 15,
     "feePct": 0
   },
   {
     "id": "fr-08",
-    "name": "FA0008",
+    "name": "FG0008",
     "territory": "Denver, CO",
     "royaltyPct": 15,
     "feePct": 0
   },
   {
     "id": "fr-09",
-    "name": "FA0009",
+    "name": "FG0009",
     "territory": "Orlando, FL",
     "royaltyPct": 25,
     "feePct": 0
   },
   {
     "id": "fr-10",
-    "name": "FA0010",
+    "name": "FG0010",
     "territory": "San Antonio, TX",
     "royaltyPct": 15,
     "feePct": 0
   },
   {
     "id": "fr-11",
-    "name": "FA0011",
+    "name": "FG0011",
     "territory": "Raleigh–Durham, NC",
     "royaltyPct": 25,
     "feePct": 0
   },
   {
     "id": "fr-12",
-    "name": "FA0012",
+    "name": "FG0012",
     "territory": "Las Vegas, NV",
     "royaltyPct": 25,
     "feePct": 0
   },
   {
     "id": "fr-13",
-    "name": "FA0013",
+    "name": "FG0013",
     "territory": "Internal QA",
     "royaltyPct": 25,
     "feePct": 0

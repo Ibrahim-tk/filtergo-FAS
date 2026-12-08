@@ -70,8 +70,8 @@ export type PaymentStatus = 'paid' | 'overdue' | 'ready' | 'awaiting';
 export const PAYMENT_META: Record<PaymentStatus, { label: string; tone: StatusTone }> = {
   paid: { label: 'Paid', tone: 'success' },
   overdue: { label: 'Overdue', tone: 'error' },
-  ready: { label: 'Ready to pay', tone: 'info' },
-  awaiting: { label: 'Awaiting approval', tone: 'warning' },
+  ready: { label: 'Scheduled', tone: 'info' },
+  awaiting: { label: 'Pending', tone: 'warning' },
 };
 
 /**

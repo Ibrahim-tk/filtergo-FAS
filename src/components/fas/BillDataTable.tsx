@@ -41,7 +41,7 @@ export const BILL_COLUMNS: ColumnDef[] = [
   { id: 'gross', label: 'Gross', defaultVisible: true },
   { id: 'royalty', label: 'Royalty', defaultVisible: true },
   { id: 'fees', label: 'Fees', defaultVisible: false },
-  { id: 'payable', label: 'Payable', defaultVisible: true },
+  { id: 'payable', label: 'Payout', defaultVisible: true },
   { id: 'status', label: 'Status', defaultVisible: true },
   { id: 'billDate', label: 'Bill date', defaultVisible: true },
   { id: 'payDate', label: 'Pay date', defaultVisible: true },
@@ -501,10 +501,10 @@ export function BillDataTable({
                           </Tooltip>
                         )}
                         {(b.status === 'failed' || b.status === 'synced') && onResync && (
-                          <Tooltip title="Resync">
+                          <Tooltip title="Retry">
                             <IconButton
                               size="small"
-                              aria-label="Resync"
+                              aria-label="Retry"
                               onClick={() => onResync(b.id)}
                               sx={syncBtnSx}
                             >

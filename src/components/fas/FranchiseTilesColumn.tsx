@@ -31,10 +31,10 @@ type Props = {
 type ReconStatus = 'failed' | 'awaitingSync' | 'readyToProcess' | 'upToDate';
 
 const STATUS_OPTIONS: { key: ReconStatus; label: string; hint: string }[] = [
-  { key: 'failed', label: 'Sync failed', hint: 'One or more bills failed to sync' },
-  { key: 'awaitingSync', label: 'Awaiting sync', hint: 'Bills created, not yet synced' },
-  { key: 'readyToProcess', label: 'Ready to process', hint: 'Paid invoices without a bill' },
-  { key: 'upToDate', label: 'Up to date', hint: 'Nothing left to process or sync' },
+  { key: 'failed', label: 'Sync failed', hint: 'Sync failed' },
+  { key: 'awaitingSync', label: 'Awaiting sync', hint: 'Not synced yet' },
+  { key: 'readyToProcess', label: 'Ready to process', hint: 'Ready to bill' },
+  { key: 'upToDate', label: 'Up to date', hint: 'All done' },
 ];
 
 type Filters = {

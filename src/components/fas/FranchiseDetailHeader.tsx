@@ -67,7 +67,7 @@ function clampPct(n: number) {
 
 /** One of the 4 equal stat columns: status label, big number, small caption. */
 /** Small grey info icon; hovering or focusing it shows a one-line explanation. */
-function InfoTip({ text, label }: { text: string; label: string }) {
+export function InfoTip({ text, label }: { text: string; label: string }) {
   return (
     <Tooltip title={text} placement="bottom" arrow>
       <Box
@@ -349,7 +349,7 @@ function ServiceChargesDropdown({
         <Typography sx={{ fontSize: 13, fontWeight: 600, color: colors.ink, mb: 1.5 }}>Fee</Typography>
         <Box sx={{ display: 'grid', gap: 1.5 }}>
           <PctField
-            label="Royalty fee"
+            label="Royalty"
             value={draft.royaltyPct}
             onChange={(royaltyPct) => setDraft((d) => ({ ...d, royaltyPct }))}
           />
@@ -360,14 +360,14 @@ function ServiceChargesDropdown({
           />
           {/* Franchise: what royalty and territory leave of 100%, worked out, so it can't be edited. There is no service fee. */}
           <Box>
-            <Typography sx={{ fontSize: 12, fontWeight: 500, color: colors.ink700, mb: 0.5 }}>Franchise</Typography>
+            <Typography sx={{ fontSize: 12, fontWeight: 500, color: colors.ink700, mb: 0.5 }}>Payout</Typography>
             <TextField
               size="small"
               fullWidth
               disabled
               value={franchiseShare(draft.royaltyPct, draft.feePct)}
               slotProps={{
-                htmlInput: { 'aria-label': 'Franchise percent, worked out from royalty and territory' },
+                htmlInput: { 'aria-label': 'Payout percent, worked out from royalty and territory' },
                 input: { endAdornment: <InputAdornment position="end">%</InputAdornment> },
               }}
             />
@@ -414,6 +414,69 @@ export function FranchiseRateTags({ franchise, fallback }: { franchise: Pick<Fra
         ))}
       </Box>
     </Tooltip>
+  );
+}
+
+/**
+ * Layout E (Home Office) page header: the franchise's name with its rate tags and legal name on the left,
+ * the fee editor and details button at the end.
+ */
+export function FranchiseIdentity({
+  franchise,
+  companyNames,
+  invoices,
+  bills,
+  onApplyCharges,
+}: {
+  franchise: Franchise;
+  companyNames: string[];
+  invoices: Invoice[];
+  bills: Bill[];
+  onApplyCharges?: (charges: ServiceCharges) => void;
+}) {
+  const [charges, setCharges] = useState<ServiceCharges>({
+    royaltyPct: franchise.royaltyPct ?? 0,
+    feePct: franchise.feePct ?? 0,
+    serviceFeePct: franchise.serviceFeePct ?? 0,
+  });
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, minWidth: 0 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+        <Box sx={{ minWidth: 0 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+            <Typography sx={{ fontSize: 20, fontWeight: 700, color: colors.ink, letterSpacing: '-0.02em', lineHeight: 1.3 }} noWrap>
+              {franchise.name}
+            </Typography>
+            <FranchiseRateTags franchise={franchise} fallback={charges} />
+          </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+            <Typography sx={{ fontSize: 13, fontWeight: 500, color: colors.ink700, lineHeight: 1.4 }} noWrap title={franchiseVendor(franchise).name}>
+              {franchise.isOther ? OTHER_SUBTITLE : (franchiseVendor(franchise).name ?? franchise.territory)}
+            </Typography>
+            {!franchise.isOther && (
+              <FranchiseInfoButton
+                small
+                franchise={franchise}
+                companyNames={companyNames}
+                invoices={invoices}
+                bills={bills}
+                royaltyPct={charges.royaltyPct}
+                feePct={charges.feePct}
+              />
+            )}
+          </Box>
+        </Box>
+      </Box>
+      {!franchise.isOther && (
+        <ServiceChargesDropdown
+          charges={charges}
+          onApply={(next) => {
+            setCharges(next);
+            onApplyCharges?.(next);
+          }}
+        />
+      )}
+    </Box>
   );
 }
 

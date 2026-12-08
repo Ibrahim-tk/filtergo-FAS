@@ -79,7 +79,7 @@ export function FranchiseBillTables({
     { key: 'royalty', label: 'Royalty', align: 'right', value: (b) => b.royalty, render: (b) => formatMoney(b.royalty) },
     {
       key: 'payable',
-      label: 'Payable',
+      label: 'Payout',
       align: 'right',
       value: (b) => b.amount,
       render: (b) => <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{formatMoney(b.amount)}</Typography>,

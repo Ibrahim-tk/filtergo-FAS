@@ -17,6 +17,8 @@ type Props = {
   bills: Bill[];
   royaltyPct: number;
   feePct: number;
+  /** Text-sized icon, for sitting inline at the end of a line of text. */
+  small?: boolean;
 };
 
 
@@ -93,7 +95,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 
 /** Info button that reveals every franchise detail in a rich tooltip (hover, focus or click to pin). */
-export function FranchiseInfoButton({ franchise, companyNames, invoices, bills, royaltyPct, feePct }: Props) {
+export function FranchiseInfoButton({ franchise, companyNames, invoices, bills, royaltyPct, feePct, small = false }: Props) {
   // Layout D: icon buttons are 32px with an 8px radius (SoT §5).
   const polished = usePolish();
   const [hoverOpen, setHoverOpen] = useState(false);
@@ -127,7 +129,7 @@ export function FranchiseInfoButton({ franchise, companyNames, invoices, bills, 
       ),
     },
     { label: 'Companies', value: String(companyNames.length) },
-    { label: 'Royalty fee', value: `${royaltyPct}%` },
+    { label: 'Royalty', value: `${royaltyPct}%` },
     { label: 'Territory fee', value: `${feePct}%` },
     { label: 'Billed (gross)', value: formatMoney(d.gross) },
     { label: 'Invoices', value: String(invoices.length) },
@@ -135,7 +137,7 @@ export function FranchiseInfoButton({ franchise, companyNames, invoices, bills, 
     { label: 'Ready to process', value: String(d.readyToProcess) },
     { label: 'Bills', value: String(bills.length) },
     { label: 'Royalty booked', value: formatMoney(d.royalty) },
-    { label: 'Payable', value: formatMoney(d.payable) },
+    { label: 'Payout', value: formatMoney(d.payable) },
   ];
 
   const content = (
@@ -170,7 +172,7 @@ export function FranchiseInfoButton({ franchise, companyNames, invoices, bills, 
           open={open}
           onOpen={() => setHoverOpen(true)}
           onClose={() => setHoverOpen(false)}
-          placement="bottom-end"
+          placement={small ? 'bottom-start' : 'bottom-end'}
           enterDelay={150}
           leaveDelay={150}
           slotProps={{
@@ -193,16 +195,16 @@ export function FranchiseInfoButton({ franchise, companyNames, invoices, bills, 
             aria-expanded={open}
             onClick={() => setPinned((v) => !v)}
             sx={{
-              width: polished ? polish.control.sm : 34,
-              height: polished ? polish.control.sm : 34,
-              borderRadius: `${polished ? polish.radius.md : radius.sm}px`,
+              width: small ? 20 : polished ? polish.control.sm : 34,
+              height: small ? 20 : polished ? polish.control.sm : 34,
+              borderRadius: small ? '4px' : `${polished ? polish.radius.md : radius.sm}px`,
               border: 'none',
               bgcolor: pinned ? colors.greenSoft : 'transparent',
               color: pinned ? colors.ink : colors.ink700,
               '&:hover': { bgcolor: pinned ? colors.greenSoft : colors.surface },
             }}
           >
-            <InfoOutlined sx={{ fontSize: 18 }} />
+            <InfoOutlined sx={{ fontSize: small ? 15 : 18 }} />
           </IconButton>
         </Tooltip>
       </Box>

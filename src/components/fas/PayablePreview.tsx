@@ -23,7 +23,7 @@ export function PayablePreview({
       <KeyValueRow label={`Territory fees (${feePct}%)`} value={`− ${formatMoney(breakdown.fees)}`} />
       <Divider sx={{ my: 1 }} />
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', pt: 0.5 }}>
-        <Typography sx={{ fontWeight: 700, color: colors.ink }}>Payable to franchise</Typography>
+        <Typography sx={{ fontWeight: 700, color: colors.ink }}>Payout</Typography>
         <Typography sx={{ fontSize: 22, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: colors.ink }}>
           {formatMoney(breakdown.payable)}
         </Typography>

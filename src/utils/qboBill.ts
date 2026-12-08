@@ -13,7 +13,7 @@ export const DEFAULT_TERMS_DAYS = 10;
 /** Bill due date when a franchise sets none: 10 days after the bill date. */
 export const DEFAULT_BILL_DUE_DAYS = 10;
 
-/** "FA0012" → "00012": the franchise's number, padded to five digits. */
+/** "FG0012" → "00012": the franchise's number, padded to five digits. */
 export function franchiseDigits(f: Pick<Franchise, 'id' | 'name'>): string {
   const digits = /(\d+)\s*$/.exec(f.name)?.[1] ?? /(\d+)\s*$/.exec(f.id)?.[1] ?? '0';
   return digits.slice(-5).padStart(5, '0');
@@ -109,8 +109,8 @@ export function billDueDays(f?: Pick<Franchise, 'billDueDays'>): number {
   return f?.billDueDays ?? DEFAULT_BILL_DUE_DAYS;
 }
 
-/** "10 days after bill date": the Bill due date options, the payment-terms days worded from the bill date. */
-export const billDueLabelFor = (days: number) => (days === 0 ? 'On bill date' : `${days} days after bill date`);
+/** "Net 10": the Bill due date options, worded as QuickBooks payment terms ("Due on receipt" for 0 days). */
+export const billDueLabelFor = (days: number) => (days === 0 ? 'Due on receipt' : `Net ${days}`);
 
 /** The due date set in Create bill, else the bill date plus the franchise's bill due date. */
 export function billDueDate(b: Pick<Bill, 'billDate'> & Partial<Pick<Bill, 'qbo'>>, f?: Pick<Franchise, 'billDueDays'>): string {
@@ -156,8 +156,37 @@ export const ACCOUNTS = {
   royalties: { code: '450200', name: 'Franchise Revenue:Royalties & Fees', short: 'Royalties & fees' },
 } satisfies Record<string, QboAccount>;
 
+/**
+ * Chart of accounts: each parent account holds one sub-account per franchise, which QuickBooks names
+ * "Parent:Sub". Placeholder sub-account names until the full list per franchise is supplied.
+ */
+export type CoaKey = 'clearing' | 'royalties' | 'note' | 'receivable';
+export const COA_PARENTS: (QboAccount & { key: CoaKey; sub: (digits: string) => string })[] = [
+  { key: 'clearing', ...ACCOUNTS.clearing, sub: (d) => `Sales Clearing - ${d}` },
+  { key: 'royalties', ...ACCOUNTS.royalties, sub: (d) => `Royalty Fee - ${d}` },
+  { key: 'note', code: '170012', name: 'Territory Note Receivable - LT', short: 'Territory note', sub: (d) => `Note - ${d}` },
+  { key: 'receivable', code: '1-700000', name: 'Territory Receivable', short: 'Territory receivable', sub: (d) => `Territory Receivable - ST - ${d}` },
+];
+
+/** A franchise's sub-account under a parent ("Other" and Global post to the parent itself). */
+export function franchiseAccount(key: CoaKey, f?: Pick<Franchise, 'id' | 'name'>): QboAccount {
+  const p = COA_PARENTS.find((x) => x.key === key)!;
+  const parent = { code: p.code, name: p.name, short: p.short };
+  return f && !isOtherFranchise(f.id) ? { ...parent, name: `${p.name}:${p.sub(franchiseDigits(f))}` } : parent;
+}
+
+/** The parent account's name for a code ("28000" → "Franchisees Sales Clearing"), without the franchise's sub-account. */
+export function parentAccountName(code: string, name: string): string {
+  return COA_PARENTS.find((p) => p.code === code)?.name ?? name;
+}
+
+/** A franchise's sub-accounts, each with its parent. */
+export function franchiseChart(f: Pick<Franchise, 'id' | 'name'>): { parent: QboAccount; account: QboAccount; sub: string }[] {
+  return COA_PARENTS.map((p) => ({ parent: { code: p.code, name: p.name, short: p.short }, account: franchiseAccount(p.key, f), sub: p.sub(franchiseDigits(f)) }));
+}
+
 export function territoryNoteAccount(f: Pick<Franchise, 'id' | 'name'>): QboAccount {
-  return { code: '170012', name: `Territory Note Receivable - LT:Note - ${franchiseDigits(f)}`, short: 'Territory note' };
+  return franchiseAccount('note', f);
 }
 
 /**
@@ -182,23 +211,27 @@ const MORE_ACCOUNTS: QboAccount[] = [
 /** The accounts a franchise bill can post to: the three bill accounts first, then the rest of the chart. */
 /** Account picker options; without a franchise (Global) the territory note account is the generic one. */
 export function accountOptions(f?: Pick<Franchise, 'id' | 'name'>): QboAccount[] {
-  const note = f ? territoryNoteAccount(f) : { code: '170012', name: 'Territory Note Receivable', short: 'Territory note' };
-  return [ACCOUNTS.clearing, ACCOUNTS.royalties, note, ...MORE_ACCOUNTS];
+  return [...COA_PARENTS.map((p) => franchiseAccount(p.key, f)), ...MORE_ACCOUNTS];
 }
 
 export function accountByCode(code: string, f: Pick<Franchise, 'id' | 'name'>): QboAccount {
   return accountOptions(f).find((a) => a.code === code) ?? { code, name: code, short: code };
 }
 
+/** A line's description without the invoice number in front ("231640 Royalty/Service Fee" → "Royalty/Service Fee"). */
+export const plainDescription = (d: string) => d.replace(/^(Invoice\s+)?\d+\s+/i, '');
+
 /** Plain-language label for a stored line, from its account and sign. */
-function kindOf(l: Pick<QboBillLine, 'account' | 'amount' | 'description'>): BillLineKind {
+function kindOf(l: Pick<QboBillLine, 'account' | 'amount' | 'description'> & { itemId?: string }): BillLineKind {
+  // A bill-wide item is a fee kept by Home Office: its line counts with the fees, its offset with the income.
+  if (l.itemId) return l.amount >= 0 ? 'retained' : 'royaltyIncome';
   if (l.account === '170012') return 'territoryNote';
   if (l.account === '450200') return 'royaltyIncome';
-  return /payment/i.test(l.description) ? 'payment' : 'retained';
+  return /payment|payout/i.test(l.description) ? 'payment' : 'retained';
 }
 const KIND_LABEL: Record<BillLineKind, string> = {
-  payment: 'Payment to franchise',
-  retained: 'Royalty & fees collected',
+  payment: 'Payout',
+  retained: 'Fees collected',
   royaltyIncome: 'Royalty income',
   territoryNote: 'Territory note',
 };
@@ -206,13 +239,15 @@ const KIND_LABEL: Record<BillLineKind, string> = {
 /** "Other" bills pay a typed vendor, not a franchise. */
 const kindLabel = (kind: BillLineKind, f: Pick<Franchise, 'id'>) => (kind === 'payment' && isOtherFranchise(f.id) ? 'Payment' : KIND_LABEL[kind]);
 
-/** Plain-language label for a stored line ("Payment to franchise", "Royalty & fees collected", …). */
+/** Plain-language label for a stored line ("Payout", "Fees collected", …). */
 export const lineLabel = (l: Pick<QboBillLine, 'account' | 'amount' | 'description'>, f: Pick<Franchise, 'id'>) => kindLabel(kindOf(l), f);
 
 export type BillLineKind = 'payment' | 'retained' | 'royaltyIncome' | 'territoryNote';
 
 export type BillLine = {
   kind: BillLineKind;
+  /** Edit bill: the bill-wide item this line belongs to. */
+  itemId?: string;
   /** Plain-language description (the QuickBooks one is "231640 Royalty/Service Fee"). */
   label: string;
   /** QuickBooks description, for the import file. */
@@ -235,8 +270,8 @@ export type BillLines = {
 
 /**
  * The bill's account lines, per invoice:
- *   28000  Payment to franchise        +payable
- *   28000  Royalty & fees collected    +royalty + fees + service
+ *   28000  Payout                      +payable
+ *   28000  Fees collected              +royalty + fees + service
  *   450200 Royalty income             −(royalty + service)
  *   170012 Territory note             −territory fee (only when there is one)
  * so each invoice's lines add up to its payout, and the bill's to the bill total.
@@ -250,6 +285,8 @@ export function billLines(b: Bill, invoices: Invoice[], f: Pick<Franchise, 'id' 
   const parts = { gross: b.gross, royalty: b.royalty, fees: b.fees, service, payable: b.amount };
   const used = { gross: 0, royalty: 0, fees: 0, service: 0, payable: 0 };
   const note = territoryNoteAccount(f);
+  const clearing = franchiseAccount('clearing', f);
+  const royalties = franchiseAccount('royalties', f);
 
   const groups = invoices.map((invoice, i) => {
     const last = i === invoices.length - 1;
@@ -264,13 +301,12 @@ export function billLines(b: Bill, invoices: Invoice[], f: Pick<Franchise, 'id' 
     const fees = slice('fees');
     const svc = slice('service');
     const payable = slice('payable');
-    const no = invoiceDigits(invoice.number);
     const lines: BillLine[] = [
-      { kind: 'payment', label: kindLabel('payment', f), qboDescription: `${no} Payment`, account: ACCOUNTS.clearing, amount: payable },
-      { kind: 'retained', label: 'Royalty & fees collected', qboDescription: `${no} Royalty/Service Fee`, account: ACCOUNTS.clearing, amount: round2(royalty + fees + svc) },
-      { kind: 'royaltyIncome', label: 'Royalty income', qboDescription: `${no} Royalty/Service Fee`, account: ACCOUNTS.royalties, amount: -round2(royalty + svc) },
+      { kind: 'payment', label: kindLabel('payment', f), qboDescription: 'Payment', account: clearing, amount: payable },
+      { kind: 'retained', label: 'Fees collected', qboDescription: 'Royalty/Service Fee', account: clearing, amount: round2(royalty + fees + svc) },
+      { kind: 'royaltyIncome', label: 'Royalty income', qboDescription: 'Royalty/Service Fee', account: royalties, amount: -round2(royalty + svc) },
     ];
-    if (fees > 0) lines.push({ kind: 'territoryNote', label: 'Territory note', qboDescription: `Invoice ${no} Territory Sales`, account: note, amount: -fees });
+    if (fees > 0) lines.push({ kind: 'territoryNote', label: 'Territory note', qboDescription: 'Territory Sales', account: note, amount: -fees });
     // A 0% invoice (e.g. "Other" before rates are set) has no royalty lines, only its payment.
     for (let k = lines.length - 1; k > 0; k--) if (lines[k].amount === 0) lines.splice(k, 1);
     return { invoice, gross, lines };
@@ -295,7 +331,7 @@ function storedLines(lines: QboBillLine[], invoices: Invoice[], f: Pick<Franchis
   for (const l of lines) {
     const g = groups.find((x) => x.invoice.id === l.invoiceId) ?? groups[0];
     const kind = kindOf(l);
-    g.lines.push({ kind, label: l.invoiceId ? kindLabel(kind, f) : l.description || kindLabel(kind, f), qboDescription: l.description, account: accountByCode(l.account, f), amount: round2(l.amount) });
+    g.lines.push({ kind, label: l.invoiceId ? kindLabel(kind, f) : l.description || kindLabel(kind, f), qboDescription: l.description, account: accountByCode(l.account, f), amount: round2(l.amount), ...(l.itemId && { itemId: l.itemId }) });
   }
   const all = groups.flatMap((g) => g.lines);
   const sum = (kind: BillLineKind) => round2(all.filter((l) => l.kind === kind).reduce((t, l) => t + l.amount, 0));

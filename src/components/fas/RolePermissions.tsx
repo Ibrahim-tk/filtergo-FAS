@@ -10,8 +10,7 @@ import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
 import AssessmentOutlined from '@mui/icons-material/AssessmentOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
-import { colors, transition } from '../../theme/tokens';
-import { SegmentPill } from '../ui/SegmentPill';
+import { colors } from '../../theme/tokens';
 import { TableCheckbox } from '../ui/TableCheckbox';
 
 export type PermissionAction = 'view' | 'create' | 'update' | 'delete';
@@ -95,18 +94,15 @@ export function defaultRolePermissions(): RolePermissions {
     administrator: all(),
     // Home Officer: everything but changing who can do what.
     'home-officer': { ...all(), 'settings.access': ['view'] },
-    // Accountant: approves and pays bills, reads invoices; settings read-only. No dashboard: he lands on FAS.
+    // Accountant: reviews invoices and makes bills from them; settings read-only. No approving, editing or payments.
     accountant: only({
       invoices: ['view'],
-      'bills.records': ['view'],
-      'bills.approval': ['view', 'update'],
-      payments: ['view', 'create', 'update'],
+      'bills.records': ['view', 'create'],
       reports: ['view'],
       'settings.global': ['view'],
       'settings.franchises': ['view'],
       'settings.schedule': ['view'],
       'settings.access': ['view'],
-      audit: ['view'],
     }),
     // Franchise owner: their own franchise's invoices, bills, payments and report.
     'franchise-owner': only({ invoices: ['view'], 'bills.records': ['view'], payments: ['view'], reports: ['view'] }),
@@ -114,47 +110,15 @@ export function defaultRolePermissions(): RolePermissions {
   };
 }
 
-/** Left column: the Home Office / Franchise switch, then that side's roles. */
-export function RolesNav({ scope, onScope, roleId, onRole }: { scope: RoleScope; onScope: (s: RoleScope) => void; roleId: string; onRole: (id: string) => void }) {
+/** The roles whose permissions are set here: Home Officer and Accountant. */
+export const EDITABLE_ROLE_IDS = ['home-officer', 'accountant'];
+
+/** Left column: the roles whose permissions can be set. */
+export function RolesNav({ roleId, onRole }: { roleId: string; onRole: (id: string) => void }) {
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Box role="radiogroup" aria-label="Role type" sx={{ position: 'relative', display: 'grid', gridTemplateColumns: '1fr 1fr', p: '3px', gap: '3px', borderRadius: '8px', border: `1px solid ${colors.line}`, bgcolor: colors.paper }}>
-        <SegmentPill color={colors.green} inset={3} />
-        {(
-          [
-            ['ho', 'HO'],
-            ['franchise', 'Franchise'],
-          ] as const
-        ).map(([v, label]) => {
-          const on = scope === v;
-          return (
-            <ButtonBase
-              key={v}
-              role="radio"
-              aria-checked={on}
-              onClick={() => onScope(v)}
-              sx={{
-                height: 34,
-                borderRadius: '6px',
-                fontSize: 14,
-                fontWeight: on ? 600 : 500,
-                fontFamily: 'inherit',
-                position: 'relative',
-                zIndex: 1,
-                color: on ? colors.paper : colors.ink700,
-                bgcolor: 'transparent',
-                transition: transition(['background-color', 'color']),
-                '&:hover': { bgcolor: on ? 'transparent' : colors.surface },
-                '&:focus-visible': { outline: `2px solid ${colors.green}`, outlineOffset: 1 },
-              }}
-            >
-              {label}
-            </ButtonBase>
-          );
-        })}
-      </Box>
-      <Box component="nav" aria-label="Roles" sx={{ mt: 2, display: 'flex', flexDirection: { xs: 'row', md: 'column' }, gap: 0.5, overflowX: { xs: 'auto', md: 'visible' } }}>
-        {ROLES.filter((r) => r.scope === scope).map((r) => {
+      <Box component="nav" aria-label="Roles" sx={{ display: 'flex', flexDirection: { xs: 'row', md: 'column' }, gap: 0.5, overflowX: { xs: 'auto', md: 'visible' } }}>
+        {ROLES.filter((r) => EDITABLE_ROLE_IDS.includes(r.id)).map((r) => {
           const on = r.id === roleId;
           return (
             <ButtonBase

@@ -38,6 +38,8 @@ type Props = {
    * columns (this callback) instead of the summary CSV. No Report item.
    */
   qboExport?: { count: number; onExport: () => void };
+  /** Layout E: the reports to choose from (Invoices, Bills, Payments), each downloaded as an Excel file. */
+  reports?: { label: string; onExport: () => void }[];
   /** How invoice numbers are written in the Invoices CSV (layout E: US_232332). Defaults to the stored number. */
   invoiceNumber?: (n: string) => string;
   /** Layout E: the Signal prototypes' outlined button (white, 8px radius, 36px). */
@@ -94,6 +96,7 @@ export function InvoicesPageActions({
   onSyncAll,
   hideActions,
   qboExport,
+  reports,
   paymentsOnly = false,
   invoiceNumber = (n) => n,
   toolbar = false,
@@ -108,7 +111,7 @@ export function InvoicesPageActions({
     downloadCsv(
       'all-invoices.csv',
       toCsv(
-        ['Franchise', 'Invoice', 'Company', 'Invoice date', 'Due date', 'Source', 'Gross', 'Paid status', 'Process status'],
+        ['Franchise', 'Invoice #', 'Company', 'Invoice date', 'Due date', 'Source', 'Gross', 'Paid status', 'Process status'],
         invoices.map((i) => [
           franchiseName(i.franchiseId),
           invoiceNumber(i.number),
@@ -129,7 +132,7 @@ export function InvoicesPageActions({
     downloadCsv(
       'all-bills.csv',
       toCsv(
-        ['Franchise', 'Bill', 'Invoice', 'Company', 'Gross', 'Royalty', 'Payable', 'Status', 'Bill date', 'Pay date'],
+        ['Franchise', 'Bill', 'Invoice #', 'Company', 'Gross', 'Royalty', 'Payout', 'Status', 'Bill date', 'Pay date'],
         bills.map((b) => [
           franchiseName(b.franchiseId),
           b.id,
@@ -248,12 +251,20 @@ export function InvoicesPageActions({
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
         slotProps={{ paper: menuPaper }}
       >
+        {reports && (
+        <Typography sx={{ px: 2, pt: 0.75, pb: 0.5, fontSize: 12, fontWeight: 600, color: colors.ink600 }}>
+          Excel (.xlsx)
+        </Typography>
+        )}
+        {reports?.map((r) => <Item key={r.label} icon={r.label === 'Bills' ? <RequestQuoteOutlined fontSize="small" /> : <ReceiptLongOutlined fontSize="small" />} primary={r.label} onClick={later(r.onExport)} />)}
+        {!reports && (
         <Typography sx={{ px: 2, pt: 0.75, pb: 0.5, fontSize: 12, fontWeight: 600, color: colors.ink600 }}>
           Export (.csv)
         </Typography>
+        )}
         {/* Layout E: plain text items, no icons or captions. */}
-        {!paymentsOnly && <Item icon={qboExport ? undefined : <ReceiptLongOutlined fontSize="small" />} primary="Invoices" disabled={!invoices.length} onClick={later(exportInvoices)} />}
-        {qboExport ? (
+        {!reports && !paymentsOnly && <Item icon={qboExport ? undefined : <ReceiptLongOutlined fontSize="small" />} primary="Invoices" disabled={!invoices.length} onClick={later(exportInvoices)} />}
+        {reports ? null : qboExport ? (
           <Item
             primary="Bills"
             disabled={!qboExport.count}
@@ -263,7 +274,7 @@ export function InvoicesPageActions({
           <Item icon={<RequestQuoteOutlined fontSize="small" />} primary="Bills" disabled={!bills.length} onClick={later(exportBills)} />
         )}
         {/* MUI Menu takes no Fragment children, so Report is its own conditional. */}
-        {!qboExport && !paymentsOnly && <Item icon={<StorefrontOutlined fontSize="small" />} primary="Report" onClick={later(exportSummary)} />}
+        {!reports && !qboExport && !paymentsOnly && <Item icon={<StorefrontOutlined fontSize="small" />} primary="Report" onClick={later(exportSummary)} />}
       </Menu>
 
       <Menu

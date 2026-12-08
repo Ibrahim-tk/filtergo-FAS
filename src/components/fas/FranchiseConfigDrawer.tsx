@@ -210,7 +210,7 @@ function ConfigForm({
             {field('Territory (%)', numberField(territory, (feePct) => onChange({ ...draft, feePct, feeType: 'percent' }), 'Territory percent', 'percent'))}
             {field(
               'Franchise (%)',
-              <Tooltip title="100% less royalty and territory" placement="top-start">
+              <Tooltip title="100% minus royalty and territory" placement="top-start">
                 <TextField
                   fullWidth
                   size="small"

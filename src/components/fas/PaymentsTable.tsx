@@ -1,0 +1,221 @@
+import { useMemo, useState } from 'react';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
+import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
+import FilterListOffRounded from '@mui/icons-material/FilterListOffRounded';
+import RequestQuoteOutlined from '@mui/icons-material/RequestQuoteOutlined';
+import type { Bill } from '../../types/fas';
+import type { StatusTone } from '../ui/StatusChip';
+import { StatusChip } from '../ui/StatusChip';
+import { formatDate, round2 } from '../../utils/payable';
+import { todayIso } from '../../utils/period';
+import { billInvoiceIds } from '../../utils/bills';
+import { colors } from '../../theme/tokens';
+import { approvalOf, daysBetween } from './sheetFormat';
+import { PlainFilter, SheetSearch } from './SheetFilters';
+import { SheetEmpty } from './SheetEmpty';
+import { SheetTable, type SheetColumn, type SheetExport } from './SheetTable';
+import { CellLink } from './CellLink';
+import { RowActionGroup, RowIcon } from './RowActionGroup';
+
+/** Where a payout stands: overdue, coming due, waiting for approval (Bills tab only), or paid. */
+export type PaymentState = 'overdue' | 'due' | 'pending' | 'paid';
+
+export type PaymentLine = {
+  bill: Bill;
+  billNo: string;
+  payee: string;
+  due: string;
+  state: PaymentState;
+  /** The tag's text and colour, and the small line under it ("56 days ago", "in 5 days", the paid date). */
+  label: string;
+  tone: StatusTone;
+  sub: string;
+  /** Still owed; 0 once paid. */
+  open: number;
+  payout: number;
+};
+
+const DUE_SOON_DAYS = 7;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * Approved bills as payouts (bills still awaiting approval aren't payable yet, so they're left out), most urgent
+ * first: overdue (oldest first), then coming due (soonest first), then paid (latest first).
+ */
+export function paymentLines(bills: Bill[], numberOf: (b: Bill) => string, payeeOf: (b: Bill) => string, dueOf: (b: Bill) => string, includePending = false): PaymentLine[] {
+  const today = todayIso();
+  const order: Record<PaymentState, number> = { overdue: 0, due: 1, pending: 1, paid: 2 };
+  return bills
+    .filter((b) => includePending || approvalOf(b) === 'approved')
+    .map((b): PaymentLine => {
+      const due = dueOf(b);
+      const base = { bill: b, billNo: numberOf(b), payee: payeeOf(b), due, payout: round2(b.amount) };
+      if (b.paidOn) return { ...base, state: 'paid', label: 'Paid', tone: 'success', sub: formatDate(b.paidOn), open: 0 };
+      if (approvalOf(b) !== 'approved') return { ...base, state: 'pending', label: 'Pending', tone: 'neutral', sub: 'Needs approval', open: base.payout };
+      const days = daysBetween(today, due);
+      if (days < 0) return { ...base, state: 'overdue', label: 'Overdue', tone: 'error', sub: `${plural(-days, 'day')} ago`, open: base.payout };
+      return { ...base, state: 'due', label: 'Due', tone: 'warning', sub: days === 0 ? 'today' : `in ${plural(days, 'day')}`, open: base.payout };
+    })
+    .sort((a, b) =>
+      order[a.state] - order[b.state] ||
+      (a.state === 'paid' ? (b.bill.paidOn ?? '').localeCompare(a.bill.paidOn ?? '') : a.due.localeCompare(b.due)) ||
+      a.billNo.localeCompare(b.billNo),
+    );
+}
+
+type PaymentFilter = '' | 'unpaid' | 'overdue' | 'soon' | 'pending' | 'paid';
+
+const dueSoon = (l: PaymentLine) => l.state === 'due' && daysBetween(todayIso(), l.due) <= DUE_SOON_DAYS;
+const FILTERS: Record<Exclude<PaymentFilter, ''>, (l: PaymentLine) => boolean> = {
+  unpaid: (l) => l.state !== 'paid',
+  overdue: (l) => l.state === 'overdue',
+  soon: dueSoon,
+  pending: (l) => l.state === 'pending',
+  paid: (l) => l.state === 'paid',
+};
+
+/** The tag with its small line underneath ("Overdue" / "56 days ago"). */
+function PaymentStatus({ line }: { line: PaymentLine }) {
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.25 }}>
+      <StatusChip tone={line.tone} label={line.label} />
+      <Typography sx={{ fontSize: 12, lineHeight: '16px', color: colors.ink600, whiteSpace: 'nowrap' }}>{line.sub}</Typography>
+    </Box>
+  );
+}
+
+/**
+ * Payments tab (accountant): the selected franchise's approved bills as payouts, view only. Who is paid, the bill,
+ * when it's due, where it stands, what's still owed and the payout. Read-only: payments are made in QuickBooks.
+ */
+export function PaymentsTable({
+  bills,
+  numberOf,
+  payeeOf,
+  dueOf,
+  loading,
+  activeId,
+  onOpen,
+  exportRef,
+  invoiceNumber,
+  invoiceCompany,
+  includePending = false,
+  noun = ['payment', 'payments'],
+}: {
+  bills: Bill[];
+  numberOf: (b: Bill) => string;
+  payeeOf: (b: Bill) => string;
+  dueOf: (b: Bill) => string;
+  loading?: boolean;
+  activeId?: string | null;
+  onOpen: (billId: string) => void;
+  exportRef?: { current: (() => SheetExport) | null };
+  /** For the optional Invoices and Customer columns (Customize). */
+  invoiceNumber?: (invoiceId: string) => string;
+  invoiceCompany?: (invoiceId: string) => string;
+  /** Bills tab: every bill, those still awaiting approval included ("Pending"). */
+  includePending?: boolean;
+  noun?: [string, string];
+}) {
+  // Every payment by default, most urgent first (overdue, then coming due, then paid).
+  const [filter, setFilter] = useState<PaymentFilter>('');
+  const [search, setSearch] = useState('');
+  const all = useMemo(() => paymentLines(bills, numberOf, payeeOf, dueOf, includePending), [bills, numberOf, payeeOf, dueOf, includePending]);
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return all.filter((l) => (!filter || FILTERS[filter](l)) && (!q || `${l.billNo} ${l.payee}`.toLowerCase().includes(q)));
+  }, [all, filter, search]);
+
+  const pinned: SheetColumn<PaymentLine>[] = [
+    { id: 'billDate', label: 'Bill date', width: 110, weight: 400, color: colors.ink700, value: (l) => formatDate(l.bill.billDate) },
+    {
+      id: 'bill',
+      label: 'Bill #',
+      width: 140,
+      value: (l) => l.billNo,
+      render: (l) => (
+        <CellLink color={colors.gray900} label={`View bill ${l.billNo}`} onClick={() => onOpen(l.bill.id)}>
+          {l.billNo}
+        </CellLink>
+      ),
+    },
+  ];
+  const columns: SheetColumn<PaymentLine>[] = [
+    { id: 'payee', label: 'Payee', value: (l) => l.payee },
+    { id: 'due', label: 'Due date', value: (l) => formatDate(l.due) },
+    { id: 'status', label: 'Payout status', value: (l) => `${l.label} · ${l.sub}`, render: (l) => <PaymentStatus line={l} /> },
+    { id: 'open', label: 'Open balance', money: true, value: (l) => l.open },
+    { id: 'payout', label: 'Payout', money: true, strong: true, value: (l) => l.payout },
+    // Off by default; shown from Customize.
+    ...(invoiceNumber ? [{ id: 'invoices', label: 'Invoices', defaultVisible: false, value: (l: PaymentLine) => billInvoiceIds(l.bill).map(invoiceNumber).join(', ') }] : []),
+    ...(invoiceCompany ? [{ id: 'customer', label: 'Customer', defaultVisible: false, value: (l: PaymentLine) => [...new Set(billInvoiceIds(l.bill).map(invoiceCompany))].join(', ') }] : []),
+    { id: 'amount', label: 'Amount', money: true, defaultVisible: false, value: (l) => round2(l.bill.gross) },
+    { id: 'royalty', label: 'Royalty', money: true, defaultVisible: false, value: (l) => round2(l.bill.royalty) },
+    { id: 'fees', label: 'Royalty & fees', money: true, defaultVisible: false, value: (l) => round2(l.bill.gross - l.bill.amount) },
+    { id: 'approval', label: 'Approval', defaultVisible: false, value: (l) => (approvalOf(l.bill) === 'approved' ? 'Approved' : 'Pending') },
+    { id: 'terms', label: 'Terms', defaultVisible: false, value: (l) => { const d = daysBetween(l.bill.billDate, l.due); return d <= 0 ? 'Due on receipt' : `Net ${d}`; } },
+    { id: 'approvedOn', label: 'Approved on', defaultVisible: false, value: (l) => (l.bill.approvedOn ? formatDate(l.bill.approvedOn) : undefined) },
+    { id: 'paidOn', label: 'Paid on', defaultVisible: false, value: (l) => (l.bill.paidOn ? formatDate(l.bill.paidOn) : undefined) },
+    { id: 'sync', label: 'QuickBooks', defaultVisible: false, value: (l) => (l.bill.status === 'synced' ? 'Synced' : l.bill.status === 'failed' ? 'Failed' : 'Pending') },
+    {
+      id: 'actions',
+      label: 'Action',
+      width: 96,
+      value: () => '',
+      render: (l) => (
+        <RowActionGroup label={`Actions for bill ${l.billNo}`}>
+          <RowIcon label={`View bill ${l.billNo}`} hoverColor={colors.ink} hoverBg={colors.paper} onClick={() => onOpen(l.bill.id)}>
+            <VisibilityOutlined />
+          </RowIcon>
+        </RowActionGroup>
+      ),
+    },
+  ];
+
+  const count = (f: Exclude<PaymentFilter, ''>) => all.filter(FILTERS[f]).length;
+  return (
+    <SheetTable
+      rows={rows}
+      rowKey={(l) => l.bill.id}
+      pinned={pinned}
+      columns={columns}
+      noun={noun}
+      exportName="payments.csv"
+      hideExport
+      exportRef={exportRef}
+      customizeAs="drawer"
+      loading={loading}
+      onRowClick={(l) => onOpen(l.bill.id)}
+      isActive={(l) => l.bill.id === activeId}
+      filters={
+        <>
+          <SheetSearch value={search} onChange={setSearch} placeholder="Search bill or payee" width={280} />
+          <PlainFilter
+            ariaLabel="Payments"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: '' as const, label: `All ${noun[1]}`, count: all.length },
+              { value: 'unpaid' as const, label: 'Unpaid', count: count('unpaid') },
+              { value: 'overdue' as const, label: 'Overdue', count: count('overdue') },
+              { value: 'soon' as const, label: `Due in ${DUE_SOON_DAYS} days`, count: count('soon') },
+              ...(includePending ? [{ value: 'pending' as const, label: 'Pending approval', count: count('pending') }] : []),
+              { value: 'paid' as const, label: 'Paid', count: count('paid') },
+            ]}
+          />
+        </>
+      }
+      emptyText={
+        search.trim() ? (
+          <SheetEmpty icon={<SearchOffRounded />} title={`No results for "${search.trim()}"`} description="Check the bill number or payee and try again." action={{ label: 'Clear search', onClick: () => setSearch('') }} />
+        ) : filter ? (
+          <SheetEmpty icon={<FilterListOffRounded />} title={`No ${noun[1]} match this filter`} description={`Try a different filter, or show every ${noun[0]}.`} action={{ label: 'Show all', onClick: () => setFilter('') }} />
+        ) : (
+          <SheetEmpty icon={<RequestQuoteOutlined />} title={includePending ? 'No bills yet' : 'No payments yet'} description={includePending ? '' : "Bills show here once they're approved."} />
+        )
+      }
+    />
+  );
+}

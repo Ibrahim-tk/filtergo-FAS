@@ -129,7 +129,7 @@ export function BillDetailDrawer({
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
               {approval ? (
-                <StatusChip tone={bill.approvedOn ? 'success' : 'warning'} label={bill.approvedOn ? 'Approved' : 'Awaiting approval'} />
+                <StatusChip tone={bill.approvedOn ? 'success' : 'warning'} label={bill.approvedOn ? 'Approved' : 'Pending'} />
               ) : (
                 <BillStatusCell compact status={bill.status} errorMessage={bill.errorMessage} />
               )}
@@ -181,7 +181,7 @@ export function BillDetailDrawer({
               {calc.breakdown.fees > 0 && <AmountRow label={`Territory fee (${calc.feePct}%)`} value={`− ${formatMoney(calc.breakdown.fees)}`} />}
               {calc.breakdown.service > 0 && <AmountRow label="Service fee" value={`− ${formatMoney(calc.breakdown.service)}`} />}
               <Box sx={{ mt: 1, px: 1.5, bgcolor: colors.greenSoft, borderRadius: '8px' }}>
-                <AmountRow label="Payable to franchise" value={formatMoney(calc.breakdown.payable)} total />
+                <AmountRow label="Payout" value={formatMoney(calc.breakdown.payable)} total />
               </Box>
             </Section>
 
@@ -209,7 +209,7 @@ export function BillDetailDrawer({
               </Button>
             ) : (
               <Button variant="contained" onClick={() => onResync(bill)}>
-                Resync
+                Retry
               </Button>
             )}
           </DrawerFooter>
