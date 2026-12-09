@@ -143,14 +143,18 @@ export function PaymentsTable({
   const [payout, setPayout] = useState<PayoutFilter>('');
   const [approval, setApproval] = useState<ApprovalFilter>('');
   const [search, setSearch] = useState('');
+  /** Bill date order: newest first unless flipped in the header. */
+  const [dateDir, setDateDir] = useState<'asc' | 'desc'>('desc');
   const all = useMemo(() => paymentLines(bills, numberOf, payeeOf, dueOf, includePending), [bills, numberOf, payeeOf, dueOf, includePending]);
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return all.filter((l) => (!payout || PAYOUT_FILTERS[payout](l)) && (!approval || byApproval(approval)(l)) && (!q || `${l.billNo} ${l.payee}`.toLowerCase().includes(q)));
-  }, [all, payout, approval, search]);
+    return all
+      .filter((l) => (!payout || PAYOUT_FILTERS[payout](l)) && (!approval || byApproval(approval)(l)) && (!q || `${l.billNo} ${l.payee}`.toLowerCase().includes(q)))
+      .sort((a, b) => (dateDir === 'desc' ? 1 : -1) * (b.bill.billDate.localeCompare(a.bill.billDate) || b.billNo.localeCompare(a.billNo)));
+  }, [all, payout, approval, search, dateDir]);
 
   const pinned: SheetColumn<PaymentLine>[] = [
-    { id: 'billDate', label: 'Bill date', width: 110, weight: 400, color: colors.ink600, value: (l) => formatDate(l.bill.billDate) },
+    { id: 'billDate', label: 'Bill date', width: 110, sortDir: dateDir, onSort: () => setDateDir((d) => (d === 'desc' ? 'asc' : 'desc')), weight: 400, color: colors.ink600, value: (l) => formatDate(l.bill.billDate) },
     {
       id: 'bill',
       label: 'Bill #',

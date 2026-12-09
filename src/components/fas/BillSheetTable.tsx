@@ -206,6 +206,9 @@ export function BillSheetTable({
   const [approvalFilter, setApprovalFilter] = useState<'' | Approval>('');
   // By bill: a combined bill's invoices sit together. By invoice: an invoice's installments sit together.
   const [view, setView] = useState<View>('bill');
+  /** Bill date order: newest first unless flipped in the header. */
+  const [dateDir, setDateDir] = useState<'asc' | 'desc'>('desc');
+  const flipDate = () => setDateDir((d) => (d === 'desc' ? 'asc' : 'desc'));
 
   const lines = useMemo<Line[]>(() => {
     const out: Line[] = [];
@@ -299,7 +302,7 @@ export function BillSheetTable({
       .sort((a, b) => {
         const ga = groupOf(a);
         const gb = groupOf(b);
-        if (ga !== gb) return latest.get(gb)!.localeCompare(latest.get(ga)!) || ga.localeCompare(gb);
+        if (ga !== gb) return (dateDir === 'desc' ? 1 : -1) * (latest.get(gb)!.localeCompare(latest.get(ga)!) || gb.localeCompare(ga));
         return view === 'bill' || ga.startsWith('bill:')
           ? a.invoiceNo.localeCompare(b.invoiceNo)
           : a.bill.billDate.localeCompare(b.bill.billDate) || a.billNo.localeCompare(b.billNo);
@@ -314,7 +317,7 @@ export function BillSheetTable({
           groupSize: sizes.get(groupOf(l)),
         };
       });
-  }, [lines, payout, isOverdue, search, typeFilter, approvalFilter, view, polished, franchiseName]);
+  }, [lines, payout, isOverdue, search, typeFilter, approvalFilter, view, polished, franchiseName, dateDir]);
 
   const columns = useMemo<SheetColumn<Line>[]>(() => {
     const rates = lines.map((l) => invoiceRates(l.invoiceId));
@@ -364,7 +367,7 @@ export function BillSheetTable({
         },
       },
       // By invoice, the bill date leads the scrolling columns instead of being frozen.
-      view === 'invoice' && { id: 'billDate', label: 'Bill date', weight: 400, color: colors.gray500, value: (l) => formatDate(l.bill.billDate) },
+      view === 'invoice' && { id: 'billDate', label: 'Bill date', sortDir: dateDir, onSort: flipDate, weight: 400, color: colors.gray500, value: (l) => formatDate(l.bill.billDate) },
       layoutE
         ? {
             id: 'customer',
@@ -586,6 +589,8 @@ export function BillSheetTable({
     id: 'date',
     label: 'Bill date',
     width: 110,
+    sortDir: dateDir,
+    onSort: flipDate,
     // Layout E: regular weight in the secondary grey, like the invoices table's date and the other columns.
     weight: 400,
     color: layoutE ? colors.ink700 : colors.gray500,

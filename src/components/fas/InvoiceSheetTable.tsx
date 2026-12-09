@@ -125,6 +125,8 @@ export function InvoiceSheetTable({
   // Layout E shows QuickBooks' invoice numbers (US_232332); layout C the compact I232332.
   const shownNumber = layoutE ? invoiceNumberQbo : invoiceNumberCompact;
   const [search, setSearch] = useState('');
+  /** Invoice date order: newest first unless flipped in the header. */
+  const [dateDir, setDateDir] = useState<'asc' | 'desc'>('desc');
   const [show, setShow] = useState<'' | Billing>('');
   const [payoutFilter, setPayoutFilter] = useState<'' | Payout>('');
   /** Layout E: filter by whether the customer has paid the invoice. */
@@ -184,8 +186,8 @@ export function InvoiceSheetTable({
           (/^\d+(\.\d*)?$/.test(amountQ) && amount.startsWith(amountQ))
         );
       })
-      .sort((a, b) => b.inv.invoiceDate.localeCompare(a.inv.invoiceDate) || a.inv.number.localeCompare(b.inv.number));
-  }, [rows, show, payoutFilter, paidFilter, billedFilter, search, shownNumber]);
+      .sort((a, b) => (dateDir === 'desc' ? 1 : -1) * (b.inv.invoiceDate.localeCompare(a.inv.invoiceDate) || b.inv.number.localeCompare(a.inv.number)));
+  }, [rows, show, payoutFilter, paidFilter, billedFilter, search, shownNumber, dateDir]);
 
   // A fee column only exists when that fee applies somewhere in this franchise.
   const columns = useMemo<SheetColumn<Row>[]>(() => {
@@ -268,7 +270,7 @@ export function InvoiceSheetTable({
           const approveTip = canApprove
             ? `Approve ${no} and create its bill`
             : r.billing === 'unpaid'
-              ? "The customer hasn't paid this invoice yet"
+              ? "Unpaid by the customer"
               : r.billing === 'toBill'
                 ? 'No access to create bills'
                 : 'Already billed';
@@ -295,7 +297,7 @@ export function InvoiceSheetTable({
   const pinned: SheetColumn<Row>[] = [
     // Layout E: QuickBooks' own column names (Date, No.).
     // Layout E: the date leads the row in bold ink, like the Bills tab's Bill date.
-    { id: 'date', label: 'Invoice date', width: 120, ...(layoutE && { weight: 400, color: colors.ink700 }), value: (r) => formatDate(r.inv.invoiceDate) },
+    { id: 'date', label: 'Invoice date', width: 120, sortDir: dateDir, onSort: () => setDateDir((d) => (d === 'desc' ? 'asc' : 'desc')), ...(layoutE && { weight: 400, color: colors.ink700 }), value: (r) => formatDate(r.inv.invoiceDate) },
     {
       id: 'num',
       label: 'Invoice #',

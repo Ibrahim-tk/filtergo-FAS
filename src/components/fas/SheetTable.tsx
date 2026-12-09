@@ -1,6 +1,8 @@
 import { StatusChip } from '../ui/StatusChip';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
+import ArrowUpwardRounded from '@mui/icons-material/ArrowUpwardRounded';
+import ArrowDownwardRounded from '@mui/icons-material/ArrowDownwardRounded';
 import Button from '@mui/material/Button';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -52,6 +54,9 @@ export type SheetColumn<T> = {
   /** Overrides the cell font weight and colour (pinned columns too). */
   weight?: number;
   color?: string;
+  /** Sortable column: the current direction, and the header click that flips it. */
+  sortDir?: 'asc' | 'desc';
+  onSort?: () => void;
 };
 
 type Selection<T> = {
@@ -121,6 +126,21 @@ const CHECK_W = 48;
 
 /** Header text, plus its tag when the column has one. */
 function headLabel<T>(c: SheetColumn<T>): ReactNode {
+  if (c.onSort) {
+    const Arrow = c.sortDir === 'asc' ? ArrowUpwardRounded : ArrowDownwardRounded;
+    return (
+      <Tooltip title={c.sortDir === 'asc' ? 'Oldest first' : 'Newest first'}>
+        <ButtonBase
+          onClick={c.onSort}
+          aria-label={`Sort by ${c.label}, ${c.sortDir === 'asc' ? 'oldest' : 'newest'} first`}
+          sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, font: 'inherit', color: 'inherit', borderRadius: '4px', '&:hover': { color: colors.ink } }}
+        >
+          {c.label}
+          <Arrow sx={{ fontSize: 14 }} />
+        </ButtonBase>
+      </Tooltip>
+    );
+  }
   if (!c.tag && !c.info) return c.label;
   return (
     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, whiteSpace: 'nowrap' }}>
