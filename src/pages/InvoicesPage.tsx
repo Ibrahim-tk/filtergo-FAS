@@ -1170,6 +1170,12 @@ function FasWorkspace() {
                         bills={sheetBills}
                         includePending
                         noun={['bill', 'bills']}
+                        flashBillIds={flashIds}
+                        onApprove={canApprove ? setApproveBillId : undefined}
+                        onEdit={canUpdateBill ? (id) => { setEditFromPanel(false); setEditBillId(id); } : undefined}
+                        selectedIds={billSelectedIds}
+                        onToggleSelect={toggleBillSelect}
+                        onToggleSelectAll={toggleBillSelectAll}
                         numberOf={qboNumberOf}
                         payeeOf={payeeOf}
                         dueOf={dueDateOf}
@@ -1659,6 +1665,9 @@ function FasWorkspace() {
             if (!editBill) return;
             updateBill(input);
             setEditBillId(null);
+            // Back to the edited bill: its panel when Edit was opened there, else its row in the table.
+            if (editFromPanel) setDrawerBillId(editBill.id);
+            else flashBills([editBill.id]);
             notify(`Bill ${input.number || qboNumberOf(editBill)} updated`);
           }}
         />

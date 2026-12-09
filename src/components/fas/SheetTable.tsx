@@ -288,6 +288,16 @@ export function SheetTable<T>({
   const headRowRef = useRef<HTMLTableRowElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
+  // A flashed row (e.g. a bill just edited): open its page and scroll it into view.
+  const flashSig = flashKeys?.size ? [...flashKeys].join('|') : '';
+  useEffect(() => {
+    if (!flashSig || !flashKeys) return;
+    const idx = rows.findIndex((r) => flashKeys.has(rowKey(r)));
+    if (idx < 0) return;
+    setPage(Math.floor(idx / rowsPerPage));
+    requestAnimationFrame(() => scrollRef.current?.querySelector('[data-flash="true"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flashSig]);
   const [bar, setBar] = useState({ pinEnd: 0, view: 0, content: 0 });
   const [measured, setMeasured] = useState<number[] | null>(null);
   const pinKey = pinned.map((c) => c.id).join('|');
@@ -510,6 +520,7 @@ export function SheetTable<T>({
                   <TableRow
                     hover
                     selected={selected || active}
+                    data-flash={flashKeys?.has(rowKey(r)) || undefined}
                     onClick={() => onRowClick?.(r)}
                     sx={{
                       cursor: onRowClick ? 'pointer' : 'default',

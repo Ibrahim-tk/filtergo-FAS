@@ -52,7 +52,7 @@ export default function LoginPage() {
   /** Shown under the password when a demo account's password is wrong. */
   const [error, setError] = useState('');
 
-  // Dummy auth: any email/password (even blank) signs in and stores a token; demo accounts (Scott) need their password.
+  // Dummy auth: only the demo accounts sign in, each with its own password.
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     setSubmitting(true);

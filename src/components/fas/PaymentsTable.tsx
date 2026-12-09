@@ -3,6 +3,8 @@ import Box from '@mui/material/Box';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
+import CheckRounded from '@mui/icons-material/CheckRounded';
+import EditOutlined from '@mui/icons-material/EditOutlined';
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
 import FilterListOffRounded from '@mui/icons-material/FilterListOffRounded';
 import RequestQuoteOutlined from '@mui/icons-material/RequestQuoteOutlined';
@@ -104,6 +106,12 @@ export function PaymentsTable({
   onOpenInvoice,
   includePending = false,
   noun = ['payment', 'payments'],
+  onApprove,
+  onEdit,
+  flashBillIds,
+  selectedIds,
+  onToggleSelect,
+  onToggleSelectAll,
 }: {
   bills: Bill[];
   numberOf: (b: Bill) => string;
@@ -121,6 +129,15 @@ export function PaymentsTable({
   /** Bills tab: every bill, those still awaiting approval included ("Pending"). */
   includePending?: boolean;
   noun?: [string, string];
+  /** Pending bills get an Approve action. */
+  onApprove?: (billId: string) => void;
+  onEdit?: (billId: string) => void;
+  /** Bills an action just changed: their rows glow once. */
+  flashBillIds?: ReadonlySet<string>;
+  /** Row checkboxes for bulk actions (unpaid bills). */
+  selectedIds?: Set<string>;
+  onToggleSelect?: (billId: string) => void;
+  onToggleSelectAll?: (billIds: string[]) => void;
 }) {
   // Every payment by default, most urgent first (overdue, then coming due, then paid).
   const [payout, setPayout] = useState<PayoutFilter>('');
@@ -203,9 +220,20 @@ export function PaymentsTable({
       value: () => '',
       render: (l) => (
         <RowActionGroup label={`Actions for bill ${l.billNo}`}>
-          <RowIcon label={`View bill ${l.billNo}`} hoverColor={colors.ink} hoverBg={colors.paper} onClick={() => onOpen(l.bill.id)}>
-            <VisibilityOutlined />
-          </RowIcon>
+          {onApprove && approvalOf(l.bill) === 'pending' ? (
+            <RowIcon label={`Approve bill ${l.billNo}`} hoverColor={colors.greenText} hoverBg={colors.greenTextSoft} onClick={() => onApprove(l.bill.id)}>
+              <CheckRounded />
+            </RowIcon>
+          ) : (
+            <RowIcon label={`View bill ${l.billNo}`} hoverColor={colors.ink} hoverBg={colors.paper} onClick={() => onOpen(l.bill.id)}>
+              <VisibilityOutlined />
+            </RowIcon>
+          )}
+          {onEdit && (
+            <RowIcon label={`Edit bill ${l.billNo}`} hoverColor={colors.ink} hoverBg={colors.paper} onClick={() => onEdit(l.bill.id)}>
+              <EditOutlined />
+            </RowIcon>
+          )}
         </RowActionGroup>
       ),
     },
@@ -231,6 +259,18 @@ export function PaymentsTable({
       loading={loading}
       onRowClick={(l) => onOpen(l.bill.id)}
       isActive={(l) => l.bill.id === activeId}
+      flashKeys={flashBillIds}
+      selection={
+        selectedIds && onToggleSelect && onToggleSelectAll
+          ? {
+              hint: 'Select all unpaid',
+              isSelected: (l) => selectedIds.has(l.bill.id),
+              canSelect: (l) => !l.bill.paidOn,
+              onToggle: (l) => onToggleSelect(l.bill.id),
+              onToggleAll: (list) => onToggleSelectAll([...new Set(list.map((l) => l.bill.id))]),
+            }
+          : undefined
+      }
       filters={
         <>
           <SheetSearch value={search} onChange={setSearch} placeholder="Search bill or payee" width={280} />

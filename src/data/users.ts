@@ -1,6 +1,5 @@
 /**
- * Demo accounts with fixed credentials. Anyone else can still sign in with any email (as the Home Office admin);
- * these accounts sign in only with their own password and get their own access level.
+ * Demo accounts with fixed credentials: the only accounts that can sign in, each with its own password and access level.
  */
 export type UserRole = 'admin' | 'accountant' | 'franchise';
 

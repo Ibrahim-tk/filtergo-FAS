@@ -103,7 +103,7 @@ type LinesLayout = 'a' | 'b';
 /** The A / B line items switch is hidden; the panel shows layout B. Set to true to bring the switch back. */
 const SHOW_LINES_LAYOUT_SWITCH = false;
 /** The bill details A / B switch in the panel header. */
-const SHOW_DETAILS_LAYOUT_SWITCH = true;
+const SHOW_DETAILS_LAYOUT_SWITCH = false;
 
 type Props = {
   bill?: Bill;
@@ -1351,7 +1351,7 @@ export function BillReviewDrawer({
   const [detailsLayout, setDetailsLayout] = useState<'a' | 'b'>('b');
   /** Layout E: the header's actions menu, and whether line items include credit lines (kept while stepping bills). */
   const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null);
-  const [showCredits, setShowCredits] = useState(false);
+  const [showCredits] = useState(false);
   const isOpen = !!bill;
   const accountantRole = useRole() === 'accountant';
   /** ‹ / › step: the next bill's content slides in from the side it came from. */
@@ -1603,6 +1603,7 @@ export function BillReviewDrawer({
               // Always the third column, so ⋯ and ✕ stay at the right edge even when the view switch is hidden.
               <Box sx={{ gridColumn: 3, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.5 }}>
                 {/* Bill actions: Edit (pending bills only), show or hide the offset (minus) lines, Delete. */}
+                {((onEdit && approvalOf(bill) === 'pending') || onDelete) && (
                 <Tooltip title="Bill actions">
                   <IconButton
                     onClick={(e) => setActionsAnchor(e.currentTarget)}
@@ -1615,6 +1616,7 @@ export function BillReviewDrawer({
                     <MoreHorizRounded fontSize="small" />
                   </IconButton>
                 </Tooltip>
+                )}
                 <Menu
                   anchorEl={actionsAnchor}
                   open={!!actionsAnchor}
@@ -1637,18 +1639,6 @@ export function BillReviewDrawer({
                       Edit bill
                     </MenuItem>
                   )}
-                  <MenuItem
-                    onClick={() => {
-                      setActionsAnchor(null);
-                      setShowCredits((v) => !v);
-                    }}
-                  >
-                    <ListItemIcon>
-                      <RemoveCircleOutlineRounded fontSize="small" />
-                    </ListItemIcon>
-                    {/* Business view hides the offset (minus) lines; Accountant view shows every account line. */}
-                    {showCredits ? 'Business view' : 'Accountant view'}
-                  </MenuItem>
                   {onDelete && (
                   <MenuItem
                     onClick={() => {

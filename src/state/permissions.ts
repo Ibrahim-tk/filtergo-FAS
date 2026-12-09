@@ -27,12 +27,13 @@ export function usePermissions() {
 /** Which sidebar pages a role can open. Settings always opens: everyone has their own Account tab. */
 export function navAllowed(navId: string, can: (moduleId: string, action?: PermissionAction) => boolean): boolean {
   switch (navId) {
+    // The rail shows only FAS, Reports and Settings: Dashboard and Bills are off for everyone.
     case 'dashboard':
-      return can('dashboard');
+      return false;
     case 'invoices':
       return can('invoices') || can('bills') || can('payments') || can('reports');
     case 'bills':
-      return can('bills');
+      return false;
     case 'reports':
       return can('reports');
     default:

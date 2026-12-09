@@ -73,14 +73,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback((email: string, password: string, remember: boolean) => {
     const demo = findDemoUser(email);
-    if (demo && demo.password !== password) return null;
+    if (!demo || demo.password !== password) return null;
     const next: Session = {
       token: makeToken(),
-      email: demo?.email ?? (email.trim() || 'guest@filtergo.local'),
+      email: demo.email,
       expiresAt: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000,
-      role: demo?.role ?? 'admin',
-      ...(demo && { name: demo.name, title: demo.title }),
-      ...(demo?.franchiseId && { franchiseId: demo.franchiseId }),
+      role: demo.role,
+      name: demo.name,
+      title: demo.title,
+      ...(demo.franchiseId && { franchiseId: demo.franchiseId }),
     };
     clearSession();
     safe(() => (remember ? localStorage : sessionStorage).setItem(STORAGE_KEY, JSON.stringify(next)), undefined);
