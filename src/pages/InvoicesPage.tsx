@@ -1149,6 +1149,10 @@ function FasWorkspace() {
                         dueOf={dueDateOf}
                         invoiceNumber={sheetInvoiceNumber}
                         invoiceCompany={sheetInvoiceCompany}
+                        onOpenInvoice={(id) => {
+                          setDrawerBillId(null);
+                          setDrawerInvoiceId(id);
+                        }}
                         activeId={drawerBillId}
                         onOpen={(id) => {
                           setDrawerInvoiceId(null);
@@ -1171,6 +1175,10 @@ function FasWorkspace() {
                         dueOf={dueDateOf}
                         invoiceNumber={sheetInvoiceNumber}
                         invoiceCompany={sheetInvoiceCompany}
+                        onOpenInvoice={(id) => {
+                          setDrawerBillId(null);
+                          setDrawerInvoiceId(id);
+                        }}
                         activeId={drawerBillId}
                         onOpen={(id) => {
                           setDrawerInvoiceId(null);

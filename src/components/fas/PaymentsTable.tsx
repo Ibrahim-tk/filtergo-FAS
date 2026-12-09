@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
@@ -101,6 +102,7 @@ export function PaymentsTable({
   exportRef,
   invoiceNumber,
   invoiceCompany,
+  onOpenInvoice,
   includePending = false,
   noun = ['payment', 'payments'],
 }: {
@@ -115,6 +117,8 @@ export function PaymentsTable({
   /** For the optional Invoices and Customer columns (Customize). */
   invoiceNumber?: (invoiceId: string) => string;
   invoiceCompany?: (invoiceId: string) => string;
+  /** The Invoices column's pills open their invoice. */
+  onOpenInvoice?: (invoiceId: string) => void;
   /** Bills tab: every bill, those still awaiting approval included ("Pending"). */
   includePending?: boolean;
   noun?: [string, string];
@@ -149,16 +153,48 @@ export function PaymentsTable({
     { id: 'open', label: 'Open balance', money: true, value: (l) => l.open },
     { id: 'payout', label: 'Payout', money: true, strong: true, value: (l) => l.payout },
     // Off by default; shown from Customize.
-    ...(invoiceNumber ? [{ id: 'invoices', label: 'Invoices', defaultVisible: false, value: (l: PaymentLine) => billInvoiceIds(l.bill).map(invoiceNumber).join(', ') }] : []),
+    // The invoice as a pill, as on the Bills tab; a combined bill adds a "+N" pill listing the rest.
+    ...(invoiceNumber
+      ? [
+          {
+            id: 'invoices',
+            label: 'Invoices',
+            width: 190,
+            defaultVisible: false,
+            value: (l: PaymentLine) => billInvoiceIds(l.bill).map(invoiceNumber).join(', '),
+            render: (l: PaymentLine) => {
+              const ids = billInvoiceIds(l.bill);
+              if (!ids.length) return null;
+              const others = ids.slice(1).map(invoiceNumber);
+              const first = invoiceNumber(ids[0]);
+              return (
+                <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+                  <CellLink pill color={colors.gray900} label={`Open invoice ${first}`} onClick={() => onOpenInvoice?.(ids[0])}>
+                    {first}
+                  </CellLink>
+                  {others.length > 0 && (
+                    <Tooltip title={others.join(', ')}>
+                      <Box
+                        component="span"
+                        className="row-pill"
+                        aria-label={`${others.length} more invoices: ${others.join(', ')}`}
+                        sx={{ display: 'inline-flex', alignItems: 'center', height: 24, px: 1, borderRadius: '999px', bgcolor: colors.surface, color: colors.ink700, fontSize: 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
+                      >
+                        +{others.length}
+                      </Box>
+                    </Tooltip>
+                  )}
+                </Box>
+              );
+            },
+          },
+        ]
+      : []),
     ...(invoiceCompany ? [{ id: 'customer', label: 'Customer', defaultVisible: false, value: (l: PaymentLine) => [...new Set(billInvoiceIds(l.bill).map(invoiceCompany))].join(', ') }] : []),
     { id: 'amount', label: 'Amount', money: true, defaultVisible: false, value: (l) => round2(l.bill.gross) },
     { id: 'royalty', label: 'Royalty', money: true, defaultVisible: false, value: (l) => round2(l.bill.royalty) },
-    { id: 'fees', label: 'Royalty & fees', money: true, defaultVisible: false, value: (l) => round2(l.bill.gross - l.bill.amount) },
-    { id: 'approval', label: 'Approval', defaultVisible: false, value: (l) => (approvalOf(l.bill) === 'approved' ? 'Approved' : 'Pending') },
     { id: 'terms', label: 'Terms', defaultVisible: false, value: (l) => { const d = daysBetween(l.bill.billDate, l.due); return d <= 0 ? 'Due on receipt' : `Net ${d}`; } },
     { id: 'approvedOn', label: 'Approved on', defaultVisible: false, value: (l) => (l.bill.approvedOn ? formatDate(l.bill.approvedOn) : undefined) },
-    { id: 'paidOn', label: 'Paid on', defaultVisible: false, value: (l) => (l.bill.paidOn ? formatDate(l.bill.paidOn) : undefined) },
-    { id: 'sync', label: 'QuickBooks', defaultVisible: false, value: (l) => (l.bill.status === 'synced' ? 'Synced' : l.bill.status === 'failed' ? 'Failed' : 'Pending') },
     {
       id: 'actions',
       label: 'Action',
