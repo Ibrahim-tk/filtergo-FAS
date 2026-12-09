@@ -24,7 +24,7 @@ import { RowActionGroup, RowIcon } from './RowActionGroup';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
-import { APPROVAL_META_E, PAYOUT_META, PAYOUT_META_E, approvalOf, daysBetween, paymentStatusOf, type Approval, periodLabel, rateColE, rateLabel, weekEnding } from './sheetFormat';
+import { APPROVAL_META_E, PAYOUT_META, PAYOUT_META_E, approvalOf, daysBetween, paymentStatusOf, type Approval, periodLabel, rateColE, rateLabel } from './sheetFormat';
 import { todayIso } from '../../utils/period';
 
 /** Fee columns dropped for "Other" (no franchise rates; each invoice carries its own). */
@@ -328,7 +328,7 @@ export function BillSheetTable({
         color: colors.gray900,
         value: (l) => l.invoiceNo,
         render: (l) => (
-          <CellLink color={colors.gray900} label={`Open invoice ${l.invoiceNo}`} onClick={() => onOpenInvoice(l.invoiceId)}>
+          <CellLink color={colors.ink} label={`Open invoice ${l.invoiceNo}`} onClick={() => onOpenInvoice(l.invoiceId)}>
             {l.invoiceNo}
           </CellLink>
         ),
@@ -344,7 +344,7 @@ export function BillSheetTable({
           const others = extra > 0 ? billInvoiceIds(l.bill).slice(1).map(invoiceNumber) : [];
           return (
             <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-              <CellLink pill color={colors.gray900} label={`Open invoice ${l.invoiceNo}`} onClick={() => onOpenInvoice(l.invoiceId)}>
+              <CellLink pill weight={400} color={colors.gray900} label={`Open invoice ${l.invoiceNo}`} onClick={() => onOpenInvoice(l.invoiceId)}>
                 {l.invoiceNo}
               </CellLink>
               {extra > 0 && (
@@ -353,7 +353,7 @@ export function BillSheetTable({
                     component="span"
                     className="row-pill"
                     aria-label={`${extra} more invoices: ${others.join(', ')}`}
-                    sx={{ display: 'inline-flex', alignItems: 'center', height: 24, px: 1, borderRadius: '999px', bgcolor: colors.surface, color: colors.ink700, fontSize: 12, fontWeight: 600, ...{ fontVariantNumeric: 'tabular-nums' } }}
+                    sx={{ display: 'inline-flex', alignItems: 'center', height: 24, px: 1, borderRadius: '999px', bgcolor: colors.surface, color: colors.ink700, fontSize: 12, fontWeight: 400, ...{ fontVariantNumeric: 'tabular-nums' } }}
                   >
                     +{extra}
                   </Box>
@@ -382,7 +382,6 @@ export function BillSheetTable({
         : { id: 'customer', label: 'Customer', value: (l) => l.customer },
       !layoutE && { id: 'bills', label: 'Bills', value: (l) => l.billCount },
       !layoutE && { id: 'period', label: 'Period', value: (l) => periodLabel(l.bill.billDate) },
-      { id: 'week', label: 'Week ending', defaultVisible: false, value: (l) => weekEnding(l.bill.billDate) },
       layoutE && !!dueDateOf && { id: 'dueDate', label: 'Due date', defaultVisible: false, value: (l) => formatDate(dueDateOf(l.bill)) },
       { id: 'gross', label: layoutE ? 'Amount' : 'Gross', money: true, value: (l) => l.gross },
       has('royaltyPct') && { id: 'royalty', ...(layoutE ? rateColE('Royalty', pcts('royaltyPct')) : { label: rateLabel('Royalty', pcts('royaltyPct')) }), money: true, value: (l) => l.royalty },
@@ -400,7 +399,6 @@ export function BillSheetTable({
       },
       { id: 'paidOn', label: 'Paid on', defaultVisible: !layoutE, value: (l) => (l.bill.paidOn ? formatDate(l.bill.paidOn) : undefined) },
       { id: 'invoiceDate', label: 'Invoice date', defaultVisible: false, value: (l) => formatDate(l.bill.invoiceDate) },
-      { id: 'due', label: 'Pay date', defaultVisible: false, value: (l) => (l.bill.payDate ? formatDate(l.bill.payDate) : undefined) },
       // Payable sits just left of Approve, so the amount being approved reads next to the action.
       { id: 'payment', label: 'Payout', money: true, strong: true, value: (l) => l.payment },
       // Layout E: approval is its own one-word status; the Action column then only offers Approve.
@@ -460,7 +458,7 @@ export function BillSheetTable({
           if (polished && !done && l.bill.paidOn)
             return (
               <Tooltip title={`Paid ${formatDate(l.bill.paidOn)}`}>
-                <Box component="span" aria-label={`Bill ${l.billNo} already paid out`} sx={{ fontSize: 13, color: colors.ink500 }}>
+                <Box component="span" aria-label={`Bill ${l.billNo} already paid out`} sx={{ fontSize: 13, color: colors.ink600 }}>
                   Paid
                 </Box>
               </Tooltip>
@@ -605,7 +603,7 @@ export function BillSheetTable({
     render: (l) =>
       (view === 'bill' && l.cont) || (markCombined && l.sameBill) ? null : (
         // Layout E, by bill: an underlined link rather than a pill.
-        <CellLink pill={!(layoutE && view === 'bill')} {...(layoutE && view === 'bill' && { color: colors.gray900 })} label={`View bill ${l.billNo}`} onClick={() => onRowClick(l.bill.id)}>
+        <CellLink pill={!(layoutE && view === 'bill')} {...(layoutE && view === 'bill' && { color: colors.ink })} label={`View bill ${l.billNo}`} onClick={() => onRowClick(l.bill.id)}>
           {l.billNo}
         </CellLink>
       ),
@@ -621,7 +619,7 @@ export function BillSheetTable({
     // so a combined bill's invoices each keep their number).
     render: (l) =>
       (polished ? l.sameInvoice : l.cont) ? null : (
-        <CellLink color={colors.gray900} label={`Open invoice ${l.invoiceNo}`} onClick={() => onOpenInvoice(l.invoiceId)}>
+        <CellLink color={colors.ink} label={`Open invoice ${l.invoiceNo}`} onClick={() => onOpenInvoice(l.invoiceId)}>
           {l.invoiceNo}
         </CellLink>
       ),

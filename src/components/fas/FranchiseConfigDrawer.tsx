@@ -23,7 +23,7 @@ import { LATENCY, useBusy } from '../../utils/simulate';
 
 export type OverrideDraft = Omit<FeeOverride, 'id'> & {
   id?: string;
-  /** Bill due date: days after the bill date. */
+  /** Payout terms: days after the bill date. */
   billDueDays?: number;
   /** Code of the QuickBooks vendor its bills are made out to (FG-00012). */
   vendorCode?: string;
@@ -191,7 +191,7 @@ function ConfigForm({
           <Box sx={{ display: 'grid', gridTemplateColumns: 'auto auto', columnGap: 2, alignContent: 'start' }}>
             {ref('Franchise', f?.name ?? '—')}
             {ref('Location', f?.territory || '—')}
-            {ref('Bill due date', billDueLabelFor(dueDays))}
+            {ref('Payout terms', billDueLabelFor(dueDays))}
             {ref('Customers', customers.length)}
           </Box>
         </Box>
@@ -221,14 +221,14 @@ function ConfigForm({
               </Tooltip>,
             )}
             {field(
-              'Bill due date',
+              'Payout terms',
               <TextField
                 select
                 fullWidth
                 size="small"
                 value={String(dueDays)}
                 onChange={(e) => onChange({ ...draft, billDueDays: Number(e.target.value) })}
-                slotProps={{ select: { SelectDisplayProps: { 'aria-label': 'Bill due date' } } }}
+                slotProps={{ select: { SelectDisplayProps: { 'aria-label': 'Payout terms' } } }}
                 sx={FORM_FIELD_SX}
               >
                 {TERMS_OPTIONS.map((d) => (

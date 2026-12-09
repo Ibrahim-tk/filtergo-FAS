@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { APP_TIME_ZONE } from '../../utils/period';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
@@ -14,7 +15,7 @@ import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import type { AuditEntry } from '../../types/fas';
 import { colors } from '../../theme/tokens';
 
-const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit' });
+const when = (iso: string) => new Date(iso).toLocaleString('en-US', { timeZone: APP_TIME_ZONE, month: '2-digit', day: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit' });
 /** What changed, e.g. "Changed royalty from 20% to 25% and territory from 3% to 0%". */
 function action(e: AuditEntry) {
   if (e.note) return e.note;
@@ -51,7 +52,7 @@ function mergeEntries(entries: AuditEntry[]): AuditEntry[] {
       rows.push({ ...e, scope });
       continue;
     }
-    const key = `${e.who}|${action(e)}|${new Date(e.at).toLocaleDateString('en-CA')}`;
+    const key = `${e.who}|${action(e)}|${new Date(e.at).toLocaleDateString('en-CA', { timeZone: APP_TIME_ZONE })}`;
     const row = byKey.get(key);
     if (!row) {
       const fresh = { ...e, scope };

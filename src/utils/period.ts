@@ -20,10 +20,18 @@ export const STAT_PERIODS: StatPeriod[] = ['all', 'today', 'week', 'month'];
 /** Layout E's options; "Custom" sits after these. */
 export const STAT_PERIODS_E: StatPeriod[] = ['all', 'last7', 'lastMonth'];
 
+/** The app's time zone: Central Time (Omaha, NE). "Today" and every date default follow it. */
+export const APP_TIME_ZONE = 'America/Chicago';
+
+/** Now as a Date whose year, month, day and time read as the Central Time wall clock. */
+export function centralNow(): Date {
+  return new Date(new Date().toLocaleString('en-US', { timeZone: APP_TIME_ZONE }));
+}
+
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** ISO date bounds (inclusive) for a stat period, plus a short label for the range. */
-export function statPeriodRange(period: StatPeriod, now = new Date()) {
+export function statPeriodRange(period: StatPeriod, now = centralNow()) {
   const [start, end] =
     period === 'all'
       ? [new Date(0), new Date(8640000000000000)]
@@ -57,8 +65,8 @@ export function customRange({ from, to }: DateRange) {
   return { from: a, to: b, label, contains };
 }
 
-/** Today's date as YYYY-MM-DD in local time. */
-export const todayIso = () => iso(new Date());
+/** Today's date as YYYY-MM-DD in Central Time. */
+export const todayIso = () => iso(centralNow());
 
 /** Layout E date navigator: the unit the arrows step by; "all" shows every date. */
 export type PeriodUnit = 'all' | 'day' | 'week' | 'month';

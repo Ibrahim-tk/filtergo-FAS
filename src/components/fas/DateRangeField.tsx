@@ -10,7 +10,7 @@ import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import { colors } from '../../theme/tokens';
 import { formatDate } from '../../utils/payable';
-import { todayIso, type DateRange } from '../../utils/period';
+import { centralNow, todayIso, type DateRange } from '../../utils/period';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -44,7 +44,7 @@ export function DateRangeField({
   placeholder?: string;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const [view, setView] = useState(() => ({ year: new Date().getFullYear(), month: new Date().getMonth() }));
+  const [view, setView] = useState(() => ({ year: centralNow().getFullYear(), month: centralNow().getMonth() }));
   const [pickMonth, setPickMonth] = useState(false);
   /** The first click of a new range, while the second is awaited. */
   const [start, setStart] = useState<string | null>(null);

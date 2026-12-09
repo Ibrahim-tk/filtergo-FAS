@@ -1,13 +1,13 @@
 import type { BillSchedule } from '../types/fas';
 
 /**
- * A schedule runs in its own time zone (Pacific Time unless set), whatever the viewer's own. The math below works on
+ * A schedule runs in its own time zone (Central Time unless set), whatever the viewer's own. The math below works on
  * "wall-clock" Dates: a Date whose UTC fields (getUTCFullYear … getUTCMinutes) read the zone's date and time.
  * Run stamps are the same wall clock as YYYY-MM-DDTHH:MM text, so they sort and compare as text.
  */
-export const SCHEDULE_TIME_ZONE = 'America/Los_Angeles';
+export const SCHEDULE_TIME_ZONE = 'America/Chicago';
 /** Shown next to schedule times when no zone is set. */
-export const SCHEDULE_TZ_LABEL = 'PT';
+export const SCHEDULE_TZ_LABEL = 'CT';
 
 /** The zones a schedule can run in. */
 export const SCHEDULE_TIME_ZONES = [
@@ -47,7 +47,7 @@ export function fromWall(wall: Date, tz = SCHEDULE_TIME_ZONE): Date {
 export const toPacific = (instant: Date) => toWall(instant);
 export const fromPacific = (wall: Date) => fromWall(wall);
 
-/** Today in Pacific Time, YYYY-MM-DD. */
+/** Today in the schedule zone (Central Time), YYYY-MM-DD. */
 export function pacificToday(now = new Date()) {
   return isoDateTime(toPacific(now)).slice(0, 10);
 }
@@ -66,13 +66,13 @@ function at(day: Date, time: string) {
   return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), h, m));
 }
 
-/** YYYY-MM-DDTHH:MM of a Pacific wall-clock Date; sorts as text. */
+/** YYYY-MM-DDTHH:MM of a wall-clock Date; sorts as text. */
 export function isoDateTime(wall: Date) {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${wall.getUTCFullYear()}-${pad(wall.getUTCMonth() + 1)}-${pad(wall.getUTCDate())}T${pad(wall.getUTCHours())}:${pad(wall.getUTCMinutes())}`;
 }
 
-/** The run stamp for now, in a schedule's zone (Pacific Time by default). */
+/** The run stamp for now, in a schedule's zone (Central Time by default). */
 export function pacificStamp(now = new Date(), tz = SCHEDULE_TIME_ZONE) {
   return isoDateTime(toWall(now, tz));
 }
@@ -145,7 +145,7 @@ export function nextRun(s: BillSchedule, lastRun: string | null, now = new Date(
   return null;
 }
 
-/** The latest run that has come (Pacific wall clock), or null before the first one. */
+/** The latest run that has come (schedule wall clock), or null before the first one. */
 function lastDue(s: BillSchedule, wallNow: Date): Date | null {
   if (!s.startDate) return null;
   const day = runDayOnOrBefore(s, dayOf(wallNow));
@@ -169,7 +169,7 @@ function zoneAbbr(wall: Date, tz: string) {
   return name ?? zoneInfo(tz).short;
 }
 
-/** "12/09/26, 9:00 AM PST" from a wall-clock Date or a YYYY-MM-DDTHH:MM run stamp in the zone (Pacific by default). */
+/** "12/09/26, 9:00 AM PST" from a wall-clock Date or a YYYY-MM-DDTHH:MM run stamp in the zone (Central by default). */
 export function formatRun(d: Date | string, tz = SCHEDULE_TIME_ZONE) {
   const wall = typeof d === 'string' ? new Date(`${d}:00Z`) : d;
   const text = wall.toLocaleString('en-US', { timeZone: 'UTC', month: '2-digit', day: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit' });

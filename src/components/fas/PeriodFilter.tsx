@@ -1,4 +1,5 @@
 import ToggleButton from '@mui/material/ToggleButton';
+import { centralNow } from '../../utils/period';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import type { PeriodKey } from '../../types/fas';
 
@@ -31,7 +32,7 @@ export function PeriodFilter({ value, onChange }: { value: PeriodKey; onChange: 
   );
 }
 
-export function isInPeriod(dateStr: string, period: PeriodKey, now = new Date()): boolean {
+export function isInPeriod(dateStr: string, period: PeriodKey, now = centralNow()): boolean {
   if (period === 'all') return true;
   const d = new Date(dateStr);
   if (Number.isNaN(d.getTime())) return false;

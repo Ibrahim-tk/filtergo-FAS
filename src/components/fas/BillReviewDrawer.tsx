@@ -397,7 +397,7 @@ function InvoicePills({ invoices, onOpen }: { invoices: Invoice[]; onOpen?: (inv
       </Box>
       {invoices.slice(0, fit).map((inv) =>
         onOpen ? (
-          <CellLink key={inv.id} pill color={colors.gray900} label={`Open invoice ${inv.number}`} onClick={() => onOpen(inv.id)}>
+          <CellLink key={inv.id} pill weight={400} color={colors.gray900} label={`Open invoice ${inv.number}`} onClick={() => onOpen(inv.id)}>
             {inv.number}
           </CellLink>
         ) : (
@@ -411,7 +411,7 @@ function InvoicePills({ invoices, onOpen }: { invoices: Invoice[]; onOpen?: (inv
           <Box
             component="span"
             aria-label={`${rest.length} more invoices: ${rest.map((i) => i.number).join(', ')}`}
-            sx={{ ...pill, flexShrink: 0, bgcolor: colors.surface, color: colors.ink700, fontSize: 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
+            sx={{ ...pill, flexShrink: 0, bgcolor: colors.surface, color: colors.ink700, fontSize: 12, fontWeight: 400, fontVariantNumeric: 'tabular-nums' }}
           >
             +{rest.length}
           </Box>
@@ -790,7 +790,7 @@ function BillCardsB({
                     {i === 0 && (
                       <Tooltip title={`${companyName(g.invoice.companyId)} · invoice ${formatMoney(g.gross)}`} placement="top-start">
                         <span>
-                          <CellLink pill color={colors.gray900} label={`Open invoice ${g.invoice.number}`} onClick={() => onOpenInvoice(g.invoice.id)}>
+                          <CellLink pill weight={400} color={colors.gray900} label={`Open invoice ${g.invoice.number}`} onClick={() => onOpenInvoice(g.invoice.id)}>
                             {g.invoice.number}
                           </CellLink>
                         </span>
@@ -1103,7 +1103,7 @@ function BillLinesTableA({
   const { groups } = useBillLines(bill, invoices, franchise);
 
   const th = { py: 1.25, px: 1, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
-  const td = { py: 1.25, px: 1, fontSize: 13, lineHeight: '20px', color: colors.ink800, verticalAlign: 'middle' } as const;
+  const td = { py: 1.25, px: 1, fontSize: 13, lineHeight: '20px', color: colors.ink600, verticalAlign: 'middle' } as const;
   const num = { ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const;
 
   return (
@@ -1133,13 +1133,13 @@ function BillLinesTableA({
                       {hideCustomer ? (
                         <Tooltip title={companyName(g.invoice.companyId)} placement="top-start">
                           <span>
-                            <CellLink pill color={colors.gray900} label={`Open invoice ${g.invoice.number}`} onClick={() => onOpenInvoice(g.invoice.id)}>
+                            <CellLink pill weight={400} color={colors.gray900} label={`Open invoice ${g.invoice.number}`} onClick={() => onOpenInvoice(g.invoice.id)}>
                               {g.invoice.number}
                             </CellLink>
                           </span>
                         </Tooltip>
                       ) : (
-                        <CellLink pill color={colors.gray900} label={`Open invoice ${g.invoice.number}`} onClick={() => onOpenInvoice(g.invoice.id)}>
+                        <CellLink pill weight={400} color={colors.gray900} label={`Open invoice ${g.invoice.number}`} onClick={() => onOpenInvoice(g.invoice.id)}>
                           {g.invoice.number}
                         </CellLink>
                       )}
@@ -1153,7 +1153,7 @@ function BillLinesTableA({
                       )}
                     </Box>
                   </Box>
-                  <Box component="td" sx={{ ...num, fontWeight: 600, color: colors.ink, borderBottom: 'none', pt: 1.5 }}>
+                  <Box component="td" sx={{ ...num, fontWeight: 500, color: colors.ink, borderBottom: 'none', pt: 1.5 }}>
                     {formatMoney(g.gross)}
                   </Box>
                 </tr>
@@ -1209,7 +1209,7 @@ function BillLinesTableB({
   const { groups } = useBillLines(bill, invoices, franchise);
 
   const th = { py: 1.25, px: 1, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
-  const td = { py: 0.75, px: 1, fontSize: 13, lineHeight: '20px', color: colors.ink800, verticalAlign: 'middle' } as const;
+  const td = { py: 0.75, px: 1, fontSize: 13, lineHeight: '20px', color: colors.ink600, verticalAlign: 'middle' } as const;
   const num = { textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const;
   /** The column line after Invoices, and the room it leaves before Category. */
   const rule = { borderRight: `1px solid ${colors.line}` } as const;
@@ -1239,7 +1239,7 @@ function BillLinesTableB({
                     {i === 0 && (
                       <Tooltip title={companyName(g.invoice.companyId)} placement="top-start">
                         <span>
-                          <CellLink pill color={colors.gray900} label={`Open invoice ${g.invoice.number}`} onClick={() => onOpenInvoice(g.invoice.id)}>
+                          <CellLink pill weight={400} color={colors.gray900} label={`Open invoice ${g.invoice.number}`} onClick={() => onOpenInvoice(g.invoice.id)}>
                             {g.invoice.number}
                           </CellLink>
                         </span>
@@ -1248,7 +1248,7 @@ function BillLinesTableB({
                   </Box>
                   <Box component="td" sx={{ ...td, ...pad, ...afterRule }}>
                     {/* The parent account only ("28000 Franchisees Sales Clearing"), not the franchise's sub-account. */}
-                    <Typography noWrap sx={{ fontSize: 13, lineHeight: '20px', color: colors.ink800, fontVariantNumeric: 'tabular-nums' }}>
+                    <Typography noWrap sx={{ fontSize: 13, lineHeight: '20px', color: colors.ink600, fontVariantNumeric: 'tabular-nums' }}>
                       {l.account.code} {parentAccountName(l.account.code, l.account.name)}
                     </Typography>
                   </Box>
@@ -1265,7 +1265,7 @@ function BillLinesTableB({
               <Box component="td" sx={{ ...td, py: 0.75, ...rule, borderBottom: `1px solid ${colors.line}` }} />
               <Box component="td" sx={{ ...td, py: 0.75, ...afterRule, borderBottom: `1px solid ${colors.line}` }} />
               <Box component="td" sx={{ ...td, py: 0.75, borderBottom: `1px solid ${colors.line}` }} />
-              <Box component="td" sx={{ ...td, ...num, py: 0.75, fontWeight: 600, color: colors.ink, borderTop: `1px solid ${colors.line}`, borderBottom: `1px solid ${colors.line}` }}>
+              <Box component="td" sx={{ ...td, ...num, py: 0.75, fontWeight: 500, color: colors.ink, borderTop: `1px solid ${colors.line}`, borderBottom: `1px solid ${colors.line}` }}>
                 {formatMoney(g.gross)}
               </Box>
             </tr>
@@ -1850,7 +1850,7 @@ export function BillReviewDrawer({
                       value={
                       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 0.25 }}>
                         {invoices.map((inv) => (
-                          <CellLink key={inv.id} pill color={colors.gray900} label={`Open invoice ${inv.number}`} onClick={() => onOpenInvoice(inv.id)}>
+                          <CellLink key={inv.id} pill weight={400} color={colors.gray900} label={`Open invoice ${inv.number}`} onClick={() => onOpenInvoice(inv.id)}>
                             {inv.number}
                           </CellLink>
                         ))}
@@ -2200,7 +2200,7 @@ function EditBillForm({ bill, displayId, franchise, franchiseName, companyName, 
   const shownCount = lines.filter((l) => !hidden(l)).length;
 
   const th = { py: 1.25, px: 1, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
-  const td = { py: 1.25, px: 1, fontSize: 13, lineHeight: '20px', color: colors.ink800, verticalAlign: 'middle' } as const;
+  const td = { py: 1.25, px: 1, fontSize: 13, lineHeight: '20px', color: colors.ink600, verticalAlign: 'middle' } as const;
   const num = { ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const;
   /** The column line after Invoices, and the room it leaves before Category (as in the bill panel's table). */
   const colRule = { borderRight: `1px solid ${colors.line}` } as const;
@@ -2435,7 +2435,7 @@ function EditBillForm({ bill, displayId, franchise, franchiseName, companyName, 
                       <Box component="td" sx={{ ...td, py: 0.75, ...colRule, borderBottom: groupRule }} />
                       <Box component="td" sx={{ ...td, py: 0.75, ...afterRule, borderBottom: groupRule }} />
                       <Box component="td" sx={{ ...td, py: 0.75, borderBottom: groupRule }} />
-                      <Box component="td" sx={{ ...num, py: 0.75, fontWeight: 600, color: colors.ink, borderTop: groupRule, borderBottom: groupRule }}>
+                      <Box component="td" sx={{ ...num, py: 0.75, fontWeight: 500, color: colors.ink, borderTop: groupRule, borderBottom: groupRule }}>
                         {formatMoney(shareOf.get(inv.id) ?? invoiceGross(inv))}
                       </Box>
                       <Box component="td" sx={{ ...td, py: 0.5, borderBottom: groupRule }} />

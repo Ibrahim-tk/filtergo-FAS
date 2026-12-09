@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Skeleton from '@mui/material/Skeleton';
-import Typography from '@mui/material/Typography';
 import { InfoTip } from '../fas/FranchiseDetailHeader';
+import { colors } from '../../theme/tokens';
 import { sg } from './signalTokens';
+import { TablePager } from '../ui/TablePager';
 
 export type SignalColumn<T> = {
   id: string;
@@ -19,6 +19,8 @@ export type SignalColumn<T> = {
   maxWidth?: number;
   /** The grey column (the last one when no column sets it). */
   shaded?: boolean;
+  /** Medium and dark; every other column is regular and light. */
+  strong?: boolean;
 };
 
 const cell = {
@@ -38,8 +40,7 @@ const cell = {
 
 /**
  * Signal data table: grey header row, a grey column (the last, or the one marked `shaded`) with dark text, grey text on white in between,
- * and a grey bold total row (for every row, not just the page). Paged like Stripe's lists: `pageSize` rows at a time, with
- * "1–100 of 1,336 results" and Previous / Next under the table.
+ * and a grey bold total row (for every row, not just the page). Paged under the table: rows per page, "1–100 of 1,336", then previous / next.
  */
 export function SignalTable<T>({
   columns,
@@ -63,21 +64,22 @@ export function SignalTable<T>({
   /** Data on its way: shimmering bars stand in for the rows and the total. */
   loading?: boolean;
   skeletonRows?: number;
-  /** Rows per page. */
+  /** Rows per page to start with. */
   pageSize?: number;
 }) {
   const widths = ['70%', '55%', '85%', '62%', '48%'];
   const [page, setPage] = useState(0);
+  const [perPage, setPerPage] = useState(pageSize);
   // New rows (another date range, franchise, filter or search) start again on the first page.
   const [rowsSeen, setRowsSeen] = useState(rows);
   if (rowsSeen !== rows) {
     setRowsSeen(rows);
     setPage(0);
   }
-  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const pageCount = Math.max(1, Math.ceil(rows.length / perPage));
   const current = Math.min(page, pageCount - 1);
-  const from = current * pageSize;
-  const pageRows = rows.slice(from, from + pageSize);
+  const from = current * perPage;
+  const pageRows = rows.slice(from, from + perPage);
   const anyShaded = columns.some((c) => c.shaded);
   const isShaded = (c: SignalColumn<T>, i: number) => (anyShaded ? !!c.shaded : i === columns.length - 1);
   const skeletonRow = (i: number) => (
@@ -133,9 +135,8 @@ export function SignalTable<T>({
                   onClick={onRowClick ? () => onRowClick(r) : undefined}
                   sx={{
                     cursor: onRowClick ? 'pointer' : 'default',
-                    '& > td': { bgcolor: active ? sg.accentSoft : sg.paper, color: '#858487' },
-                    '& > td:first-of-type': { color: sg.body },
-                    '& > td[data-shaded]': { bgcolor: active ? sg.accentSoft : sg.tile, color: '#3F3F3F' },
+                    '& > td': { bgcolor: active ? sg.accentSoft : sg.paper },
+                    '& > td[data-shaded]': { bgcolor: active ? sg.accentSoft : sg.tile },
                     '&:hover > td:not([data-shaded])': { bgcolor: active ? sg.accentSoft : '#FAFAFA' },
                   }}
                 >
@@ -147,7 +148,7 @@ export function SignalTable<T>({
                         key={c.id}
                         data-shaded={isShaded(c, i) || undefined}
                         title={c.maxWidth && typeof content === 'string' ? content : undefined}
-                        sx={{ ...cell, ...(c.maxWidth && { maxWidth: c.maxWidth, overflow: 'hidden', textOverflow: 'ellipsis' }) }}
+                        sx={{ ...cell, color: c.strong ? colors.ink : colors.ink600, fontWeight: c.strong ? 500 : 400, ...(c.maxWidth && { maxWidth: c.maxWidth, overflow: 'hidden', textOverflow: 'ellipsis' }) }}
                       >
                         {content}
                       </Box>
@@ -162,7 +163,7 @@ export function SignalTable<T>({
           <Box component="tfoot">
             <Box component="tr">
               {columns.map((c, i) => (
-                <Box component="td" key={c.id} sx={{ ...cell, bgcolor: sg.tile, color: sg.black, fontWeight: 600, borderBottom: 'none' }}>
+                <Box component="td" key={c.id} sx={{ ...cell, bgcolor: sg.tile, color: colors.ink, fontWeight: 500, borderBottom: 'none' }}>
                   {i === 0 ? totalLabel : c.total}
                 </Box>
               ))}
@@ -170,21 +171,20 @@ export function SignalTable<T>({
           </Box>
         )}
       </Box>
-      {/* Stripe-style pager: how many are in view on the left, Previous / Next on the right. */}
+      {/* Pager: rows per page, the range, previous / next — right-aligned, nothing on the left. */}
       {!loading && rows.length > 0 && (
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, px: '12px', py: '10px', borderTop: `1px solid ${sg.line}`, bgcolor: sg.paper, position: 'sticky', left: 0 }}>
-          <Typography sx={{ fontFamily: 'inherit', fontSize: 13, color: sg.label, fontVariantNumeric: 'tabular-nums' }}>
-            <Box component="span" sx={{ fontWeight: 600, color: sg.ink }}>{(from + 1).toLocaleString()}–{(from + pageRows.length).toLocaleString()}</Box> of{' '}
-            <Box component="span" sx={{ fontWeight: 600, color: sg.ink }}>{rows.length.toLocaleString()}</Box> results
-          </Typography>
-          <Box sx={{ display: 'flex', gap: 1 }}>
-            <Button variant="outlined" color="secondary" size="small" disabled={current === 0} onClick={() => setPage(current - 1)}>
-              Previous
-            </Button>
-            <Button variant="outlined" color="secondary" size="small" disabled={current >= pageCount - 1} onClick={() => setPage(current + 1)}>
-              Next
-            </Button>
-          </Box>
+        <Box sx={{ px: '12px', py: '10px', borderTop: `1px solid ${sg.line}`, bgcolor: sg.paper, position: 'sticky', left: 0 }}>
+          <TablePager
+            count={rows.length}
+            page={current}
+            rowsPerPage={perPage}
+            options={[...new Set([25, 50, 100, pageSize])].sort((x, y) => x - y)}
+            onPage={setPage}
+            onRowsPerPage={(n) => {
+              setPerPage(n);
+              setPage(0);
+            }}
+          />
         </Box>
       )}
     </Box>

@@ -14,7 +14,10 @@ export function CellLink({
   label,
   color = colors.ink,
   pill,
+  weight,
 }: {
+  /** Font weight; the column's when absent. */
+  weight?: number;
   /** Soft grey pill with no underline (bill numbers). */
   pill?: boolean;
   /** Text colour when not muted. */
@@ -42,7 +45,7 @@ export function CellLink({
         gap: pill ? 0 : 0.25,
         fontFamily: 'inherit',
         fontSize: 'inherit',
-        fontWeight: 'inherit',
+        fontWeight: weight ?? 'inherit',
         color: muted ? colors.ink400 : color,
         ...(pill
           ? { height: 24, px: 1, borderRadius: `${radius.pill}px`, bgcolor: colors.surface }

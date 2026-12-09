@@ -1,4 +1,5 @@
 import type { Bill, Company, Invoice } from '../types/fas';
+import { centralNow } from '../utils/period';
 import { billInvoiceIds } from '../utils/bills';
 import { computePayable, invoiceGross } from '../utils/payable';
 
@@ -59,7 +60,7 @@ const MONTH_BILLED = 99;
  * "this month" in the app is the busy one.
  */
 function monthStart(lastDay: string) {
-  return addDays(lastDay, -(new Date().getDate() - 1));
+  return addDays(lastDay, -(centralNow().getDate() - 1));
 }
 
 /** New invoices for the busy franchise up to `lastDay` (the seed's last day), built from its own invoices' lines and terms. */

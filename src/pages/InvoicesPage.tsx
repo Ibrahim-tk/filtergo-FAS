@@ -69,7 +69,7 @@ import FranchiseReportPage from './FranchiseReportPage';
 import { InvoiceLedgerDrawer } from '../components/fas/InvoiceLedgerDrawer';
 import { InvoiceReconTable } from '../components/fas/InvoiceReconTable';
 import { billNumber, buildInvoiceGroups, invoiceNumberCompact, invoiceNumberQbo } from '../utils/ledger';
-import { STAT_PERIODS, STAT_PERIODS_E, STAT_PERIOD_LABEL, customRange, statPeriodRange, type DateRange, type StatPeriod } from '../utils/period';
+import { APP_TIME_ZONE, STAT_PERIODS, STAT_PERIODS_E, STAT_PERIOD_LABEL, customRange, statPeriodRange, type DateRange, type StatPeriod } from '../utils/period';
 import { StatPeriodSegments } from '../components/fas/StatPeriodSegments';
 import { PeriodNavigator } from '../components/fas/PeriodNavigator';
 import { QBO_IMPORT_HEADERS, billDueDate, billVendor, billVendorCode, franchiseVendor, nextBillNumber, qboBillNumber, qboImportRows } from '../utils/qboBill';
@@ -86,7 +86,7 @@ const TAB_LABEL: Record<WorkspaceTab, string> = { invoices: 'Invoices', bills: '
 const SHOW_CREATE_BILL = false;
 
 /** Today as YYYY-MM-DD in local time. */
-const todayIso = () => new Date().toLocaleDateString('en-CA');
+const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone: APP_TIME_ZONE });
 
 /** Franchise accounts get their own single-franchise report; everyone else the FAS workspace. */
 export default function InvoicesPage() {

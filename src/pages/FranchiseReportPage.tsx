@@ -252,6 +252,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     {
       id: 'invoice',
       label: 'Invoice #',
+      strong: true,
       minWidth: 110,
       exportValue: (r) => invoiceNumberQbo(r.inv.number),
       render: (r) => (
@@ -304,7 +305,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
         return <StatusChip tone={m.tone} label={m.label} />;
       },
     },
-    { id: 'amount', label: 'Amount', info: 'The invoice total.', render: (r) => formatMoney(r.split.gross), total: formatMoney(sumInv((r) => r.split.gross)), exportValue: (r) => r.split.gross, money: true, exportTotal: sumInv((r) => r.split.gross) },
+    { id: 'amount', label: 'Amount', strong: true, info: 'The invoice total.', render: (r) => formatMoney(r.split.gross), total: formatMoney(sumInv((r) => r.split.gross)), exportValue: (r) => r.split.gross, money: true, exportTotal: sumInv((r) => r.split.gross) },
     { id: 'balance', label: 'Balance', info: 'Running total', render: (r) => formatMoney(r.balance), exportValue: (r) => r.balance, money: true },
     {
       id: 'royalty',
@@ -319,6 +320,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     {
       id: 'net',
       label: 'Payout',
+      strong: true,
       info: 'Amount minus royalty and fees',
       render: (r) => formatMoney(r.split.payable),
       total: formatMoney(sumInv((r) => r.split.payable)),
@@ -366,9 +368,10 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     {
       id: 'num',
       label: 'Num',
+      strong: true,
       info: 'Invoice or bill number. Click to open it.',
       exportValue: (r) => r.num,
-      render: (r) => <Box component="span" sx={{ fontWeight: 500, color: sg.ink }}>{r.num}</Box>,
+      render: (r) => r.num,
     },
     ...(consolidated ? [{ id: 'franchise', label: 'Franchise', info: 'Which of your franchises this belongs to', render: (r: TxLine) => franchiseName(r.franchiseId), exportValue: (r: TxLine) => franchiseName(r.franchiseId) }] : []),
     { id: 'date', label: 'Transaction date', info: 'Invoice date, or the date the bill was created', render: (r) => qboDate(r.date), exportValue: (r) => qboDate(r.date) },
@@ -376,7 +379,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     { id: 'name', label: 'Name', maxWidth: 180, info: 'Customer on an invoice, or your vendor name on a bill', render: (r) => r.name, exportValue: (r) => r.name },
     { id: 'description', label: 'Description', maxWidth: 200, info: 'Invoice line item, or the invoice a bill line pays', render: (r) => r.description, exportValue: (r) => r.description },
     { id: 'arPaid', label: 'A/R paid', info: 'Whether your customer has paid the invoice', render: (r) => (r.arPaid ? <StatusChip tone={r.arPaid === 'Paid' ? 'success' : 'yellow'} label={r.arPaid} /> : '—'), exportValue: (r) => r.arPaid ?? '' },
-    { id: 'amount', label: 'Amount', shaded: true, info: 'Invoice lines add; bill lines (your payout and royalty/fees) subtract', render: (r) => qboAmount(r.amount), total: formatMoney(sumNum((r) => r.amount)), exportValue: (r) => r.amount, money: true, exportTotal: sumNum((r) => r.amount) },
+    { id: 'amount', label: 'Amount', shaded: true, strong: true, info: 'Invoice lines add; bill lines (your payout and royalty/fees) subtract', render: (r) => qboAmount(r.amount), total: formatMoney(sumNum((r) => r.amount)), exportValue: (r) => r.amount, money: true, exportTotal: sumNum((r) => r.amount) },
     { id: 'balance', label: 'Balance', info: 'Running total of Amount, oldest first', render: (r) => qboAmount(r.balance), exportValue: (r) => r.balance, money: true },
   ];
   const shownColumns = tableColumns.filter((c) => !hiddenCols.has(c.id));
@@ -469,9 +472,28 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     </Box>
   );
 
+  // Tooltips that say what the numbers mean right now, in plain words.
+  const n = (x: number) => x.toLocaleString();
+  const plural = (x: number, one: string) => `${n(x)} ${x === 1 ? one : `${one}s`}`;
+  const share = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
+  const invoiceCount = stats.paidInvoices + stats.unpaidInvoices;
+  const billCount = stats.paidBills + stats.unpaidBills;
+  const invoicesTip = !invoiceCount
+    ? 'No invoices for these dates.'
+    : !stats.unpaidInvoices
+      ? `Your customers have paid all ${plural(invoiceCount, 'invoice')}.`
+      : `Your customers have paid ${n(stats.paidInvoices)} of ${plural(invoiceCount, 'invoice')} (${share(stats.paidInvoices, invoiceCount)}%). ${n(stats.unpaidInvoices)} ${stats.unpaidInvoices === 1 ? 'is' : 'are'} still waiting for payment.`;
+  const billsTip = !billCount
+    ? 'No bills for these dates yet.'
+    : !stats.unpaidBills
+      ? `Home Office has paid you for all ${plural(billCount, 'bill')}.`
+      : `Home Office has paid you for ${n(stats.paidBills)} of ${plural(billCount, 'bill')} (${share(stats.paidBills, billCount)}%). ${n(stats.unpaidBills)} ${stats.unpaidBills === 1 ? 'is' : 'are'} still to be paid.`;
+  const paidTip = stats.paidBills ? `Money Home Office has already paid you, across ${plural(stats.paidBills, 'bill')}.` : 'Home Office hasn\'t paid you for any bills in these dates yet.';
+  const unpaidTip = stats.unpaidBills ? `Money Home Office still owes you, across ${plural(stats.unpaidBills, 'bill')}.` : 'Nothing is owed to you right now.';
+
   const statItems = [
-    { icon: <AccountBalanceWalletOutlined />, info: 'Total of your paid bills', label: 'Paid amount', value: formatMoney(stats.paidBillAmount), color: colors.greenText },
-    { icon: <AccountBalanceWalletOutlined />, info: 'Total of your unpaid bills', label: 'Unpaid amount', value: formatMoney(stats.unpaidBillAmount), color: colors.amber },
+    { icon: <AccountBalanceWalletOutlined />, info: paidTip, label: 'Paid amount', value: formatMoney(stats.paidBillAmount), color: colors.greenText },
+    { icon: <AccountBalanceWalletOutlined />, info: unpaidTip, label: 'Unpaid amount', value: formatMoney(stats.unpaidBillAmount), color: colors.amber },
   ];
 
   const gutter = { xs: '16px', md: `${sgSize.gutter}px` };
@@ -529,7 +551,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
               { icon: <PercentRounded />, label: 'Royalty rate', value: `${franchise.royaltyPct ?? 0}%` },
               ...((franchise.feePct ?? 0) > 0 ? [{ icon: <PercentRounded />, label: 'Territory fee', value: `${franchise.feePct}%` }] : []),
               ...((franchise.serviceFeePct ?? 0) > 0 ? [{ icon: <PercentRounded />, label: 'Service fee', value: `${franchise.serviceFeePct}%` }] : []),
-              { icon: <EventOutlined />, label: 'Payment terms', value: billDueLabelFor(billDueDays(franchise)) },
+              { icon: <EventOutlined />, label: 'Payout terms', value: billDueLabelFor(billDueDays(franchise)) },
             ]}
           />
         )}
@@ -614,10 +636,10 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
           >
             {/* Paid vs unpaid for invoices and for bills, each as a ring on the right of its cell. */}
             <Box>
-              <SignalSplitChart form="ring" title="Invoices" info="Invoices your customers have paid, and not yet" paid={stats.paidInvoices} unpaid={stats.unpaidInvoices} loading={loading} />
+              <SignalSplitChart form="ring" title="Invoices" info={invoicesTip} paid={stats.paidInvoices} unpaid={stats.unpaidInvoices} loading={loading} />
             </Box>
             <Box>
-              <SignalSplitChart form="ring" title="Bills" info="Bills Home Office has paid you, and not yet" paid={stats.paidBills} unpaid={stats.unpaidBills} loading={loading} />
+              <SignalSplitChart form="ring" title="Bills" info={billsTip} paid={stats.paidBills} unpaid={stats.unpaidBills} loading={loading} />
             </Box>
             {statItems.map((s) => (
               <Box key={s.label.split(' · ')[0]}>

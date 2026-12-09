@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { APP_TIME_ZONE } from '../utils/period';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -304,7 +305,7 @@ export default function SettingsPage() {
     { key: 'sub', label: 'Sub-account', value: (r) => r.sub, render: (r) => <Typography sx={{ fontSize: 13, color: colors.ink }}>{r.sub}</Typography> },
   ];
   const waitingBills = bills.filter((b) => b.status === 'pending' || b.status === 'failed').length;
-  const syncedAt = qbo.lastSync ? new Date(qbo.lastSync).toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit' }) : '—';
+  const syncedAt = qbo.lastSync ? new Date(qbo.lastSync).toLocaleString('en-US', { timeZone: APP_TIME_ZONE, month: '2-digit', day: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit' }) : '—';
 
   const franchiseOptions = Object.fromEntries([['', 'All'], ...franchises.map((f) => [f.id, f.name])]) as Record<string, string>;
   const visibleFranchises = franchiseFilter ? franchises.filter((f) => f.id === franchiseFilter) : franchises;
@@ -519,9 +520,9 @@ export default function SettingsPage() {
                       <DefaultsField label="Territory (%)" ariaLabel="Default territory percent" max={100} value={defaults.feePct} disabled={!canGlobal} onChange={(feePct) => setDefaults((d) => ({ ...d, feePct }))} />
                       {/* Franchise: what royalty and territory leave, so the three always make 100%. */}
                       <FranchiseShareField label="Franchise (%)" royaltyPct={defaults.royaltyPct} territoryPct={defaults.feePct} disabled={!canGlobal} />
-                      {/* Bill due date: the payment-terms days, worded from the bill date. Sets each bill's due date. */}
+                      {/* Payout terms: the days, worded from the bill date. Sets each bill's due date. */}
                       <Box sx={{ minWidth: 0 }}>
-                        <Typography sx={{ fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600, mb: 0.75 }}>Bill due date</Typography>
+                        <Typography sx={{ fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600, mb: 0.75 }}>Payout terms</Typography>
                         <TextField
                           select
                           fullWidth

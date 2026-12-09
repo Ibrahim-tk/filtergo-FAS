@@ -2,24 +2,21 @@ import { StatusChip } from '../ui/StatusChip';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import IconButton from '@mui/material/IconButton';
-import MenuItem from '@mui/material/MenuItem';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableFooter from '@mui/material/TableFooter';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
-import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
 import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
 import Skeleton from '@mui/material/Skeleton';
-import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
-import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import ViewColumnOutlined from '@mui/icons-material/ViewColumnOutlined';
 import { TableCheckbox } from '../ui/TableCheckbox';
+import { TablePager } from '../ui/TablePager';
+import { InfoTip } from './FranchiseDetailHeader';
 import { downloadCsv, formatMoney, round2, toCsv } from '../../utils/payable';
 import { polish, usePolish } from '../../theme/polish';
 import { todayIso } from '../../utils/period';
@@ -38,6 +35,8 @@ export type SheetColumn<T> = {
   label: string;
   /** Small tag after the header text (layout E rates, e.g. "25%"). */
   tag?: string;
+  /** Plain-English line behind a small info icon after the header text. */
+  info?: string;
   /** Money columns are right-aligned, tabular and totalled in the footer. */
   money?: boolean;
   /** Money column left out of the footer total (a running balance). */
@@ -93,6 +92,8 @@ type Props<T> = {
   exportName: string;
   /** Hides the toolbar's Export button (layout E bills export from the page header instead). */
   hideExport?: boolean;
+  /** Weight of the Total row (medium by default). */
+  totalWeight?: number;
   /** Toolbar controls just left of Customize (layout E puts its By bill / By invoice switch here). */
   toolbarBeforeCustomize?: ReactNode;
   /** Extra toolbar controls after Customize (layout E puts its Export menu here). */
@@ -120,11 +121,12 @@ const CHECK_W = 48;
 
 /** Header text, plus its tag when the column has one. */
 function headLabel<T>(c: SheetColumn<T>): ReactNode {
-  if (!c.tag) return c.label;
+  if (!c.tag && !c.info) return c.label;
   return (
     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, whiteSpace: 'nowrap' }}>
       {c.label}
-      <StatusChip tone="neutral" label={c.tag} />
+      {c.tag && <StatusChip tone="neutral" label={c.tag} />}
+      {c.info && <InfoTip text={c.info} label={c.label} />}
     </Box>
   );
 }
@@ -187,6 +189,7 @@ const fmt = <T,>(c: SheetColumn<T>, row: T): ReactNode => {
  */
 export function SheetTable<T>({
   rows,
+  totalWeight = 500,
   rowKey,
   pinned,
   columns,
@@ -216,7 +219,6 @@ export function SheetTable<T>({
     : baseHeadSx;
   const cellSx = polished ? { ...baseCellSx, px: polish.cellPx, borderBottom: `1px solid ${colors.line}` } : baseCellSx;
   const headBg = polished ? colors.paper : colors.surfaceAlt;
-  const pagerSx = { border: `1px solid ${polished ? polish.strokeStrong : colors.line}`, borderRadius: '50%', width: 32, height: 32 };
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [visibleIds, setVisibleIds] = useState(() => columns.filter((c) => c.defaultVisible !== false).map((c) => c.id));
   const [order, setOrder] = useState(() => columns.map((c) => c.id));
@@ -347,17 +349,14 @@ export function SheetTable<T>({
     downloadCsv(exportName, toCsv(cols.map((c) => c.label), rows.map((r) => cols.map((c) => c.value(r) ?? ''))));
   };
 
-  const from = rows.length === 0 ? 0 : start + 1;
-  const to = Math.min(rows.length, start + rowsPerPage);
-  const cellFor = (c: SheetColumn<T>, r: T) => ({
-    align: c.money ? ('right' as const) : ('left' as const),
-    sx: {
-      ...(c.money && numSx),
-      color: c.color ?? (c.strong ? colors.ink : colors.ink700),
-      fontWeight: c.weight ?? (c.strong ? 600 : 400),
-      ...(c.value(r) === undefined && !c.render && { color: colors.ink500 }),
-    },
-  });
+  // Two cell styles only: medium and dark (`strong`, or weight 500+), or regular and light.
+  const cellFor = (c: SheetColumn<T>) => {
+    const medium = (c.weight ?? (c.strong ? 500 : 400)) >= 500;
+    return {
+      align: c.money ? ('right' as const) : ('left' as const),
+      sx: { ...(c.money && numSx), color: medium ? colors.ink : colors.ink600, fontWeight: medium ? 500 : 400 },
+    };
+  };
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, px: `${layout.contentPadding}px` }}>
@@ -496,7 +495,7 @@ export function SheetTable<T>({
                 const day = groupOf(r);
                 const newDay = !!day && (idx === 0 || groupOf(pageRows[idx - 1]) !== day);
                 const pinSpan = (selection ? 1 : 0) + pinned.length;
-                const dayCellSx = { py: 0.25, px: cellSx.px, height: 20, bgcolor: colors.rowHover, borderBottom: `1px solid ${colors.line}`, fontSize: 11, lineHeight: '16px', fontWeight: 500, color: colors.ink600 };
+                const dayCellSx = { py: 0.25, px: cellSx.px, height: 20, bgcolor: colors.rowHover, borderBottom: `1px solid ${colors.line}`, fontSize: 11, lineHeight: '16px', fontWeight: 400, color: colors.ink600 };
                 return (
                   <Fragment key={rowKey(r)}>
                   {newDay && (
@@ -544,21 +543,20 @@ export function SheetTable<T>({
                       </TableCell>
                     )}
                     {pinned.map((c, i) => {
-                      const p = cellFor(c, r);
+                      const p = cellFor(c);
                       return (
                         <TableCell
                           key={c.id}
                           className="pin"
                           align={p.align}
-                          // Frozen columns always read in black; only bold follows `strong`.
-                          sx={{ ...cellSx, ...p.sx, color: c.color ?? colors.ink, ...pinSx(i, 'body'), overflow: 'hidden', textOverflow: 'ellipsis' }}
+                          sx={{ ...cellSx, ...p.sx, ...pinSx(i, 'body'), overflow: 'hidden', textOverflow: 'ellipsis' }}
                         >
                           {fmt(c, r)}
                         </TableCell>
                       );
                     })}
                     {shown.map((c) => {
-                      const p = cellFor(c, r);
+                      const p = cellFor(c);
                       return (
                         <TableCell key={c.id} align={p.align} sx={{ ...cellSx, ...p.sx, maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {fmt(c, r)}
@@ -603,12 +601,12 @@ export function SheetTable<T>({
               >
                 {selection && <TableCell padding="checkbox" className="pin" sx={pinSx(-1, 'foot')} />}
                 {pinned.map((c, i) => (
-                  <TableCell key={c.id} className="pin" align={totals.has(c.id) ? 'right' : 'left'} sx={{ ...pinSx(i, 'foot'), ...numSx, fontWeight: 700 }}>
+                  <TableCell key={c.id} className="pin" align={totals.has(c.id) ? 'right' : 'left'} sx={{ ...pinSx(i, 'foot'), ...numSx, fontWeight: totalWeight }}>
                     {totals.has(c.id) ? (loading ? <Skeleton animation="wave" variant="text" width={64} sx={{ ml: 'auto' }} /> : formatMoney(totals.get(c.id)!)) : i === 0 ? 'Total' : ''}
                   </TableCell>
                 ))}
                 {shown.map((c) => (
-                  <TableCell key={c.id} align={c.money ? 'right' : 'left'} sx={{ ...numSx, fontWeight: 700 }}>
+                  <TableCell key={c.id} align={c.money ? 'right' : 'left'} sx={{ ...numSx, fontWeight: totalWeight }}>
                     {totals.has(c.id) ? (loading ? <Skeleton animation="wave" variant="text" width={64} sx={{ ml: 'auto' }} /> : formatMoney(totals.get(c.id)!)) : ''}
                   </TableCell>
                 ))}
@@ -648,66 +646,24 @@ export function SheetTable<T>({
         sx={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 2,
-          flexWrap: 'wrap',
+          justifyContent: 'flex-end',
           py: 1.25,
           borderTop: `1px solid ${colors.line}`,
           flexShrink: 0,
           bgcolor: colors.paper,
         }}
       >
-        <Typography sx={{ fontSize: 13, color: colors.ink600 }}>
-          {rows.length.toLocaleString()} {rows.length === 1 ? noun[0] : noun[1]}
-        </Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <Typography sx={{ fontSize: 13, color: colors.ink600 }}>Rows per page:</Typography>
-          <TextField
-            select
-            size="small"
-            value={rowsPerPage}
-            onChange={(e) => {
-              setRowsPerPage(Number(e.target.value));
-              setPage(0);
-            }}
-            sx={{ width: 72, '& .MuiOutlinedInput-root': { fontSize: 13 } }}
-          >
-            {[10, 15, 25, 50].map((n) => (
-              <MenuItem key={n} value={n}>
-                {n}
-              </MenuItem>
-            ))}
-          </TextField>
-          <Typography sx={{ fontSize: 13, color: colors.ink700, ...numSx }}>
-            {from}-{to} of {rows.length.toLocaleString()}
-          </Typography>
-          <Tooltip title="Previous page">
-            <span>
-              <IconButton
-                size="small"
-                disabled={safePage <= 0}
-                onClick={() => setPage(Math.max(0, safePage - 1))}
-                aria-label="Previous page"
-                sx={pagerSx}
-              >
-                <ChevronLeftRounded fontSize="small" />
-              </IconButton>
-            </span>
-          </Tooltip>
-          <Tooltip title="Next page">
-            <span>
-              <IconButton
-                size="small"
-                disabled={safePage >= pageCount - 1}
-                onClick={() => setPage(Math.min(pageCount - 1, safePage + 1))}
-                aria-label="Next page"
-                sx={pagerSx}
-              >
-                <ChevronRightRounded fontSize="small" />
-              </IconButton>
-            </span>
-          </Tooltip>
-        </Box>
+        <TablePager
+          count={rows.length}
+          page={safePage}
+          rowsPerPage={rowsPerPage}
+          options={[10, 15, 25, 50]}
+          onPage={setPage}
+          onRowsPerPage={(n) => {
+            setRowsPerPage(n);
+            setPage(0);
+          }}
+        />
       </Box>
     </Box>
   );

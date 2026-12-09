@@ -1,3 +1,4 @@
+import { centralNow, todayIso } from '../utils/period';
 import {
   createContext,
   useCallback,
@@ -203,7 +204,7 @@ function numberSeedBills(bills: Bill[], franchises: Franchise[]): Bill[] {
 }
 
 function seedPaidOut(bills: Bill[]): Bill[] {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIso();
   const cutoff = addDays(today, -21);
   const groups = new Map<string, Bill[]>();
   for (const b of bills) {
@@ -238,7 +239,7 @@ function seedPaidOut(bills: Bill[]): Bill[] {
 const OVERDUE_PER_FRANCHISE = 12;
 
 function seedPaymentFlow(bills: Bill[], franchises: Franchise[]): Bill[] {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIso();
   const byId = new Map(franchises.map((f) => [f.id, f]));
   const groupSize = new Map<string, number>();
   for (const b of bills) {
@@ -283,7 +284,7 @@ const SEED_SHIFT_DAYS = (() => {
   const latest = seedInvoices.reduce((m, i) => (i.invoiceDate > m ? i.invoiceDate : m), '');
   if (!latest) return 0;
   const [y, m, d] = latest.split('-').map(Number);
-  const now = new Date();
+  const now = centralNow();
   const days = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(y, m - 1, d)) / 86400000);
   return Math.max(0, days);
 })();
@@ -323,7 +324,7 @@ function shiftInvoice(inv: Invoice): Invoice {
  * their bills still line up.
  */
 function seedToday(invoices: Invoice[]): Invoice[] {
-  const now = new Date();
+  const now = centralNow();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const newest = new Map<string, Invoice>();
   for (const inv of invoices) {
@@ -370,7 +371,7 @@ function addDays(iso: string, days: number) {
  */
 function seedCombined(bills: Bill[]): Bill[] {
   // This month the busy franchise is billed daily, one bill per invoice, so its bills this month stay single.
-  const now = new Date();
+  const now = centralNow();
   const monthStartIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
   const byFranchise = new Map<string, Bill[]>();
   for (const b of bills) if (!b.installment && !(b.franchiseId === 'fr-01' && b.billDate >= monthStartIso)) byFranchise.set(b.franchiseId, [...(byFranchise.get(b.franchiseId) ?? []), b]);
@@ -562,7 +563,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
 
   const processInvoices = useCallback(
     (invoiceIds: string[]) => {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayIso();
       let skipped = 0;
       const newBills: Bill[] = [];
       const processedSet = new Set<string>();
@@ -617,7 +618,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
 
   const processInvoicesCombined = useCallback(
     (invoiceIds: string[]) => {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayIso();
       const eligible = invoiceIds
         .map((id) => invoices.find((i) => i.id === id))
         .filter((inv): inv is Invoice => !!inv && inv.status !== 'processed' && inv.paidStatus === 'paid');
@@ -841,7 +842,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
   );
 
   const syncBills = useCallback((billIds: string[]) => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
     setBills((prev) =>
       prev.map((b) => {
         if (!billIds.includes(b.id)) return b;
@@ -884,7 +885,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
   const approveInvoices = useCallback(
     (invoiceIds: string[]) => {
       const ids = new Set(invoiceIds);
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayIso();
       const fresh = invoices.filter((i) => ids.has(i.id) && !i.ownerApprovedOn);
       if (!fresh.length) return;
       setInvoices((prev) => prev.map((i) => (ids.has(i.id) && !i.ownerApprovedOn ? { ...i, ownerApprovedOn: today, ownerApprovedBy: profile.name } : i)));
@@ -896,7 +897,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
   );
 
   const resyncBill = useCallback((billId: string) => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
     setBills((prev) =>
       prev.map((b) =>
         b.id === billId
@@ -907,13 +908,13 @@ export function FasProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const markBillsPaid = useCallback((billIds: string[]) => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
     const ids = new Set(billIds);
     setBills((prev) => prev.map((b) => (ids.has(b.id) && !b.paidOn ? { ...b, paidOn: today } : b)));
   }, []);
 
   const approveBills = useCallback((billIds: string[]) => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
     const ids = new Set(billIds);
     setBills((prev) => prev.map((b) => (ids.has(b.id) && !b.approvedOn ? { ...b, approvedOn: today } : b)));
   }, []);

@@ -161,7 +161,7 @@ export type BillSchedule = {
   startDate: string;
   /** Time of day the run happens, HH:MM (24-hour, in the schedule's time zone). */
   time: string;
-  /** IANA time zone the schedule runs in (Pacific Time when absent). */
+  /** IANA time zone the schedule runs in (Central Time when absent). */
   timeZone?: string;
 };
 

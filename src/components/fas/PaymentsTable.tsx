@@ -38,7 +38,6 @@ export type PaymentLine = {
   payout: number;
 };
 
-const DUE_SOON_DAYS = 7;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /**
@@ -66,16 +65,16 @@ export function paymentLines(bills: Bill[], numberOf: (b: Bill) => string, payee
     );
 }
 
-type PaymentFilter = '' | 'unpaid' | 'overdue' | 'soon' | 'pending' | 'paid';
+/** Two filters: whether the bill is paid out (overdue is unpaid and past its due date), and whether it's approved. */
+type PayoutFilter = '' | 'paid' | 'unpaid' | 'overdue';
+type ApprovalFilter = '' | 'approved' | 'pending';
 
-const dueSoon = (l: PaymentLine) => l.state === 'due' && daysBetween(todayIso(), l.due) <= DUE_SOON_DAYS;
-const FILTERS: Record<Exclude<PaymentFilter, ''>, (l: PaymentLine) => boolean> = {
+const PAYOUT_FILTERS: Record<Exclude<PayoutFilter, ''>, (l: PaymentLine) => boolean> = {
+  paid: (l) => l.state === 'paid',
   unpaid: (l) => l.state !== 'paid',
   overdue: (l) => l.state === 'overdue',
-  soon: dueSoon,
-  pending: (l) => l.state === 'pending',
-  paid: (l) => l.state === 'paid',
 };
+const byApproval = (a: Exclude<ApprovalFilter, ''>) => (l: PaymentLine) => approvalOf(l.bill) === a;
 
 /** The tag with its small line underneath ("Overdue" / "56 days ago"). */
 function PaymentStatus({ line }: { line: PaymentLine }) {
@@ -124,23 +123,25 @@ export function PaymentsTable({
   noun?: [string, string];
 }) {
   // Every payment by default, most urgent first (overdue, then coming due, then paid).
-  const [filter, setFilter] = useState<PaymentFilter>('');
+  const [payout, setPayout] = useState<PayoutFilter>('');
+  const [approval, setApproval] = useState<ApprovalFilter>('');
   const [search, setSearch] = useState('');
   const all = useMemo(() => paymentLines(bills, numberOf, payeeOf, dueOf, includePending), [bills, numberOf, payeeOf, dueOf, includePending]);
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return all.filter((l) => (!filter || FILTERS[filter](l)) && (!q || `${l.billNo} ${l.payee}`.toLowerCase().includes(q)));
-  }, [all, filter, search]);
+    return all.filter((l) => (!payout || PAYOUT_FILTERS[payout](l)) && (!approval || byApproval(approval)(l)) && (!q || `${l.billNo} ${l.payee}`.toLowerCase().includes(q)));
+  }, [all, payout, approval, search]);
 
   const pinned: SheetColumn<PaymentLine>[] = [
-    { id: 'billDate', label: 'Bill date', width: 110, weight: 400, color: colors.ink700, value: (l) => formatDate(l.bill.billDate) },
+    { id: 'billDate', label: 'Bill date', width: 110, weight: 400, color: colors.ink600, value: (l) => formatDate(l.bill.billDate) },
     {
       id: 'bill',
       label: 'Bill #',
-      width: 140,
+      width: 170,
+      weight: 500,
       value: (l) => l.billNo,
       render: (l) => (
-        <CellLink color={colors.gray900} label={`View bill ${l.billNo}`} onClick={() => onOpen(l.bill.id)}>
+        <CellLink color={colors.ink} label={`View bill ${l.billNo}`} onClick={() => onOpen(l.bill.id)}>
           {l.billNo}
         </CellLink>
       ),
@@ -149,9 +150,9 @@ export function PaymentsTable({
   const columns: SheetColumn<PaymentLine>[] = [
     { id: 'payee', label: 'Payee', value: (l) => l.payee },
     { id: 'due', label: 'Due date', value: (l) => formatDate(l.due) },
-    { id: 'status', label: 'Payout status', value: (l) => `${l.label} · ${l.sub}`, render: (l) => <PaymentStatus line={l} /> },
-    { id: 'open', label: 'Open balance', money: true, value: (l) => l.open },
-    { id: 'payout', label: 'Payout', money: true, strong: true, value: (l) => l.payout },
+    { id: 'status', label: 'Payout status', info: 'Paid, due, overdue, or pending approval', value: (l) => `${l.label} · ${l.sub}`, render: (l) => <PaymentStatus line={l} /> },
+    { id: 'open', label: 'Open balance', info: 'Amount still to pay on this bill. $0 once it\'s paid.', money: true, value: (l) => l.open },
+    { id: 'payout', label: 'Payout', money: true, weight: 500, color: colors.ink, value: (l) => l.payout },
     // Off by default; shown from Customize.
     // The invoice as a pill, as on the Bills tab; a combined bill adds a "+N" pill listing the rest.
     ...(invoiceNumber
@@ -169,7 +170,7 @@ export function PaymentsTable({
               const first = invoiceNumber(ids[0]);
               return (
                 <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-                  <CellLink pill color={colors.gray900} label={`Open invoice ${first}`} onClick={() => onOpenInvoice?.(ids[0])}>
+                  <CellLink pill weight={400} color={colors.gray900} label={`Open invoice ${first}`} onClick={() => onOpenInvoice?.(ids[0])}>
                     {first}
                   </CellLink>
                   {others.length > 0 && (
@@ -178,7 +179,7 @@ export function PaymentsTable({
                         component="span"
                         className="row-pill"
                         aria-label={`${others.length} more invoices: ${others.join(', ')}`}
-                        sx={{ display: 'inline-flex', alignItems: 'center', height: 24, px: 1, borderRadius: '999px', bgcolor: colors.surface, color: colors.ink700, fontSize: 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
+                        sx={{ display: 'inline-flex', alignItems: 'center', height: 24, px: 1, borderRadius: '999px', bgcolor: colors.surface, color: colors.ink700, fontSize: 12, fontWeight: 400, fontVariantNumeric: 'tabular-nums' }}
                       >
                         +{others.length}
                       </Box>
@@ -193,7 +194,7 @@ export function PaymentsTable({
     ...(invoiceCompany ? [{ id: 'customer', label: 'Customer', defaultVisible: false, value: (l: PaymentLine) => [...new Set(billInvoiceIds(l.bill).map(invoiceCompany))].join(', ') }] : []),
     { id: 'amount', label: 'Amount', money: true, defaultVisible: false, value: (l) => round2(l.bill.gross) },
     { id: 'royalty', label: 'Royalty', money: true, defaultVisible: false, value: (l) => round2(l.bill.royalty) },
-    { id: 'terms', label: 'Terms', defaultVisible: false, value: (l) => { const d = daysBetween(l.bill.billDate, l.due); return d <= 0 ? 'Due on receipt' : `Net ${d}`; } },
+    { id: 'terms', label: 'Payout terms', defaultVisible: false, value: (l) => { const d = daysBetween(l.bill.billDate, l.due); return d <= 0 ? 'Due on receipt' : `Net ${d}`; } },
     { id: 'approvedOn', label: 'Approved on', defaultVisible: false, value: (l) => (l.bill.approvedOn ? formatDate(l.bill.approvedOn) : undefined) },
     {
       id: 'actions',
@@ -210,7 +211,12 @@ export function PaymentsTable({
     },
   ];
 
-  const count = (f: Exclude<PaymentFilter, ''>) => all.filter(FILTERS[f]).length;
+  // Each filter counts the bills the other one leaves, so the numbers always match the table.
+  const inApproval = all.filter((l) => !approval || byApproval(approval)(l));
+  const inPayout = all.filter((l) => !payout || PAYOUT_FILTERS[payout](l));
+  const payoutCount = (f: Exclude<PayoutFilter, ''>) => inApproval.filter(PAYOUT_FILTERS[f]).length;
+  const approvalCount = (a: Exclude<ApprovalFilter, ''>) => inPayout.filter(byApproval(a)).length;
+  const filtered = !!(payout || approval);
   return (
     <SheetTable
       rows={rows}
@@ -229,25 +235,35 @@ export function PaymentsTable({
         <>
           <SheetSearch value={search} onChange={setSearch} placeholder="Search bill or payee" width={280} />
           <PlainFilter
-            ariaLabel="Payments"
-            value={filter}
-            onChange={setFilter}
+            ariaLabel="Payout status"
+            value={payout}
+            onChange={setPayout}
             options={[
-              { value: '' as const, label: `All ${noun[1]}`, count: all.length },
-              { value: 'unpaid' as const, label: 'Unpaid', count: count('unpaid') },
-              { value: 'overdue' as const, label: 'Overdue', count: count('overdue') },
-              { value: 'soon' as const, label: `Due in ${DUE_SOON_DAYS} days`, count: count('soon') },
-              ...(includePending ? [{ value: 'pending' as const, label: 'Pending approval', count: count('pending') }] : []),
-              { value: 'paid' as const, label: 'Paid', count: count('paid') },
+              { value: '' as const, label: `All ${noun[1]}`, count: inApproval.length },
+              { value: 'paid' as const, label: 'Paid', count: payoutCount('paid') },
+              { value: 'unpaid' as const, label: 'Unpaid', count: payoutCount('unpaid') },
+              { value: 'overdue' as const, label: 'Overdue', count: payoutCount('overdue') },
             ]}
           />
+          {includePending && (
+            <PlainFilter
+              ariaLabel="Approval"
+              value={approval}
+              onChange={setApproval}
+              options={[
+                { value: '' as const, label: 'All approvals', count: inPayout.length },
+                { value: 'approved' as const, label: 'Approved', count: approvalCount('approved') },
+                { value: 'pending' as const, label: 'Pending approval', count: approvalCount('pending') },
+              ]}
+            />
+          )}
         </>
       }
       emptyText={
         search.trim() ? (
           <SheetEmpty icon={<SearchOffRounded />} title={`No results for "${search.trim()}"`} description="Check the bill number or payee and try again." action={{ label: 'Clear search', onClick: () => setSearch('') }} />
-        ) : filter ? (
-          <SheetEmpty icon={<FilterListOffRounded />} title={`No ${noun[1]} match this filter`} description={`Try a different filter, or show every ${noun[0]}.`} action={{ label: 'Show all', onClick: () => setFilter('') }} />
+        ) : filtered ? (
+          <SheetEmpty icon={<FilterListOffRounded />} title={`No ${noun[1]} match these filters`} description={`Try a different filter, or show every ${noun[0]}.`} action={{ label: 'Show all', onClick: () => { setPayout(''); setApproval(''); } }} />
         ) : (
           <SheetEmpty icon={<RequestQuoteOutlined />} title={includePending ? 'No bills yet' : 'No payments yet'} description={includePending ? '' : "Bills show here once they're approved."} />
         )

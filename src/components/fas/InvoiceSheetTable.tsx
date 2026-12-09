@@ -210,13 +210,12 @@ export function InvoiceSheetTable({
           r.planned > r.bills ? (
             <Box component="span">
               {r.bills}
-              <Box component="span" sx={{ color: colors.ink500 }}>{`/${r.planned}`}</Box>
+              <Box component="span" sx={{ color: colors.ink600 }}>{`/${r.planned}`}</Box>
             </Box>
           ) : (
-            r.bills || <Box component="span" sx={{ color: colors.ink500 }}>0</Box>
+            r.bills || <Box component="span" sx={{ color: colors.ink600 }}>0</Box>
           ),
       },
-      { id: 'docs', label: 'Documents', defaultVisible: false, value: (r) => 1 + r.bills },
       !layoutE && { id: 'period', label: 'Period', value: (r) => periodLabel(r.inv.invoiceDate) },
       !layoutE && { id: 'week', label: 'Week ending', value: (r) => weekEnding(r.inv.invoiceDate) },
       { id: 'customer', label: 'Customer', value: (r) => r.customer },
@@ -242,7 +241,7 @@ export function InvoiceSheetTable({
           }
         : { id: 'payment', label: 'Payment status', value: (r) => (r.inv.paidStatus === 'paid' ? 'Paid' : 'Unpaid'), render: (r) => chip(r.inv.paidStatus === 'paid' ? { label: 'Paid', tone: 'success' } : { label: 'Unpaid', tone: 'warning' }) },
       // Layout E: the franchise amount reads at regular weight (the total row stays bold).
-      { id: 'share', label: 'Payout', money: true, strong: true, ...(layoutE && { weight: 400 }), value: (r) => r.split.payable },
+      { id: 'share', label: 'Payout', money: true, strong: true, value: (r) => r.split.payable },
       has('royaltyPct') && { id: 'royalty', ...(layoutE ? rateColE('Royalty', pcts('royaltyPct')) : { label: rl('Royalty', pcts('royaltyPct')) }), money: true, value: (r) => r.split.royalty },
       // Layout E keeps the fee columns available in Customize, but shows Territory by default only when the franchise charges it.
       layoutE
@@ -257,7 +256,6 @@ export function InvoiceSheetTable({
       },
       { id: 'billing', label: 'Billing status', value: (r) => billingMeta[r.billing].label, render: (r) => chip(billingMeta[r.billing]) },
       { id: 'due', label: 'Due date', defaultVisible: false, value: (r) => formatDate(r.inv.dueDate) },
-      { id: 'territoryName', label: 'Territory name', defaultVisible: false, value: (r) => r.inv.territory },
       // Layout E: view (opens the invoice) and approve (bills a paid, unbilled invoice), like QuickBooks' View/Edit · Approve.
       layoutE && {
         id: 'actions',
@@ -306,7 +304,7 @@ export function InvoiceSheetTable({
       value: (r) => shownNumber(r.inv.number),
       render: (r) => (
         // Layout E: the invoice number as a pill, like the invoice references in the Bills table.
-        <CellLink pill={layoutE} {...(layoutE && { color: colors.gray900 })} label={`Open invoice ${shownNumber(r.inv.number)}`} onClick={() => onRowClick(r.inv.id)}>
+        <CellLink pill={layoutE} {...(layoutE && { color: colors.gray900, weight: 400 })} label={`Open invoice ${shownNumber(r.inv.number)}`} onClick={() => onRowClick(r.inv.id)}>
           {shownNumber(r.inv.number)}
         </CellLink>
       ),
