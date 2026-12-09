@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { polish } from '../../theme/polish';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Drawer from '@mui/material/Drawer';
@@ -63,13 +64,13 @@ const headSx = {
   fontWeight: 500,
   fontSize: 12,
   py: 1,
-  px: 1.25,
+  px: polish.cellPx,
   borderBottom: `1px solid ${colors.line}`,
   whiteSpace: 'nowrap' as const,
 };
 const cellSx = {
   py: 1.1,
-  px: 1.25,
+  px: polish.cellPx,
   fontSize: 13,
   borderBottom: `1px solid ${colors.line}`,
   whiteSpace: 'nowrap' as const,

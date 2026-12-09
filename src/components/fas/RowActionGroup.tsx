@@ -1,4 +1,8 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import IconButton from '@mui/material/IconButton';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
+import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Tooltip from '@mui/material/Tooltip';
@@ -75,4 +79,52 @@ export function RowIcon(props: ActionProps) {
 /** A worded action (Approve) in the same group. */
 export function RowTextAction(props: ActionProps) {
   return <RowAction {...props} text />;
+}
+
+export type RowMenuItem = { label: string; icon: ReactNode; onClick: () => void };
+
+/** Row actions folded into one ⋮ button: a small menu of the actions this row allows. */
+export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  if (!items.length) return null;
+  return (
+    <>
+      <IconButton
+        size="small"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={!!anchor}
+        onClick={(e) => {
+          e.stopPropagation();
+          setAnchor(e.currentTarget);
+        }}
+        sx={{ width: 28, height: 28, color: colors.ink700, '& svg': { fontSize: 18 }, '&:hover': { color: colors.ink, bgcolor: colors.surface } }}
+      >
+        <MoreVertRounded />
+      </IconButton>
+      <Menu
+        anchorEl={anchor}
+        open={!!anchor}
+        onClose={() => setAnchor(null)}
+        onClick={(e) => e.stopPropagation()}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{ paper: { sx: { minWidth: 160 } } }}
+      >
+        {items.map((it) => (
+          <MenuItem
+            key={it.label}
+            onClick={() => {
+              setAnchor(null);
+              it.onClick();
+            }}
+            sx={{ fontSize: 14, gap: 1.25, '& svg': { fontSize: 18, color: colors.ink600 } }}
+          >
+            {it.icon}
+            {it.label}
+          </MenuItem>
+        ))}
+      </Menu>
+    </>
+  );
 }

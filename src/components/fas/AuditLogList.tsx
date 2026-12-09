@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { tableCellSx, tableHeadSx, tableRowHoverSx } from './tableStyles';
 import { APP_TIME_ZONE } from '../../utils/period';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -33,8 +34,9 @@ const COLUMNS: { key: string; label: string; value: (e: AuditEntry) => string }[
   { key: 'at', label: 'Date', value: (e) => when(e.at) },
 ];
 
-const th = { py: 1.5, px: 2, fontSize: 13, fontWeight: 500, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
-const td = { py: 1.75, px: 2, fontSize: 14, color: colors.ink600, borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
+// The shared table properties (tableStyles), as on the Invoices and Bills tables.
+const th = tableHeadSx;
+const td = { ...tableCellSx, color: colors.ink600 };
 
 /** Just the franchise: older entries carried its location too ("FG0002 / Houston, TX"). */
 const franchiseOnly = (scope: string) => scope.split(' / ')[0];
@@ -123,13 +125,13 @@ export function AuditLogList({ entries }: { entries: AuditEntry[] }) {
           </thead>
           <tbody>
             {shown.map((e) => (
-              <tr key={e.id}>
+              <Box component="tr" key={e.id} sx={tableRowHoverSx}>
                 {COLUMNS.map((c, i) => (
                   <Box component="td" key={c.key} sx={{ ...td, ...(i === 0 && { color: colors.ink, fontWeight: 500 }) }}>
                     {c.value(e)}
                   </Box>
                 ))}
-              </tr>
+              </Box>
             ))}
             {!shown.length && (
               <tr>

@@ -20,7 +20,7 @@ import FilterListOffRounded from '@mui/icons-material/FilterListOffRounded';
 import RequestQuoteOutlined from '@mui/icons-material/RequestQuoteOutlined';
 import { SheetTable, type SheetColumn, type SheetExport } from './SheetTable';
 import { CellLink } from './CellLink';
-import { RowActionGroup, RowIcon } from './RowActionGroup';
+import { RowMenu, type RowMenuItem } from './RowActionGroup';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
@@ -64,8 +64,6 @@ type Line = {
 
 type BillType = 'installment' | 'combined' | 'single';
 type View = 'bill' | 'invoice';
-const TYPE_LABEL: Record<BillType, string> = { installment: 'Split bills', combined: 'Combined', single: 'Single' };
-const TYPE_LABEL_E: Record<BillType, string> = { installment: 'Split', combined: 'Combined', single: 'Single' };
 
 type Props = {
   bills: Bill[];
@@ -194,7 +192,6 @@ export function BillSheetTable({
 }: Props) {
   const polished = usePolish();
   const payoutMeta = layoutE ? PAYOUT_META_E : PAYOUT_META;
-  const typeLabels = layoutE ? TYPE_LABEL_E : TYPE_LABEL;
   const numberOf = useCallback(
     (b: Bill) => (billNumberOf ? billNumberOf(b) : billNumber(b, invoiceNumber, 'compact')),
     [billNumberOf, invoiceNumber],
@@ -428,7 +425,8 @@ export function BillSheetTable({
       },
       {
         id: 'approve',
-        label: 'Action',
+        label: 'Actions',
+        ...(layoutE && { hideLabel: true, pinRight: true }),
         width: 110,
         value: (l) => (l.bill.approvedOn ? 'Approved' : 'Not approved'),
         // One tick per bill: a combined bill's later lines (by bill) stay blank.
@@ -438,24 +436,11 @@ export function BillSheetTable({
           // Layout E: [✓ approve | ✎ edit] while pending; once approved the tick becomes 👁 view.
           if (layoutE) {
             const pending = approvalOf(l.bill) === 'pending';
-            return (
-              <RowActionGroup label={`Actions for bill ${l.billNo}`}>
-                {pending && onApprove ? (
-                  <RowIcon label={`Approve bill ${l.billNo}`} hoverColor={colors.greenText} hoverBg={colors.greenTextSoft} onClick={() => onApprove(l.bill.id)}>
-                    <CheckRounded />
-                  </RowIcon>
-                ) : (
-                  <RowIcon label={`View bill ${l.billNo}`} hoverColor={colors.ink} hoverBg={colors.paper} onClick={() => onRowClick(l.bill.id)}>
-                    <VisibilityOutlined />
-                  </RowIcon>
-                )}
-                {onEdit && (
-                  <RowIcon label={`Edit bill ${l.billNo}`} hoverColor={colors.ink} hoverBg={colors.paper} onClick={() => onEdit(l.bill.id)}>
-                    <EditOutlined />
-                  </RowIcon>
-                )}
-              </RowActionGroup>
-            );
+            const items: RowMenuItem[] = [];
+            if (pending && onApprove) items.push({ label: 'Approve', icon: <CheckRounded />, onClick: () => onApprove(l.bill.id) });
+            items.push({ label: 'View bill', icon: <VisibilityOutlined />, onClick: () => onRowClick(l.bill.id) });
+            if (onEdit && pending) items.push({ label: 'Edit bill', icon: <EditOutlined />, onClick: () => onEdit(l.bill.id) });
+            return <RowMenu label={`Actions for bill ${l.billNo}`} items={items} />;
           }
           // Layout D: a bill already paid to the franchise is past approval, so it gets no Approve button.
           if (polished && !done && l.bill.paidOn)
@@ -550,16 +535,11 @@ export function BillSheetTable({
         { id: 'payable', label: 'Payout', money: true, strong: true, value: (l) => l.payment },
         {
           id: 'approve',
-          label: 'Action',
-          width: 80,
+          label: 'Actions',
+          hideLabel: true,
+          pinRight: true,
           value: () => '',
-          render: (l) => (
-            <RowActionGroup label={`Actions for bill ${l.billNo}`}>
-              <RowIcon label={`View bill ${l.billNo}`} hoverColor={colors.ink} hoverBg={colors.paper} onClick={() => onRowClick(l.bill.id)}>
-                <VisibilityOutlined />
-              </RowIcon>
-            </RowActionGroup>
-          ),
+          render: (l) => <RowMenu label={`Actions for bill ${l.billNo}`} items={[{ label: 'View bill', icon: <VisibilityOutlined />, onClick: () => onRowClick(l.bill.id) }]} />,
         },
       ];
       return pay.filter((c): c is SheetColumn<Line> => !!c);
@@ -588,7 +568,7 @@ export function BillSheetTable({
   const billDateCol: SheetColumn<Line> = {
     id: 'date',
     label: 'Bill date',
-    width: 110,
+    width: 98,
     sortDir: dateDir,
     onSort: flipDate,
     // Layout E: regular weight in the secondary grey, like the invoices table's date and the other columns.
@@ -601,7 +581,7 @@ export function BillSheetTable({
   const billCol: SheetColumn<Line> = {
     id: 'bill',
     label: 'Bill #',
-    width: 170,
+    width: 126,
     strong: true,
     value: (l) => l.billNo,
     // By bill, a bill's later lines leave the number blank: it shows once, on the group's first line.
@@ -616,7 +596,7 @@ export function BillSheetTable({
   const invoiceCol: SheetColumn<Line> = {
     id: 'invoiceKey',
     label: 'Invoice #',
-    width: 150,
+    width: 136,
     weight: 500,
     color: colors.gray900,
     value: (l) => l.invoiceNo,
@@ -630,7 +610,7 @@ export function BillSheetTable({
       ),
   };
   // The grouping key leads the frozen columns.
-  const pinned: SheetColumn<Line>[] = view === 'bill' ? [billDateCol, billCol] : [invoiceCol, billCol];
+  const pinned: SheetColumn<Line>[] = view === 'bill' ? [billCol, billDateCol] : [invoiceCol, billCol];
 
   const paidCount = lines.filter((l) => l.bill.paidOn).length;
 
@@ -720,7 +700,7 @@ export function BillSheetTable({
       filters={
         <>
           {!layoutE && groupBy}
-          <SheetSearch value={search} onChange={setSearch} placeholder={paymentView === 'consolidated' ? 'Search bill or franchise' : paymentView ? 'Search bill' : 'Search bill, invoice or customer'} width={320} />
+          <SheetSearch value={search} onChange={setSearch} placeholder={paymentView === 'consolidated' ? 'Search bill or franchise' : paymentView ? 'Search bill' : 'Search bill, invoice or customer'} />
           <PlainFilter
             ariaLabel="Payout"
             value={payout}

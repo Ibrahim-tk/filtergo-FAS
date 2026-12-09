@@ -1665,9 +1665,10 @@ function FasWorkspace() {
             if (!editBill) return;
             updateBill(input);
             setEditBillId(null);
-            // Back to the edited bill: its panel when Edit was opened there, else its row in the table.
-            if (editFromPanel) setDrawerBillId(editBill.id);
-            else flashBills([editBill.id]);
+            // Back to the edited bill: its side panel opens, and its row in the table glows once.
+            setDrawerInvoiceId(null);
+            setDrawerBillId(editBill.id);
+            flashBills([editBill.id]);
             notify(`Bill ${input.number || qboNumberOf(editBill)} updated`);
           }}
         />

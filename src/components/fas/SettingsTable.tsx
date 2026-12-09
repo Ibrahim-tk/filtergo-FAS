@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
+import { polish } from '../../theme/polish';
 import Box from '@mui/material/Box';
 import { colors } from '../../theme/tokens';
 
 export type SettingsTableRow = { key: string; label: ReactNode; description: ReactNode; control: ReactNode };
 
-const th = { py: 1.25, px: 1.5, fontSize: 13, fontWeight: 500, color: colors.ink600, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
-const td = { py: 1, px: 1.5, borderBottom: `1px solid ${colors.line}`, verticalAlign: 'middle' } as const;
+const th = { py: 1.25, px: polish.cellPx, fontSize: 13, fontWeight: 500, color: colors.ink600, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
+const td = { py: 1, px: polish.cellPx, borderBottom: `1px solid ${colors.line}`, verticalAlign: 'middle' } as const;
 
 /** Settings as a table: each setting's name, what it does, and its field on the right. */
 export function SettingsTable({ rows, nameLabel = 'Setting', valueLabel = 'Value' }: { rows: SettingsTableRow[]; nameLabel?: string; valueLabel?: string }) {

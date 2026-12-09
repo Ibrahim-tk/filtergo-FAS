@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { APP_TIME_ZONE } from '../utils/period';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -19,6 +19,7 @@ import { LineItemsPreset } from '../components/fas/LineItemsPreset';
 import { EDITABLE_ROLE_IDS, PermissionMatrix, ROLES, RolesNav } from '../components/fas/RolePermissions';
 import { TERMS_OPTIONS, accountOptions, billDueLabelFor, franchiseChart, ownVendor, vendorName, vendorOptions, type QboAccount } from '../utils/qboBill';
 import { FranchiseConfigDrawer, type OverrideDraft } from '../components/fas/FranchiseConfigDrawer';
+import { ConfirmDialog } from '../components/fas/ConfirmDialog';
 import { FORM_FIELD_SX, READONLY_FIELD_SX, franchiseShare } from '../components/fas/formField';
 import { useFas } from '../state/fasStore';
 import { useRole } from '../state/auth';
@@ -348,6 +349,17 @@ export default function SettingsPage() {
           }
         : null;
 
+  // Switching tab or section with unsaved changes asks first; reloading or closing the page warns too.
+  const [pendingNav, setPendingNav] = useState<null | (() => void)>(null);
+  const guard = (go: () => void) => (saveBar ? setPendingNav(() => go) : go());
+  const hasUnsaved = !!saveBar;
+  useEffect(() => {
+    if (!hasUnsaved) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [hasUnsaved]);
+
   const { busy, run } = useBusy();
   // While it slides away there's nothing left to save, so its buttons do nothing.
   const shownBar = saveBar ?? { onReset: () => undefined, onSave: () => undefined, saveDisabled: false };
@@ -358,10 +370,12 @@ export default function SettingsPage() {
         <Box sx={{ px: { xs: 2, md: 4 }, borderBottom: `1px solid ${colors.line}`, flexShrink: 0, bgcolor: colors.paper }}>
           <Tabs
             value={tabIndex}
-            onChange={(_, v: number) => {
-              setTab(v);
-              setSection(nav[v].items[0].key);
-            }}
+            onChange={(_, v: number) =>
+              guard(() => {
+                setTab(v);
+                setSection(nav[v].items[0].key);
+              })
+            }
             variant="scrollable"
             scrollButtons={false}
             sx={tabsSx}
@@ -413,7 +427,7 @@ export default function SettingsPage() {
                     key={item.key}
                     component="button"
                     type="button"
-                    onClick={() => setSection(item.key)}
+                    onClick={() => item.key !== activeItem.key && guard(() => setSection(item.key))}
                     aria-current={active ? 'page' : undefined}
                     sx={{
                       all: 'unset',
@@ -704,6 +718,18 @@ export default function SettingsPage() {
         </Collapse>
       </WorkspaceShell>
 
+      <ConfirmDialog
+        open={!!pendingNav}
+        title="Discard changes?"
+        confirmLabel="Discard"
+        cancelLabel="Keep editing"
+        destructive
+        onClose={() => setPendingNav(null)}
+        onConfirm={() => {
+          saveBar?.onReset();
+          pendingNav?.();
+        }}
+      />
       <FranchiseConfigDrawer
         draft={drawer}
         onChange={setDrawer}

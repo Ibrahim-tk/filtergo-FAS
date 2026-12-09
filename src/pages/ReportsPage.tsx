@@ -34,7 +34,8 @@ type Row = {
   royalty: number;
   paid: number;
   outstanding: number;
-  synced: number;
+  /** Bills paid out to the franchise. */
+  paidCount: number;
   health: Health;
 };
 
@@ -82,9 +83,10 @@ export default function ReportsPage() {
           bills: frBills.length,
           billed: frBills.reduce((s, b) => s + b.gross, 0),
           royalty: frBills.reduce((s, b) => s + b.royalty, 0),
-          paid: synced.reduce((s, b) => s + b.amount, 0),
-          outstanding: frBills.filter((b) => b.status !== 'synced').reduce((s, b) => s + b.amount, 0),
-          synced: synced.length,
+          // Paid and outstanding follow payment to the franchise (paidOn), as on the FAS page.
+          paid: frBills.filter((b) => b.paidOn).reduce((s, b) => s + b.amount, 0),
+          outstanding: frBills.filter((b) => !b.paidOn).reduce((s, b) => s + b.amount, 0),
+          paidCount: frBills.filter((b) => b.paidOn).length,
           health,
         };
       }),
@@ -112,9 +114,9 @@ export default function ReportsPage() {
           paid: t.paid + r.paid,
           outstanding: t.outstanding + r.outstanding,
           bills: t.bills + r.bills,
-          synced: t.synced + r.synced,
+          paidCount: t.paidCount + r.paidCount,
         }),
-        { billed: 0, royalty: 0, paid: 0, outstanding: 0, bills: 0, synced: 0 },
+        { billed: 0, royalty: 0, paid: 0, outstanding: 0, bills: 0, paidCount: 0 },
       ),
     [rows],
   );
@@ -228,16 +230,16 @@ export default function ReportsPage() {
                 caption="royalty"
               />
               <Kpi
-                hint="Synced payable"
+                hint="Paid to franchises"
                 status="Bills paid"
                 value={formatMoney(totals.paid)}
-                caption={`${totals.synced}/${totals.bills} bills synced`}
+                caption={`${totals.paidCount}/${totals.bills} bills paid`}
               />
               <Kpi
-                hint="Unsynced payable"
+                hint="Not paid to franchises"
                 status="Outstanding"
                 value={formatMoney(totals.outstanding)}
-                caption="pending or failed"
+                caption="unpaid bills"
                 dot={totals.outstanding ? colors.red : undefined}
               />
             </Box>
@@ -321,8 +323,8 @@ export default function ReportsPage() {
               >
                 <Kpi status="Total billed" value={formatMoney(openRow.billed)} caption={`${openRow.bills} bills`} />
                 <Kpi status="Royalty collected" value={formatMoney(openRow.royalty)} caption="royalty" />
-                <Kpi status="Bills paid" value={formatMoney(openRow.paid)} caption="payable synced" />
-                <Kpi status="Outstanding" value={formatMoney(openRow.outstanding)} caption="pending or failed" />
+                <Kpi status="Bills paid" value={formatMoney(openRow.paid)} caption={`${openRow.paidCount}/${openRow.bills} bills paid`} />
+                <Kpi status="Outstanding" value={formatMoney(openRow.outstanding)} caption="unpaid bills" />
               </Box>
             </Box>
 

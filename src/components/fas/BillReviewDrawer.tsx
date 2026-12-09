@@ -1,11 +1,11 @@
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { polish } from '../../theme/polish';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import Popover from '@mui/material/Popover';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import MoreHorizRounded from '@mui/icons-material/MoreHorizRounded';
 import EditOutlined from '@mui/icons-material/EditOutlined';
-import RemoveCircleOutlineRounded from '@mui/icons-material/RemoveCircleOutlineRounded';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import AddRounded from '@mui/icons-material/AddRounded';
 import TextField from '@mui/material/TextField';
@@ -42,6 +42,7 @@ import { FORM_FIELD_SX } from './formField';
 import { FittedPages, InvoiceDocument, PdfLoader } from './InvoiceDocument';
 import { APPROVAL_META_E, PAYOUT_META, PAYOUT_META_E, approvalOf, daysBetween, paymentStatusOf } from './sheetFormat';
 import { useRole } from '../../state/auth';
+import { ConfirmDialog } from './ConfirmDialog';
 import { todayIso } from '../../utils/period';
 import {
   ACCOUNTS,
@@ -421,14 +422,9 @@ function InvoicePills({ invoices, onOpen }: { invoices: Invoice[]; onOpen?: (inv
   );
 }
 
-/** Layout B's one bill status: Pending, Approved or Paid (Overdue for the accountant when an approved bill is past due). */
-function singleBillStatus(bill: Bill, franchise: Franchise | undefined, payments: boolean) {
+/** Layout B's one bill status, the same for every role: Pending, Approved or Paid. */
+function singleBillStatus(bill: Bill) {
   if (bill.paidOn) return { label: 'Paid', tone: 'success' as const, hint: `Paid ${formatDate(bill.paidOn)}` };
-  const due = billDueDate(bill, franchise);
-  if (payments && paymentStatusOf(bill, due, todayIso()) === 'overdue') {
-    const days = daysBetween(due, todayIso());
-    return { label: 'Overdue', tone: 'error' as const, hint: `Approved, overdue ${days} ${days === 1 ? 'day' : 'days'}` };
-  }
   if (approvalOf(bill) === 'approved') return { label: 'Approved', tone: 'info' as const, hint: 'Approved, not paid' };
   return { label: 'Pending', tone: 'warning' as const, hint: 'Needs approval' };
 }
@@ -727,8 +723,8 @@ function BillCardsB({
 
   // Type scale: 12px grey for section and field labels, 13–14px ink for values, 16px+ for the vendor and totals.
   const num = { fontVariantNumeric: 'tabular-nums', textAlign: 'right', whiteSpace: 'nowrap' } as const;
-  const th = { py: 1, px: 1, fontSize: 12, fontWeight: 600, color: colors.ink600, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
-  const td = { py: 1, px: 1, fontSize: 13, lineHeight: '20px', color: colors.ink, verticalAlign: 'top' } as const;
+  const th = { py: 1, px: polish.cellPx, fontSize: 12, fontWeight: 600, color: colors.ink600, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
+  const td = { py: 1, px: polish.cellPx, fontSize: 13, lineHeight: '20px', color: colors.ink, verticalAlign: 'top' } as const;
   const sumRow = (label: string, value: string, opts: { strong?: boolean; big?: boolean; tag?: string } = {}) => (
     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 2, px: opts.big ? 0 : 1.5, py: opts.big ? 1.25 : 0.9 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, alignSelf: 'center' }}>
@@ -1102,8 +1098,8 @@ function BillLinesTableA({
 }) {
   const { groups } = useBillLines(bill, invoices, franchise);
 
-  const th = { py: 1.25, px: 1, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
-  const td = { py: 1.25, px: 1, fontSize: 13, lineHeight: '20px', color: colors.ink600, verticalAlign: 'middle' } as const;
+  const th = { py: 1.25, px: polish.cellPx, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
+  const td = { py: 1.25, px: polish.cellPx, fontSize: 13, lineHeight: '20px', color: colors.ink600, verticalAlign: 'middle' } as const;
   const num = { ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const;
 
   return (
@@ -1208,8 +1204,8 @@ function BillLinesTableB({
 }) {
   const { groups } = useBillLines(bill, invoices, franchise);
 
-  const th = { py: 1.25, px: 1, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
-  const td = { py: 0.75, px: 1, fontSize: 13, lineHeight: '20px', color: colors.ink600, verticalAlign: 'middle' } as const;
+  const th = { py: 1.25, px: polish.cellPx, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
+  const td = { py: 0.75, px: polish.cellPx, fontSize: 13, lineHeight: '20px', color: colors.ink600, verticalAlign: 'middle' } as const;
   const num = { textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const;
   /** The column line after Invoices, and the room it leaves before Category. */
   const rule = { borderRight: `1px solid ${colors.line}` } as const;
@@ -1353,7 +1349,6 @@ export function BillReviewDrawer({
   const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null);
   const [showCredits] = useState(false);
   const isOpen = !!bill;
-  const accountantRole = useRole() === 'accountant';
   /** ‹ / › step: the next bill's content slides in from the side it came from. */
   const [stepDir, setStepDir] = useState<1 | -1>(1);
   const goPrev = onPrev && (() => {
@@ -1372,7 +1367,9 @@ export function BillReviewDrawer({
   const polished = usePolish();
   /** Layout B: the status by the title, Prev / Next at the bottom left. */
   const layoutB = layoutE && detailsLayout === 'b' && !!bill;
-  const statusB = bill ? singleBillStatus(bill, franchise, accountantRole) : null;
+  const statusB = bill ? singleBillStatus(bill) : null;
+  /** Approved or paid bills are in QuickBooks' payment run, so only pending, unpaid bills can be deleted. */
+  const deletable = !!bill && approvalOf(bill) === 'pending' && !bill.paidOn;
   const paidOutNoApproval =polished && !!bill && !bill.approvedOn && !!bill.paidOn;
   useEffect(() => {
     if (!isOpen) setDocOpen(false);
@@ -1603,7 +1600,7 @@ export function BillReviewDrawer({
               // Always the third column, so ⋯ and ✕ stay at the right edge even when the view switch is hidden.
               <Box sx={{ gridColumn: 3, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.5 }}>
                 {/* Bill actions: Edit (pending bills only), show or hide the offset (minus) lines, Delete. */}
-                {((onEdit && approvalOf(bill) === 'pending') || onDelete) && (
+                {((onEdit && approvalOf(bill) === 'pending') || (onDelete && deletable)) && (
                 <Tooltip title="Bill actions">
                   <IconButton
                     onClick={(e) => setActionsAnchor(e.currentTarget)}
@@ -1639,7 +1636,7 @@ export function BillReviewDrawer({
                       Edit bill
                     </MenuItem>
                   )}
-                  {onDelete && (
+                  {onDelete && deletable && (
                   <MenuItem
                     onClick={() => {
                       setActionsAnchor(null);
@@ -2000,21 +1997,39 @@ type EditBillPanelProps = {
  * change here. When the lines stop adding up to the invoices' payout, the bill total turns red with a reason.
  */
 export function EditBillPanel(props: EditBillPanelProps) {
+  // Closing with unsaved changes (✕, Cancel, Esc or the backdrop) asks first.
+  const [dirty, setDirty] = useState(false);
+  const [askDiscard, setAskDiscard] = useState(false);
+  const requestClose = () => (dirty ? setAskDiscard(true) : props.onClose());
   return (
+    <>
     <Drawer
       anchor="right"
       open={props.open && !!props.bill}
-      onClose={props.onClose}
+      onClose={requestClose}
       slotProps={{ backdrop: { sx: { backgroundColor: 'rgba(38, 37, 39, 0.28)' } } }}
       PaperProps={{ sx: { width: { xs: '100%', md: DETAILS_W }, maxWidth: '100%', boxShadow: '-8px 0 24px rgba(16, 24, 40, 0.08)' } }}
     >
       {/* Mounted only while open, so each opening starts from the saved bill. */}
-      {props.open && props.bill && <EditBillForm {...props} bill={props.bill} />}
+      {props.open && props.bill && <EditBillForm {...props} bill={props.bill} onClose={requestClose} onDirtyChange={setDirty} />}
     </Drawer>
+    <ConfirmDialog
+      open={askDiscard}
+      title="Discard changes?"
+      confirmLabel="Discard"
+      cancelLabel="Keep editing"
+      destructive
+      onClose={() => setAskDiscard(false)}
+      onConfirm={() => {
+        setDirty(false);
+        props.onClose();
+      }}
+    />
+    </>
   );
 }
 
-function EditBillForm({ bill, displayId, franchise, franchiseName, companyName, getInvoice, onClose, onSave }: EditBillPanelProps & { bill: Bill }) {
+function EditBillForm({ bill, displayId, franchise, franchiseName, companyName, getInvoice, onClose, onSave, onDirtyChange }: EditBillPanelProps & { bill: Bill; onDirtyChange: (dirty: boolean) => void }) {
   const f = franchise ?? { id: bill.franchiseId, name: franchiseName(bill.franchiseId), territory: '' };
   const invoices = useMemo(() => billInvoiceIds(bill).map(getInvoice).filter((i): i is Invoice => !!i), [bill, getInvoice]);
   // Every account line of the bill, offsets (minus lines) included; only the plus lines are listed, like view C.
@@ -2055,6 +2070,7 @@ function EditBillForm({ bill, displayId, franchise, franchiseName, companyName, 
     billDate !== bill.billDate ||
     terms !== (bill.qbo?.termsDays ?? termsDays(franchise)) ||
     JSON.stringify(lines.map(({ id: _id, ...l }) => l)) !== JSON.stringify(initialLinesKey(bill, invoices, f));
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
   // Undo history: a snapshot before every change. Typing in one field counts as a single step (coalesced by key).
   type Snapshot = { lines: QboBillLine[]; addedIds: Set<string>; billDate: string; terms: number; billNo: string; dueDate: string };
@@ -2189,8 +2205,8 @@ function EditBillForm({ bill, displayId, franchise, franchiseName, companyName, 
 
   const shownCount = lines.filter((l) => !hidden(l)).length;
 
-  const th = { py: 1.25, px: 1, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
-  const td = { py: 1.25, px: 1, fontSize: 13, lineHeight: '20px', color: colors.ink600, verticalAlign: 'middle' } as const;
+  const th = { py: 1.25, px: polish.cellPx, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
+  const td = { py: 1.25, px: polish.cellPx, fontSize: 13, lineHeight: '20px', color: colors.ink600, verticalAlign: 'middle' } as const;
   const num = { ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const;
   /** The column line after Invoices, and the room it leaves before Category (as in the bill panel's table). */
   const colRule = { borderRight: `1px solid ${colors.line}` } as const;
@@ -2295,28 +2311,36 @@ function EditBillForm({ bill, displayId, franchise, franchiseName, companyName, 
             >
               <Box component="form" onSubmit={(e) => { e.preventDefault(); addItem(); }} sx={{ display: 'grid', gap: 1.5 }}>
                 <Typography sx={{ fontSize: 14, fontWeight: 600, color: colors.ink }}>Add item to every invoice</Typography>
-                <TextField
-                  autoFocus
-                  size="small"
-                  label="Description"
-                  value={itemDraft.description}
-                  onChange={(e) => setItemDraft((d) => ({ ...d, description: e.target.value }))}
-                  sx={FORM_FIELD_SX}
-                />
+                {/* One label style for all three fields: 14/500 grey above the field, 6px gap. */}
                 <Box>
-                  <Typography sx={{ fontSize: 12, fontWeight: 500, color: colors.ink600, mb: 0.5 }}>Account</Typography>
+                  <Typography component="label" sx={{ display: 'block', fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600, mb: 0.75 }}>Description</Typography>
+                  <TextField
+                    autoFocus
+                    fullWidth
+                    size="small"
+                    value={itemDraft.description}
+                    onChange={(e) => setItemDraft((d) => ({ ...d, description: e.target.value }))}
+                    slotProps={{ htmlInput: { 'aria-label': 'Description' } }}
+                    sx={FORM_FIELD_SX}
+                  />
+                </Box>
+                <Box>
+                  <Typography component="label" sx={{ display: 'block', fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600, mb: 0.75 }}>Account</Typography>
                   <AccountSelect value={itemDraft.account} onChange={(account) => setItemDraft((d) => ({ ...d, account }))} options={accountOptions(f)} ariaLabel="Account" sx={FORM_FIELD_SX} />
                 </Box>
-                <TextField
-                  size="small"
-                  type="number"
-                  label="% of each invoice"
-                  value={itemDraft.pct || ''}
-                  placeholder="0"
-                  onChange={(e) => setItemDraft((d) => ({ ...d, pct: Math.min(100, Math.max(0, Number(e.target.value) || 0)) }))}
-                  slotProps={{ htmlInput: { step: 'any', min: 0, max: 100, 'aria-label': 'Percent of each invoice' }, input: { endAdornment: <Typography sx={{ fontSize: 13, color: colors.ink600 }}>%</Typography> } }}
-                  sx={FORM_FIELD_SX}
-                />
+                <Box>
+                  <Typography component="label" sx={{ display: 'block', fontSize: 14, fontWeight: 500, lineHeight: '20px', color: colors.ink600, mb: 0.75 }}>% of each invoice</Typography>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    type="number"
+                    value={itemDraft.pct || ''}
+                    placeholder="0"
+                    onChange={(e) => setItemDraft((d) => ({ ...d, pct: Math.min(100, Math.max(0, Number(e.target.value) || 0)) }))}
+                    slotProps={{ htmlInput: { step: 'any', min: 0, max: 100, 'aria-label': 'Percent of each invoice' }, input: { endAdornment: <Typography sx={{ fontSize: 13, color: colors.ink600 }}>%</Typography> } }}
+                    sx={FORM_FIELD_SX}
+                  />
+                </Box>
                 <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 0.5 }}>
                   <Button variant="outlined" onClick={() => setItemAnchor(null)} sx={{ ...OUTLINE_BTN_SX, height: 34 }}>
                     Cancel

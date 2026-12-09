@@ -1,8 +1,8 @@
 import { StatusChip } from '../ui/StatusChip';
+import { tableCellSx, tableHeadSx } from './tableStyles';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
-import ArrowUpwardRounded from '@mui/icons-material/ArrowUpwardRounded';
-import ArrowDownwardRounded from '@mui/icons-material/ArrowDownwardRounded';
+import UnfoldMoreRounded from '@mui/icons-material/UnfoldMoreRounded';
 import Button from '@mui/material/Button';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -57,6 +57,10 @@ export type SheetColumn<T> = {
   /** Sortable column: the current direction, and the header click that flips it. */
   sortDir?: 'asc' | 'desc';
   onSort?: () => void;
+  /** No header text (the label still names the column in Customize and the export). */
+  hideLabel?: boolean;
+  /** Stays on the right edge while the table scrolls sideways (row actions). */
+  pinRight?: boolean;
 };
 
 type Selection<T> = {
@@ -123,22 +127,26 @@ type Props<T> = {
 const SKELETON_WIDTHS = ['72%', '56%', '84%', '64%', '48%'];
 
 const CHECK_W = 48;
+/** Cell side padding: the shared table token (16px a side, 32px between columns). */
+const CELL_PX = polish.cellPx;
+/** The checkbox column: the box sits 32px before the next column's text, like any other column gap
+ * (its own 6px inset + 10px here + the next cell's 16px). */
+const checkSx = { width: 'auto', '&.MuiTableCell-paddingCheckbox': { pl: '12px', pr: '10px' } } as const;
 
 /** Header text, plus its tag when the column has one. */
 function headLabel<T>(c: SheetColumn<T>): ReactNode {
+  if (c.hideLabel) return null;
   if (c.onSort) {
-    const Arrow = c.sortDir === 'asc' ? ArrowUpwardRounded : ArrowDownwardRounded;
     return (
-      <Tooltip title={c.sortDir === 'asc' ? 'Oldest first' : 'Newest first'}>
-        <ButtonBase
-          onClick={c.onSort}
-          aria-label={`Sort by ${c.label}, ${c.sortDir === 'asc' ? 'oldest' : 'newest'} first`}
-          sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, font: 'inherit', color: 'inherit', borderRadius: '4px', '&:hover': { color: colors.ink } }}
-        >
-          {c.label}
-          <Arrow sx={{ fontSize: 14 }} />
-        </ButtonBase>
-      </Tooltip>
+      <ButtonBase
+        onClick={c.onSort}
+        disableRipple
+        aria-label={`Sort by ${c.label}, ${c.sortDir === 'asc' ? 'oldest' : 'newest'} first`}
+        sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, font: 'inherit', color: 'inherit', borderRadius: '4px' }}
+      >
+        {c.label}
+        <UnfoldMoreRounded sx={{ fontSize: 16 }} />
+      </ButtonBase>
     );
   }
   if (!c.tag && !c.info) return c.label;
@@ -235,9 +243,9 @@ export function SheetTable<T>({
   // Layout D: 24px cell gutters, one #E6E6E7 row stroke and a single header style (SoT §9).
   const polished = usePolish();
   const headSx = polished
-    ? { ...baseHeadSx, bgcolor: colors.paper, color: polish.headText, fontSize: 12, lineHeight: '18px', py: 1.75, px: polish.cellPx }
+    ? tableHeadSx
     : baseHeadSx;
-  const cellSx = polished ? { ...baseCellSx, px: polish.cellPx, borderBottom: `1px solid ${colors.line}` } : baseCellSx;
+  const cellSx = polished ? tableCellSx : baseCellSx;
   const headBg = polished ? colors.paper : colors.surfaceAlt;
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [visibleIds, setVisibleIds] = useState(() => columns.filter((c) => c.defaultVisible !== false).map((c) => c.id));
@@ -350,6 +358,21 @@ export function SheetTable<T>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinKey, !!selection, rows.length === 0]);
   const lefts = measured ?? estimated;
+  // Scrolling columns fit their content, so every gap is the same cell padding; one wide text
+  // column (Customer or Payee, else the first text column) takes whatever room is left.
+  const growId = (shown.find((c) => c.id === 'customer' || c.id === 'payee') ?? shown.find((c) => !c.money))?.id;
+  const fitSx = (c: SheetColumn<T>) => (c.id === growId ? { width: '100%' } : { width: '1%' });
+  /** A right-pinned column: sticky on the right edge, on its own background (no divider line). */
+  const rightSx = (c: SheetColumn<T>, layer: 'head' | 'body' | 'foot') =>
+    c.pinRight
+      ? {
+          position: 'sticky' as const,
+          right: 0,
+          zIndex: layer === 'body' ? 1 : 3,
+          bgcolor: layer === 'head' ? headBg : colors.paper,
+        }
+      : {};
+  const rightPin = (c: SheetColumn<T>) => (c.pinRight ? 'pin' : undefined);
   const pinSx = (i: number, layer: 'head' | 'body' | 'foot') => ({
     position: 'sticky' as const,
     left: i < 0 ? 0 : lefts[i],
@@ -465,7 +488,7 @@ export function SheetTable<T>({
             <TableHead>
               <TableRow ref={headRowRef}>
                 {selection && (
-                  <TableCell padding="checkbox" sx={{ ...headSx, ...pinSx(-1, 'head'), width: CHECK_W }}>
+                  <TableCell padding="checkbox" sx={{ ...headSx, ...pinSx(-1, 'head'), ...checkSx }}>
                     <Tooltip title={selection.hint}>
                       <span>
                         <TableCheckbox
@@ -484,7 +507,7 @@ export function SheetTable<T>({
                   </TableCell>
                 ))}
                 {shown.map((c) => (
-                  <TableCell key={c.id} align={c.money ? 'right' : 'left'} sx={{ ...headSx, minWidth: c.width }}>
+                  <TableCell key={c.id} align={c.money ? 'right' : 'left'} className={rightPin(c)} sx={{ ...headSx, ...fitSx(c), ...rightSx(c, 'head') }}>
                     {headLabel(c)}
                   </TableCell>
                 ))}
@@ -494,14 +517,14 @@ export function SheetTable<T>({
               {loading &&
                 Array.from({ length: Math.min(rowsPerPage, 8) }, (_, idx) => (
                   <TableRow key={`skeleton-${idx}`} aria-hidden>
-                    {selection && <TableCell padding="checkbox" className="pin" sx={{ ...cellSx, ...pinSx(-1, 'body') }} />}
+                    {selection && <TableCell padding="checkbox" className="pin" sx={{ ...cellSx, ...pinSx(-1, 'body'), ...checkSx }} />}
                     {pinned.map((c, i) => (
                       <TableCell key={c.id} className="pin" sx={{ ...cellSx, ...pinSx(i, 'body') }}>
                         <Skeleton animation="wave" variant="text" width={SKELETON_WIDTHS[(idx + i) % SKELETON_WIDTHS.length]} sx={{ fontSize: 13 }} />
                       </TableCell>
                     ))}
                     {shown.map((c, i) => (
-                      <TableCell key={c.id} sx={{ ...cellSx, minWidth: c.width }}>
+                      <TableCell key={c.id} className={rightPin(c)} sx={{ ...cellSx, ...fitSx(c), ...rightSx(c, 'body') }}>
                         <Skeleton
                           animation="wave"
                           variant="text"
@@ -564,7 +587,7 @@ export function SheetTable<T>({
                     }}
                   >
                     {selection && (
-                      <TableCell padding="checkbox" className="pin" sx={{ ...cellSx, ...pinSx(-1, 'body') }} onClick={(e) => e.stopPropagation()}>
+                      <TableCell padding="checkbox" className="pin" sx={{ ...cellSx, ...pinSx(-1, 'body'), ...checkSx }} onClick={(e) => e.stopPropagation()}>
                         {/* A row that can't be selected says why on hover. */}
                         <Tooltip title={!selection.canSelect(r) ? (selection.disabledReason?.(r) ?? '') : ''} placement="right">
                           <span>
@@ -589,7 +612,7 @@ export function SheetTable<T>({
                     {shown.map((c) => {
                       const p = cellFor(c);
                       return (
-                        <TableCell key={c.id} align={p.align} sx={{ ...cellSx, ...p.sx, maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <TableCell key={c.id} align={p.align} className={rightPin(c)} sx={{ ...cellSx, ...p.sx, ...fitSx(c), maxWidth: c.id === growId ? undefined : 280, overflow: 'hidden', textOverflow: 'ellipsis', ...rightSx(c, 'body') }}>
                           {fmt(c, r)}
                         </TableCell>
                       );
@@ -605,7 +628,7 @@ export function SheetTable<T>({
                   <TableCell key={c.id} className="pin" sx={pinSx(i, 'body')} />
                 ))}
                 {shown.map((c) => (
-                  <TableCell key={c.id} />
+                  <TableCell key={c.id} className={rightPin(c)} sx={rightSx(c, 'body')} />
                 ))}
               </TableRow>
             </TableBody>
@@ -623,21 +646,21 @@ export function SheetTable<T>({
                     fontSize: 13,
                     color: colors.ink,
                     py: polished ? 1.5 : 1.25,
-                    px: polished ? polish.cellPx : 2,
+                    px: polished ? CELL_PX : 2,
                     whiteSpace: 'nowrap',
                   },
                   // Frozen totals sit above the scrolling ones.
                   '& > td.pin': { zIndex: 4 },
                 }}
               >
-                {selection && <TableCell padding="checkbox" className="pin" sx={pinSx(-1, 'foot')} />}
+                {selection && <TableCell padding="checkbox" className="pin" sx={{ ...pinSx(-1, 'foot'), ...checkSx }} />}
                 {pinned.map((c, i) => (
                   <TableCell key={c.id} className="pin" align={totals.has(c.id) ? 'right' : 'left'} sx={{ ...pinSx(i, 'foot'), ...numSx, fontWeight: totalWeight }}>
                     {totals.has(c.id) ? (loading ? <Skeleton animation="wave" variant="text" width={64} sx={{ ml: 'auto' }} /> : formatMoney(totals.get(c.id)!)) : i === 0 ? 'Total' : ''}
                   </TableCell>
                 ))}
                 {shown.map((c) => (
-                  <TableCell key={c.id} align={c.money ? 'right' : 'left'} sx={{ ...numSx, fontWeight: totalWeight }}>
+                  <TableCell key={c.id} align={c.money ? 'right' : 'left'} className={rightPin(c)} sx={{ ...numSx, fontWeight: totalWeight, ...rightSx(c, 'foot') }}>
                     {totals.has(c.id) ? (loading ? <Skeleton animation="wave" variant="text" width={64} sx={{ ml: 'auto' }} /> : formatMoney(totals.get(c.id)!)) : ''}
                   </TableCell>
                 ))}

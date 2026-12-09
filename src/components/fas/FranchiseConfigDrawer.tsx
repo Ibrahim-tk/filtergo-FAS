@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Button from '@mui/material/Button';
@@ -20,6 +20,7 @@ import { BillScheduleCard } from './BillScheduleCard';
 import { FORM_FIELD_SX, READONLY_FIELD_SX, franchiseShare } from './formField';
 import { copyPreset } from '../../utils/preset';
 import { LATENCY, useBusy } from '../../utils/simulate';
+import { ConfirmDialog } from './ConfirmDialog';
 
 export type OverrideDraft = Omit<FeeOverride, 'id'> & {
   id?: string;
@@ -48,10 +49,15 @@ export function FranchiseConfigDrawer({
   onSave: (d: OverrideDraft) => void;
   franchises: Franchise[];
 }) {
+  // Closing with unsaved changes (✕, Cancel, Esc or the backdrop) asks first.
+  const [dirty, setDirty] = useState(false);
+  const [askDiscard, setAskDiscard] = useState(false);
+  const requestClose = () => (dirty ? setAskDiscard(true) : onClose());
   return (
+    <>
     <Dialog
       open={!!draft}
-      onClose={onClose}
+      onClose={requestClose}
       maxWidth="md"
       fullWidth
       slotProps={{ paper: { sx: { borderRadius: '12px', maxHeight: 'calc(100% - 64px)', display: 'flex', flexDirection: 'column' } } }}
@@ -60,12 +66,26 @@ export function FranchiseConfigDrawer({
         <ConfigForm
           draft={draft}
           onChange={onChange}
-          onClose={onClose}
+          onClose={requestClose}
           onSave={onSave}
           franchises={franchises}
+          onDirtyChange={setDirty}
         />
       )}
     </Dialog>
+    <ConfirmDialog
+      open={askDiscard}
+      title="Discard changes?"
+      confirmLabel="Discard"
+      cancelLabel="Keep editing"
+      destructive
+      onClose={() => setAskDiscard(false)}
+      onConfirm={() => {
+        setDirty(false);
+        onClose();
+      }}
+    />
+    </>
   );
 }
 
@@ -75,8 +95,10 @@ function ConfigForm({
   onClose,
   onSave,
   franchises,
+  onDirtyChange,
 }: {
   draft: OverrideDraft;
+  onDirtyChange: (dirty: boolean) => void;
   onChange: (d: OverrideDraft) => void;
   onClose: () => void;
   onSave: (d: OverrideDraft) => void;
@@ -92,6 +114,10 @@ function ConfigForm({
   // The preset is edited locally and handed back with the draft on save.
   // A franchise without its own preset starts from the global one.
   const [lines, setLines] = useState<PresetLine[]>(() => draft.presetLines?.map((l) => ({ ...l })) ?? copyPreset(defaultPresetLines));
+  // Unsaved changes: the draft or its bill items differ from when the modal opened.
+  const [opened] = useState(() => JSON.stringify({ draft, lines }));
+  const dirty = JSON.stringify({ draft, lines }) !== opened;
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
   /** The franchise's own schedule, or undefined while it follows the global one. */
   const ownSchedule = draft.billSchedule;
   const ownRun = draft.franchiseId ? franchiseRuns[draft.franchiseId] : undefined;

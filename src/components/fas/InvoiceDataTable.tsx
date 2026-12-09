@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { polish } from '../../theme/polish';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
@@ -69,7 +70,7 @@ const headSx = {
   fontWeight: 500,
   fontSize: 12,
   py: 1,
-  px: 1.5,
+  px: polish.cellPx,
   borderBottom: `1px solid ${colors.line}`,
   borderRight: 'none',
   whiteSpace: 'nowrap' as const,
@@ -77,7 +78,7 @@ const headSx = {
 
 const cellSx = {
   py: 1.25,
-  px: 1.5,
+  px: polish.cellPx,
   fontSize: 13,
   borderBottom: `1px solid ${colors.line}`,
   borderRight: 'none',

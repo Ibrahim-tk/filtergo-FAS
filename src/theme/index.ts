@@ -409,9 +409,9 @@ export const theme = createTheme({
     },
     MuiTableCell: {
       styleOverrides: {
-        root: { borderColor: colors.line, fontSize: 14, padding: '16px 20px' },
+        root: { borderColor: colors.line, fontSize: 14, padding: '16px 16px' },
         paddingCheckbox: { paddingLeft: 12, paddingRight: 8 },
-        sizeSmall: { padding: '10px 14px' },
+        sizeSmall: { padding: '10px 16px' },
       },
     },
     MuiTablePagination: {

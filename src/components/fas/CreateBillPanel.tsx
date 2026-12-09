@@ -337,8 +337,8 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, b
 
   // SoT §9/§4/§3: white 44px header in 12/500/18 #5B5B5F, 48px rows (32px inline inputs, §6), one #E6E6E7 rule.
   // Header text sits 16px in, level with the text inside the inputs below (6px cell + 10px input padding).
-  const th = { height: 44, px: 2, py: 0, fontSize: 12, fontWeight: 500, lineHeight: '18px', color: polish.headText, textAlign: 'left', whiteSpace: 'nowrap', bgcolor: colors.paper, borderBottom: `1px solid ${colors.line}` } as const;
-  const td = { px: 0.75, py: 1, borderBottom: `1px solid ${colors.line}`, verticalAlign: 'middle' } as const;
+  const th = { height: 44, px: polish.cellPx, py: 0, fontSize: 12, fontWeight: 500, lineHeight: '18px', color: polish.headText, textAlign: 'left', whiteSpace: 'nowrap', bgcolor: colors.paper, borderBottom: `1px solid ${colors.line}` } as const;
+  const td = { px: polish.cellPx, py: 1, borderBottom: `1px solid ${colors.line}`, verticalAlign: 'middle' } as const;
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>

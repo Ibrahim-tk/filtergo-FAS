@@ -20,7 +20,7 @@ import { PlainFilter, SheetSearch } from './SheetFilters';
 import { SheetEmpty } from './SheetEmpty';
 import { SheetTable, type SheetColumn, type SheetExport } from './SheetTable';
 import { CellLink } from './CellLink';
-import { RowActionGroup, RowIcon } from './RowActionGroup';
+import { RowMenu, type RowMenuItem } from './RowActionGroup';
 
 /** Where a payout stands: overdue, coming due, waiting for approval (Bills tab only), or paid. */
 export type PaymentState = 'overdue' | 'due' | 'pending' | 'paid';
@@ -83,7 +83,7 @@ function PaymentStatus({ line }: { line: PaymentLine }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.25 }}>
       <StatusChip tone={line.tone} label={line.label} />
-      <Typography sx={{ fontSize: 12, lineHeight: '16px', color: colors.ink600, whiteSpace: 'nowrap' }}>{line.sub}</Typography>
+      <Typography sx={{ fontSize: 11, lineHeight: '14px', color: colors.ink600, whiteSpace: 'nowrap' }}>{line.sub}</Typography>
     </Box>
   );
 }
@@ -154,11 +154,10 @@ export function PaymentsTable({
   }, [all, payout, approval, search, dateDir]);
 
   const pinned: SheetColumn<PaymentLine>[] = [
-    { id: 'billDate', label: 'Bill date', width: 110, sortDir: dateDir, onSort: () => setDateDir((d) => (d === 'desc' ? 'asc' : 'desc')), weight: 400, color: colors.ink600, value: (l) => formatDate(l.bill.billDate) },
     {
       id: 'bill',
       label: 'Bill #',
-      width: 170,
+      width: 126,
       weight: 500,
       value: (l) => l.billNo,
       render: (l) => (
@@ -167,6 +166,7 @@ export function PaymentsTable({
         </CellLink>
       ),
     },
+    { id: 'billDate', label: 'Bill date', width: 98, sortDir: dateDir, onSort: () => setDateDir((d) => (d === 'desc' ? 'asc' : 'desc')), weight: 400, color: colors.ink600, value: (l) => formatDate(l.bill.billDate) },
   ];
   const columns: SheetColumn<PaymentLine>[] = [
     { id: 'payee', label: 'Payee', value: (l) => l.payee },
@@ -219,27 +219,18 @@ export function PaymentsTable({
     { id: 'approvedOn', label: 'Approved on', defaultVisible: false, value: (l) => (l.bill.approvedOn ? formatDate(l.bill.approvedOn) : undefined) },
     {
       id: 'actions',
-      label: 'Action',
-      width: 96,
+      label: 'Actions',
+      hideLabel: true,
+      pinRight: true,
       value: () => '',
-      render: (l) => (
-        <RowActionGroup label={`Actions for bill ${l.billNo}`}>
-          {onApprove && approvalOf(l.bill) === 'pending' ? (
-            <RowIcon label={`Approve bill ${l.billNo}`} hoverColor={colors.greenText} hoverBg={colors.greenTextSoft} onClick={() => onApprove(l.bill.id)}>
-              <CheckRounded />
-            </RowIcon>
-          ) : (
-            <RowIcon label={`View bill ${l.billNo}`} hoverColor={colors.ink} hoverBg={colors.paper} onClick={() => onOpen(l.bill.id)}>
-              <VisibilityOutlined />
-            </RowIcon>
-          )}
-          {onEdit && (
-            <RowIcon label={`Edit bill ${l.billNo}`} hoverColor={colors.ink} hoverBg={colors.paper} onClick={() => onEdit(l.bill.id)}>
-              <EditOutlined />
-            </RowIcon>
-          )}
-        </RowActionGroup>
-      ),
+      render: (l) => {
+        const pending = approvalOf(l.bill) === 'pending';
+        const items: RowMenuItem[] = [];
+        if (onApprove && pending) items.push({ label: 'Approve', icon: <CheckRounded />, onClick: () => onApprove(l.bill.id) });
+        items.push({ label: 'View bill', icon: <VisibilityOutlined />, onClick: () => onOpen(l.bill.id) });
+        if (onEdit && pending) items.push({ label: 'Edit bill', icon: <EditOutlined />, onClick: () => onEdit(l.bill.id) });
+        return <RowMenu label={`Actions for bill ${l.billNo}`} items={items} />;
+      },
     },
   ];
 
@@ -277,7 +268,7 @@ export function PaymentsTable({
       }
       filters={
         <>
-          <SheetSearch value={search} onChange={setSearch} placeholder="Search bill or payee" width={280} />
+          <SheetSearch value={search} onChange={setSearch} placeholder="Search bill or payee" />
           <PlainFilter
             ariaLabel="Payout status"
             value={payout}

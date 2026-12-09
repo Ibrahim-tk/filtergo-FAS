@@ -14,7 +14,7 @@ import { PlainFilter, SheetSearch } from './SheetFilters';
 import { CellLink } from './CellLink';
 import { invoiceNumberCompact, invoiceNumberQbo } from '../../utils/ledger';
 import { SheetTable, type SelectAllNotice, type SheetColumn, type SheetExport } from './SheetTable';
-import { RowActionGroup, RowIcon } from './RowActionGroup';
+import { RowMenu, type RowMenuItem } from './RowActionGroup';
 import { SheetEmpty } from './SheetEmpty';
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
@@ -259,32 +259,19 @@ export function InvoiceSheetTable({
       { id: 'billing', label: 'Billing status', value: (r) => billingMeta[r.billing].label, render: (r) => chip(billingMeta[r.billing]) },
       { id: 'due', label: 'Due date', defaultVisible: false, value: (r) => formatDate(r.inv.dueDate) },
       // Layout E: view (opens the invoice) and approve (bills a paid, unbilled invoice), like QuickBooks' View/Edit · Approve.
+      // Layout E: row actions in a ⋮ menu, pinned on the right edge.
       layoutE && {
         id: 'actions',
-        label: 'Action',
-        width: 96,
+        label: 'Actions',
+        hideLabel: true,
+        pinRight: true,
         value: () => '',
         render: (r) => {
           const no = shownNumber(r.inv.number);
-          const canApprove = r.billing === 'toBill' && !!onApprove;
-          const approveTip = canApprove
-            ? `Approve ${no} and create its bill`
-            : r.billing === 'unpaid'
-              ? "Unpaid by the customer"
-              : r.billing === 'toBill'
-                ? 'No access to create bills'
-                : 'Already billed';
-          return (
-            <RowActionGroup label={`Actions for ${no}`}>
-              {/* Approve first, then View (matches the Bills tab: action, then the secondary icon). */}
-              <RowIcon label={approveTip} hoverColor={colors.greenText} hoverBg={colors.greenTextSoft} disabled={!canApprove} onClick={() => onApprove?.(r.inv.id)}>
-                <CheckRounded />
-              </RowIcon>
-              <RowIcon label={`View ${no}`} hoverColor={colors.ink} hoverBg={colors.paper} onClick={() => onRowClick(r.inv.id)}>
-                <VisibilityOutlined />
-              </RowIcon>
-            </RowActionGroup>
-          );
+          const items: RowMenuItem[] = [];
+          if (r.billing === 'toBill' && onApprove) items.push({ label: 'Approve', icon: <CheckRounded />, onClick: () => onApprove(r.inv.id) });
+          items.push({ label: 'View invoice', icon: <VisibilityOutlined />, onClick: () => onRowClick(r.inv.id) });
+          return <RowMenu label={`Actions for ${no}`} items={items} />;
         },
       },
     ];
@@ -297,11 +284,10 @@ export function InvoiceSheetTable({
   const pinned: SheetColumn<Row>[] = [
     // Layout E: QuickBooks' own column names (Date, No.).
     // Layout E: the date leads the row in bold ink, like the Bills tab's Bill date.
-    { id: 'date', label: 'Invoice date', width: 120, sortDir: dateDir, onSort: () => setDateDir((d) => (d === 'desc' ? 'asc' : 'desc')), ...(layoutE && { weight: 400, color: colors.ink700 }), value: (r) => formatDate(r.inv.invoiceDate) },
     {
       id: 'num',
       label: 'Invoice #',
-      width: 176,
+      width: 136,
       strong: true,
       value: (r) => shownNumber(r.inv.number),
       render: (r) => (
@@ -311,6 +297,7 @@ export function InvoiceSheetTable({
         </CellLink>
       ),
     },
+    { id: 'date', label: 'Invoice date', width: 122, sortDir: dateDir, onSort: () => setDateDir((d) => (d === 'desc' ? 'asc' : 'desc')), ...(layoutE && { weight: 400, color: colors.ink700 }), value: (r) => formatDate(r.inv.invoiceDate) },
   ];
 
   const count = (pred: (r: Row) => boolean) => rows.filter(pred).length;

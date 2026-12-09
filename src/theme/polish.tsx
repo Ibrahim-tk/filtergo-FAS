@@ -23,8 +23,8 @@ export const polish = {
   radius: { xs: 4, sm: 6, md: 8, modal: 12, pill: 16 },
   /** Control heights (SoT §5, §6). */
   control: { sm: 32, md: 36, field: 44 },
-  /** Table cell horizontal padding (SoT §9). */
-  cellPx: 3,
+  /** Table cell side padding for every table: 16px a side, so columns sit 32px apart. */
+  cellPx: 2,
   /** Disabled primary: brand tint with white text (EDGE tenantBranding.js:9, PP muiButton.js). */
   brandDisabled: '#A8DDB8',
 } as const;

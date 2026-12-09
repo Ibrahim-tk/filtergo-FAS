@@ -149,7 +149,7 @@ export default function LoginPage() {
             <Typography component="h1" sx={{ fontSize: 28, fontWeight: 700, color: colors.ink, letterSpacing: '-0.02em', textAlign: 'center' }}>
               Welcome to FAS
             </Typography>
-            <Typography sx={{ fontSize: 14, color: colors.ink600, mt: 0.75, mb: 4, textAlign: 'center' }}>
+            <Typography sx={{ fontSize: 14, color: colors.ink600, mt: 1.5, mb: 4, textAlign: 'center' }}>
               Log in to FAS to reconcile franchise royalties and manage bills.
             </Typography>
 

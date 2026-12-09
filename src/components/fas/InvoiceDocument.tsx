@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { polish } from '../../theme/polish';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { Invoice } from '../../types/fas';
@@ -73,8 +74,8 @@ export function InvoiceDocument({
   // The rate QuickBooks applied when known; otherwise worked out from the amounts.
   const taxPct = invoice.salesTaxPct ?? (taxable > 0 ? Math.round((tax / taxable) * 10000) / 100 : 0);
   const paid = invoice.paidStatus === 'paid';
-  const th = { py: 1.25, px: 1, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}` } as const;
-  const td = { py: 1.5, px: 1, fontSize: 12.5, color: colors.ink800, borderBottom: `1px solid ${colors.line}`, fontVariantNumeric: 'tabular-nums', verticalAlign: 'top' } as const;
+  const th = { py: 1.25, px: polish.cellPx, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}` } as const;
+  const td = { py: 1.5, px: polish.cellPx, fontSize: 12.5, color: colors.ink800, borderBottom: `1px solid ${colors.line}`, fontVariantNumeric: 'tabular-nums', verticalAlign: 'top' } as const;
   return (
     <Box
       sx={{

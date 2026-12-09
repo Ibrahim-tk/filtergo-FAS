@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { tableCellSx, tableHeadSx } from './tableStyles';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
@@ -69,7 +70,7 @@ const baseHeadSx = {
   fontWeight: 500,
   fontSize: 12,
   py: 1,
-  px: 1.5,
+  px: polish.cellPx,
   borderBottom: `1px solid ${colors.line}`,
   whiteSpace: 'nowrap' as const,
   cursor: 'pointer',
@@ -78,7 +79,7 @@ const baseHeadSx = {
 
 const baseCellSx = {
   py: 1.25,
-  px: 1.5,
+  px: polish.cellPx,
   fontSize: 13,
   borderBottom: `1px solid ${colors.line}`,
   fontVariantNumeric: 'tabular-nums' as const,
@@ -88,13 +89,9 @@ const baseCellSx = {
 
 const basePagerBtnSx = { border: `1px solid ${colors.line}`, borderRadius: '50%', width: 32, height: 32 };
 
-/**
- * Design-audit metrics (SoT §9): 24px gutters between columns, the outer edges flush with the toolbar,
- * 12/500 #5B5B5F header text.
- */
-const edgeFlush = { '&:first-of-type': { pl: 0 }, '&:last-of-type': { pr: 0 } };
-const polishedHeadSx = { ...baseHeadSx, bgcolor: colors.paper, color: polish.headText, px: polish.cellPx, ...edgeFlush };
-const polishedCellSx = { ...baseCellSx, px: polish.cellPx, ...edgeFlush };
+// Same properties as every other table (tableStyles); sorting keeps its pointer.
+const polishedHeadSx = { ...tableHeadSx, cursor: 'pointer', userSelect: 'none' as const };
+const polishedCellSx = { ...tableCellSx, fontVariantNumeric: 'tabular-nums' as const, '& .MuiTypography-root': { whiteSpace: 'nowrap' } };
 
 /** Report table that mirrors the Invoices/Bills tables: toolbar, sortable headers, customize, export, pager. */
 export function DataTable<T>({
