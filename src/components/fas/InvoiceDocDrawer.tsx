@@ -16,6 +16,7 @@ import { colors, radius, motion } from '../../theme/tokens';
 import { polish, usePolish } from '../../theme/polish';
 import { LATENCY, useSimulatedLoad } from '../../utils/simulate';
 import { exportElementPdf } from '../../utils/reportExport';
+import { useRole } from '../../state/auth';
 
 type Props = {
   /** Invoice with its display number (I325123); undefined closes the panel. */
@@ -105,6 +106,7 @@ export function InvoiceDocDrawer({ invoice, franchiseName, companyName, onClose,
   const polished = usePolish();
   const scrollRef = useRef<HTMLDivElement>(null);
   const docRef = useRef<HTMLDivElement>(null);
+  const role = useRole();
   /** Opening an invoice: its PDF loads briefly (simulated) behind a page-shaped skeleton. */
   const pdfLoading = useSimulatedLoad(invoice?.id, LATENCY.pdf);
   const processed = invoice?.status === 'processed';
@@ -157,15 +159,17 @@ export function InvoiceDocDrawer({ invoice, franchiseName, companyName, onClose,
           )}
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mx: 3, py: 2, borderTop: `1px solid ${colors.line}`, flexShrink: 0 }}>
-            <Button
-              variant="outlined"
-              color="secondary"
-              disabled={pdfLoading}
-              onClick={() => docRef.current && exportElementPdf(docRef.current, `Invoice ${invoice.number}`)}
-              sx={{ ...btn.action, ...btn.cancel }}
-            >
-              Download
-            </Button>
+            {role === 'franchise' && (
+              <Button
+                variant="outlined"
+                color="secondary"
+                disabled={pdfLoading}
+                onClick={() => docRef.current && exportElementPdf(docRef.current, `Invoice ${invoice.number}`)}
+                sx={{ ...btn.action, ...btn.cancel }}
+              >
+                Download
+              </Button>
+            )}
             {!readOnly && !processed && !paid && (
               <Typography sx={{ fontSize: 13, color: colors.ink600 }}>Can be billed once the customer has paid.</Typography>
             )}
