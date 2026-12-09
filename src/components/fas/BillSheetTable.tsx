@@ -735,7 +735,7 @@ export function BillSheetTable({
                   ]
             }
           />
-          {layoutE ? (
+          {layoutE && (
             <PlainFilter
               ariaLabel="Approval"
               value={approvalFilter}
@@ -744,16 +744,6 @@ export function BillSheetTable({
                 { value: '' as const, label: 'All approvals', count: lines.length },
                 { value: 'approved' as const, label: 'Approved bills', count: lines.filter((l) => approvalOf(l.bill) === 'approved').length },
                 { value: 'pending' as const, label: 'Pending bills', count: lines.filter((l) => approvalOf(l.bill) === 'pending').length },
-              ]}
-            />
-          ) : (
-            <PlainFilter
-              ariaLabel="Type"
-              value={typeFilter}
-              onChange={setTypeFilter}
-              options={[
-                { value: '' as const, label: 'All types', count: lines.length },
-                ...(['installment', 'combined', 'single'] as const).map((k) => ({ value: k, label: typeLabels[k], count: lines.filter((l) => l.type === k).length })),
               ]}
             />
           )}
