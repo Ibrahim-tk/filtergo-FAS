@@ -277,6 +277,20 @@ function seedPaymentFlow(bills: Bill[], franchises: Franchise[]): Bill[] {
 }
 
 /**
+ * Demo data: Home Office sometimes pays part of a bill first. About 1 in 4 approved, unpaid bills of $40 or more
+ * have a partial payment of 40–60% (whole dollars) on them; the rest stays open.
+ */
+function seedPartialPayments(bills: Bill[]): Bill[] {
+  return bills.map((b) => {
+    if (b.paidOn || !b.approvedOn || b.amount < 40) return b;
+    const h = hashOf(`${b.id}:part`);
+    if (h % 4 !== 0) return b;
+    const share = 0.4 + (h % 21) / 100;
+    return { ...b, paidAmount: Math.floor(b.amount * share) };
+  });
+}
+
+/**
  * Demo data: the anonymized report ends on a fixed date. Shift every seed date forward so the
  * newest invoice lands today, keeping "today" and "this week" figures and paid-out dates current.
  */
@@ -455,7 +469,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
     // Shown as INV_123456 (the anonymized source uses a dm_ prefix).
     seedToday(seedInvoices.map(shiftInvoice)).map((inv) => withSalesTax({ ...inv, number: inv.number.toUpperCase().replace(/^DM_/, 'INV_') }, seedFranchises)),
   );
-  const [bills, setBills] = useState(() => numberSeedBills(seedPaymentFlow(seedPaidOut(seedApprovalQueue(renumberSeedBills(seedCombined(seedBills.map(shiftBill)), seedFranchises))), seedFranchises), seedFranchises));
+  const [bills, setBills] = useState(() => numberSeedBills(seedPartialPayments(seedPaymentFlow(seedPaidOut(seedApprovalQueue(renumberSeedBills(seedCombined(seedBills.map(shiftBill)), seedFranchises))), seedFranchises)), seedFranchises));
   const [feeDefaults, setFeeDefaultsState] = useState(seedFeeDefaults);
   const [billSchedule, setBillSchedule] = useState<BillSchedule>(() => ({
     occurrence: 'weekly',
@@ -915,7 +929,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
   const markBillsPaid = useCallback((billIds: string[]) => {
     const today = todayIso();
     const ids = new Set(billIds);
-    setBills((prev) => prev.map((b) => (ids.has(b.id) && !b.paidOn ? { ...b, paidOn: today } : b)));
+    setBills((prev) => prev.map((b) => (ids.has(b.id) && !b.paidOn ? { ...b, paidOn: today, paidAmount: undefined } : b)));
   }, []);
 
   const approveBills = useCallback((billIds: string[]) => {

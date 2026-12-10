@@ -57,7 +57,7 @@ export function SheetSearch({
   );
 }
 
-export type FilterOption<T extends string> = { value: T; label: string; count: number };
+export type FilterOption<T extends string> = { value: T; label: string; /** Left out for a setting rather than a filter (Group by). */ count?: number };
 
 /**
  * Layout C table filter: plain text, a count tag and a chevron; no stroke.
@@ -97,12 +97,14 @@ export function PlainFilter<T extends string>({
         }}
       >
         {current.label}
-        <Box
-          component="span"
-          sx={{ ...chipToneSx('success'), justifyContent: 'center', minWidth: 20 }}
-        >
-          {current.count}
-        </Box>
+        {current.count !== undefined && (
+          <Box
+            component="span"
+            sx={{ ...chipToneSx('success'), justifyContent: 'center', minWidth: 20 }}
+          >
+            {current.count}
+          </Box>
+        )}
         <KeyboardArrowDownRounded
           sx={{ fontSize: 20, color: colors.ink, transition: 'transform 150ms ease', transform: anchor ? 'rotate(180deg)' : 'none' }}
         />
@@ -139,9 +141,11 @@ export function PlainFilter<T extends string>({
             }}
           >
             {o.label}
-            <Box component="span" sx={{ color: colors.ink500, fontVariantNumeric: 'tabular-nums' }}>
-              {o.count}
-            </Box>
+            {o.count !== undefined && (
+              <Box component="span" sx={{ color: colors.ink500, fontVariantNumeric: 'tabular-nums' }}>
+                {o.count}
+              </Box>
+            )}
           </MenuItem>
         ))}
       </Menu>

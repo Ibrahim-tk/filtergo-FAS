@@ -35,6 +35,8 @@ export type PaymentLine = {
   label: string;
   tone: StatusTone;
   sub: string;
+  /** Paid so far: the whole payout once paid, a partial payment before that. */
+  paid: number;
   /** Still owed; 0 once paid. */
   open: number;
   payout: number;
@@ -53,12 +55,16 @@ export function paymentLines(bills: Bill[], numberOf: (b: Bill) => string, payee
     .filter((b) => includePending || approvalOf(b) === 'approved')
     .map((b): PaymentLine => {
       const due = dueOf(b);
-      const base = { bill: b, billNo: numberOf(b), payee: payeeOf(b), due, payout: round2(b.amount) };
-      if (b.paidOn) return { ...base, state: 'paid', label: 'Paid', tone: 'success', sub: formatDate(b.paidOn), open: 0 };
-      if (approvalOf(b) !== 'approved') return { ...base, state: 'pending', label: 'Pending approval', tone: 'neutral', sub: 'Needs approval', open: base.payout };
+      const payout = round2(b.amount);
+      // A partial payment leaves the rest open; the bill stays due (or overdue) until it's paid in full.
+      const part = b.paidOn ? payout : round2(Math.min(b.paidAmount ?? 0, payout));
+      const base = { bill: b, billNo: numberOf(b), payee: payeeOf(b), due, payout, paid: part, open: round2(payout - part) };
+      if (b.paidOn) return { ...base, state: 'paid', label: 'Paid', tone: 'success', sub: formatDate(b.paidOn) };
+      if (approvalOf(b) !== 'approved') return { ...base, state: 'pending', label: 'Pending approval', tone: 'neutral', sub: 'Needs approval' };
       const days = daysBetween(today, due);
-      if (days < 0) return { ...base, state: 'overdue', label: 'Overdue', tone: 'error', sub: `${plural(-days, 'day')} ago`, open: base.payout };
-      return { ...base, state: 'due', label: 'Due', tone: 'warning', sub: days === 0 ? 'today' : `in ${plural(days, 'day')}`, open: base.payout };
+      const partly = part > 0;
+      if (days < 0) return { ...base, state: 'overdue', label: partly ? 'Partially paid' : 'Overdue', tone: partly ? 'info' : 'error', sub: `${partly ? 'Overdue ' : ''}${plural(-days, 'day')} ago` };
+      return { ...base, state: 'due', label: partly ? 'Partially paid' : 'Due', tone: partly ? 'info' : 'warning', sub: days === 0 ? 'Due today' : `${partly ? 'Due ' : ''}in ${plural(days, 'day')}` };
     })
     .sort((a, b) =>
       order[a.state] - order[b.state] ||
@@ -177,7 +183,7 @@ export function PaymentsTable({
     { id: 'status', label: 'Payment status', info: 'Current payment status', value: (l) => `${l.label} · ${l.sub}`, render: (l) => <PaymentStatus line={l} /> },
     // A bill is paid out in full or not at all: paid amount plus open balance is the bill's total.
     { id: 'payout', label: 'Bill amount', money: true, weight: 500, color: colors.ink, value: (l) => l.payout },
-    { id: 'paid', label: 'Paid amount', money: true, value: (l) => (l.state === 'paid' ? l.payout : 0) },
+    { id: 'paid', label: 'Paid amount', money: true, value: (l) => l.paid },
     { id: 'open', label: 'Open balance', info: 'Remaining balance due', money: true, value: (l) => l.open },
     // Off by default; shown from Customize.
     // The invoice as a pill, as on the Bills tab; a combined bill adds a "+N" pill listing the rest.

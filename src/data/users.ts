@@ -23,8 +23,8 @@ export const DEMO_USERS: DemoUser[] = [
   { email: 'scott@pureairfranchise.com', password: 'HomeOffice@2026', name: 'Scott', title: 'Home Officer', role: 'admin', pickLabel: 'HO' },
   // Tayyab: accountant. FAS shows Invoices and Bills: he reviews invoices and makes bills.
   { email: 'tayyab@pureairfranchise.com', password: 'Payments@2026', name: 'Tayyab', title: 'Accountant', role: 'accountant', pickLabel: 'Accountant' },
-  // Marcus: franchise owner of FG0001 and FG0010. FAS shows only his own franchise's report: no franchise menu, bills or settings.
-  { email: 'marcus@lonestarairfilters.com', password: 'Franchise@2026', name: 'Marcus', title: 'Franchise owner', role: 'franchise', franchiseId: 'fr-01', franchiseIds: ['fr-01', 'fr-10'], pickLabel: 'Franchise' },
+  // Marcus: franchise owner of five franchises (FG0001, FG0002, FG0003, FG0010, FG0012). FAS shows only his own franchise's report: no franchise menu, bills or settings.
+  { email: 'marcus@lonestarairfilters.com', password: 'Franchise@2026', name: 'Marcus', title: 'Franchise owner', role: 'franchise', franchiseId: 'fr-01', franchiseIds: ['fr-01', 'fr-02', 'fr-03', 'fr-10', 'fr-12'], pickLabel: 'Franchise' },
 ];
 
 /** The login page's quick-pick segment: these accounts, in this order. */

@@ -19,7 +19,7 @@ const PEOPLE = ['photo-1560250097-0b93528c311a', 'photo-1506794778202-cad84cf45f
 /** Clean studio headshots for the demo sign-ins, so each person keeps a fitting face. */
 const NAMED: Record<string, string> = {
   Scott: 'photo-1560250097-0b93528c311a',
-  Tayyab: 'photo-1506794778202-cad84cf45f1d',
+  Tayyab: 'photo-1566492031773-4f4e44671857',
   Marcus: 'photo-1472099645785-5658abf4ff4e',
 };
 const personId = (name: string) => NAMED[name] ?? PEOPLE[hash(name) % PEOPLE.length];

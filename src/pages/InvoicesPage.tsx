@@ -373,9 +373,11 @@ function FasWorkspace() {
     for (const b of franchiseBills) {
       const s = paymentStatusOf(b, dueDateOf(b), today);
       if (s === 'paid') continue;
-      t.balance += b.amount;
+      // A partial payment comes off what's still owed.
+      const open = b.amount - Math.min(b.paidAmount ?? 0, b.amount);
+      t.balance += open;
       if (s === 'overdue') {
-        t.overdue += b.amount;
+        t.overdue += open;
         t.overdueCount += 1;
       }
     }

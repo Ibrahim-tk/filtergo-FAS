@@ -11,14 +11,15 @@ export const SCHEDULE_TZ_LABEL = 'CT';
 
 /** The zones a schedule can run in. */
 export const SCHEDULE_TIME_ZONES = [
-  { value: 'America/Los_Angeles', label: 'Pacific Time', short: 'PT' },
-  { value: 'America/Denver', label: 'Mountain Time', short: 'MT' },
-  { value: 'America/Chicago', label: 'Central Time', short: 'CT' },
-  { value: 'America/New_York', label: 'Eastern Time', short: 'ET' },
+  { value: 'America/Los_Angeles', label: 'Pacific Standard Time', example: 'Los Angeles, Seattle', short: 'PST' },
+  { value: 'America/Denver', label: 'Mountain Standard Time', example: 'Denver, Salt Lake City', short: 'MST' },
+  { value: 'America/Chicago', label: 'Central Standard Time', example: 'Chicago, Dallas', short: 'CST' },
+  { value: 'America/New_York', label: 'Eastern Standard Time', example: 'New York, Atlanta', short: 'EST' },
+  { value: 'Asia/Karachi', label: 'Pakistan Standard Time', example: 'Lahore, Karachi, Islamabad', short: 'PKT' },
 ];
 
 export const scheduleZone = (s?: Pick<BillSchedule, 'timeZone'> | null) => s?.timeZone || SCHEDULE_TIME_ZONE;
-export const zoneInfo = (tz: string) => SCHEDULE_TIME_ZONES.find((z) => z.value === tz) ?? { value: tz, label: tz, short: tz };
+export const zoneInfo = (tz: string) => SCHEDULE_TIME_ZONES.find((z) => z.value === tz) ?? { value: tz, label: tz, example: '', short: tz };
 
 const partFormats = new Map<string, Intl.DateTimeFormat>();
 function partsIn(tz: string) {
@@ -161,25 +162,17 @@ export function isRunDue(s: BillSchedule, lastRun: string | null, now = new Date
   return !!due && (!lastRun || lastRun < isoDateTime(due));
 }
 
-/** PST or PDT (EST, CDT, …) at a wall-clock time in a zone. */
-function zoneAbbr(wall: Date, tz: string) {
-  const name = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' })
-    .formatToParts(fromWall(wall, tz))
-    .find((p) => p.type === 'timeZoneName')?.value;
-  return name ?? zoneInfo(tz).short;
-}
-
-/** "12/09/26, 9:00 AM PST" from a wall-clock Date or a YYYY-MM-DDTHH:MM run stamp in the zone (Central by default). */
+/** "12/09/26, 9:00 AM CST" from a wall-clock Date or a YYYY-MM-DDTHH:MM run stamp in the zone (Central by default). */
 export function formatRun(d: Date | string, tz = SCHEDULE_TIME_ZONE) {
   const wall = typeof d === 'string' ? new Date(`${d}:00Z`) : d;
   const text = wall.toLocaleString('en-US', { timeZone: 'UTC', month: '2-digit', day: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit' });
-  return `${text} ${zoneAbbr(wall, tz)}`;
+  return `${text} ${zoneInfo(tz).short}`;
 }
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 
-/** "Every week on Wednesday at 9:00 AM PT", "Every month on the last day at 9:00 AM PT", … */
+/** "Every week on Wednesday at 9:00 AM CST", … */
 export function describeSchedule(s: BillSchedule) {
   const [h, m] = (s.time || '00:00').split(':').map(Number);
   const time = new Date(Date.UTC(2000, 0, 1, h, m)).toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' });

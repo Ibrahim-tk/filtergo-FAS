@@ -16,3 +16,10 @@ export function territoryState(territory: string): string {
   const code = territory.slice(idx + 1).trim();
   return NAMES[code.toUpperCase()] ?? code;
 }
+
+/** Flag image for a territory's state ("Dallas–Fort Worth, TX" → Texas flag), or the US flag when there's no state. */
+export function territoryFlagUrl(territory: string): string {
+  const idx = territory.lastIndexOf(',');
+  const code = idx === -1 ? '' : territory.slice(idx + 1).trim().toUpperCase();
+  return NAMES[code] ? `https://flagcdn.com/us-${code.toLowerCase()}.svg` : 'https://flagcdn.com/us.svg';
+}

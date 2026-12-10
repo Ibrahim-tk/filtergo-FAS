@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
@@ -14,7 +14,6 @@ import BusinessOutlined from '@mui/icons-material/BusinessOutlined';
 import MapOutlined from '@mui/icons-material/MapOutlined';
 import GroupOutlined from '@mui/icons-material/GroupOutlined';
 import PercentRounded from '@mui/icons-material/PercentRounded';
-import EventOutlined from '@mui/icons-material/EventOutlined';
 import { useAuth } from '../state/auth';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
 import { IconFileTypePdf, IconFileTypeXls } from '@tabler/icons-react';
@@ -24,13 +23,13 @@ import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWalletOutlined';
 import { EmptyState } from '../components/ui/blocks';
 import { StatusChip } from '../components/ui/StatusChip';
+import { territoryFlagUrl } from '../utils/usStates';
 import { AccountAvatar } from '../components/ui/AccountAvatar';
 import { SignalShell } from '../components/signal/SignalShell';
 import { SignalSidePanel } from '../components/signal/SignalSidePanel';
 import { SignalStat } from '../components/signal/SignalStat';
 import { SignalSplitChart } from '../components/signal/SignalSplitChart';
 import { SignalTable, type SignalColumn } from '../components/signal/SignalTable';
-import { SignalLink } from '../components/signal/SignalLink';
 import { PAYOUT_META_E } from '../components/fas/sheetFormat';
 import Tooltip from '@mui/material/Tooltip';
 import { sg, sgSize } from '../components/signal/signalTokens';
@@ -47,8 +46,8 @@ import { qboAmount, qboDate, reportPeriodFor } from '../utils/transactionReportC
 import { invoiceNumberQbo } from '../utils/ledger';
 import { billInvoiceIds } from '../utils/bills';
 import { LATENCY, useSimulatedLoad } from '../utils/simulate';
-import { billDueDays, billDueLabelFor, billLines, franchiseVendor, invoiceDigits, qboBillNumber, vendorLabel } from '../utils/qboBill';
-import { exportPdf, exportTransactionReport, REPORT_COMPANY, type ExportCell, type ExportTable, type TransactionRow } from '../utils/reportExport';
+import { billLines, franchiseVendor, invoiceDigits, qboBillNumber, vendorLabel } from '../utils/qboBill';
+import { exportPdf, exportTransactionReport, exportXlsx, REPORT_COMPANY, type ExportCell, type ExportTable, type TransactionRow } from '../utils/reportExport';
 import { useToast } from '../components/ui/Toast';
 import type { Bill, Invoice, PayableBreakdown } from '../types/fas';
 
@@ -68,7 +67,7 @@ type Line = {
 };
 
 /** A row of the Transaction Report: an invoice line or a bill line, with the running balance and what it opens. */
-type TxLine = TransactionRow & { key: string; balance: number; franchiseId: string; invoiceId?: string; billId?: string };
+type TxLine = TransactionRow & { key: string; balance: number; franchiseId: string; invoiceId?: string; billId?: string; /** Bill lines: whether Home Office has paid the bill. */ apPaid?: 'Paid' | 'Unpaid' };
 
 type BillFilter = '' | 'paid' | 'unpaid' | 'unbilled';
 
@@ -94,6 +93,47 @@ function PaidText({ paid }: { paid: boolean }) {
   );
 }
 
+/** How many franchise chips show before the rest fold into "+N more". */
+const CHIPS_SHOWN = 6;
+
+/**
+ * The owner's franchises as chips. Past six, the rest fold into a "+N more" chip that opens them all
+ * (and "Show less" folds them back). A chip opens that franchise's report.
+ */
+function FranchiseChips({ items, onPick }: { items: { id: string; name: string }[]; onPick: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const shown = open ? items : items.slice(0, CHIPS_SHOWN);
+  const rest = items.length - CHIPS_SHOWN;
+  const chip = {
+    height: 26,
+    px: '10px',
+    borderRadius: '6px',
+    border: `1px solid ${sg.line}`,
+    bgcolor: sg.paper,
+    fontFamily: 'inherit',
+    fontSize: 13,
+    fontWeight: 500,
+    color: sg.ink,
+    whiteSpace: 'nowrap',
+    '&:hover': { borderColor: sg.accent, color: sg.accent },
+    '&:focus-visible': { outline: `2px solid ${sg.accent}`, outlineOffset: 1 },
+  } as const;
+  return (
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '6px', mt: '2px' }}>
+      {shown.map((f) => (
+        <ButtonBase key={f.id} onClick={() => onPick(f.id)} aria-label={`Open ${f.name}`} sx={chip}>
+          {f.name}
+        </ButtonBase>
+      ))}
+      {rest > 0 && (
+        <ButtonBase onClick={() => setOpen((o) => !o)} aria-expanded={open} sx={{ ...chip, border: 'none', bgcolor: sg.tile, color: sg.muted, '&:hover': { color: sg.ink } }}>
+          {open ? 'Show less' : `+${rest} more`}
+        </ButtonBase>
+      )}
+    </Box>
+  );
+}
+
 export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: string[] }) {
   const { franchises, invoices, bills, companies, companyName, franchiseName, getInvoice, approveInvoices } = useFas();
   const notify = useToast();
@@ -113,9 +153,10 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     }
   };
   const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
+  const [groupAnchor, setGroupAnchor] = useState<HTMLElement | null>(null);
   const owned = useMemo(() => franchises.filter((f) => franchiseIds.includes(f.id)), [franchises, franchiseIds]);
   /** An owner of several franchises sees them all together ("") or picks one. */
-  const [selectedId, setSelectedId] = useState(() => (franchiseIds.length > 1 ? '' : (franchiseIds[0] ?? '')));
+  const [selectedId, setSelectedId] = useState(() => franchiseIds[0] ?? '');
   const franchise = owned.find((f) => f.id === selectedId) ?? (owned.length === 1 ? owned[0] : undefined);
   const consolidated = !franchise && owned.length > 1;
   const scopeIds = useMemo(() => (franchise ? [franchise.id] : owned.map((f) => f.id)), [franchise, owned]);
@@ -125,6 +166,8 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
   const [search, setSearch] = useState('');
   const [paid, setPaid] = useState<'' | 'paid' | 'unpaid'>('');
   const [billFilter, setBillFilter] = useState<BillFilter>('');
+  /** Transaction Report rows: one per line item, or an invoice's lines added up into one row. */
+  const [groupBy, setGroupBy] = useState<'line' | 'invoice' | 'invoiceBill'>('invoiceBill');
   const [openInvoiceId, setOpenInvoiceId] = useState<string | null>(null);
   const [openBillId, setOpenBillId] = useState<string | null>(null);
   const [companyId, setCompanyId] = useState('');
@@ -150,15 +193,6 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
       for (const id of billInvoiceIds(b)) map.set(id, [...(map.get(id) ?? []), b]);
     return map;
   }, [myBills]);
-  /** Only one side panel at a time. */
-  const openBillPanel = (id: string) => {
-    setOpenInvoiceId(null);
-    setOpenBillId(id);
-  };
-  const openInvoicePanel = (id: string) => {
-    setOpenBillId(null);
-    setOpenInvoiceId(id);
-  };
   const billStateOf = useCallback(
     (inv: Invoice): Exclude<BillFilter, ''> => {
       const list = billsByInvoice.get(inv.id) ?? [];
@@ -199,7 +233,6 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
   // Oldest first, like the QuickBooks report; the balance runs down the rows that are showing.
   const lines = useMemo<Line[]>(() => {
     const q = search.trim().toLowerCase();
-    const amountQ = q.replace(/[$,\s]/g, '');
     const list = periodInvoices
       .filter((inv) => (!paid || inv.paidStatus === paid) && (!billFilter || billStateOf(inv) === billFilter))
       .sort((a, b) => a.invoiceDate.localeCompare(b.invoiceDate) || a.number.localeCompare(b.number));
@@ -212,10 +245,8 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
       let first = true;
       for (const li of inv.lineItems) {
         const amount = round2(lineItemTotal(li));
-        const hit =
-          !q ||
-          `${inv.number} ${invoiceNumberQbo(inv.number)} ${billNos} ${customer} ${li.description}`.toLowerCase().includes(q) ||
-          (/^\d+(\.\d*)?$/.test(amountQ) && (amount.toFixed(2).startsWith(amountQ) || round2(invoiceGross(inv)).toFixed(2).startsWith(amountQ)));
+        // Search by invoice or bill number.
+        const hit = !q || `${inv.number} ${invoiceNumberQbo(inv.number)} ${billNos}`.toLowerCase().includes(q);
         if (!hit) continue;
         balance = round2(balance + amount);
         const split = computePayable(amount, inv.royaltyPct, inv.feePct, inv.serviceFeePct ?? 0);
@@ -260,11 +291,8 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
       strong: true,
       minWidth: 110,
       exportValue: (r) => invoiceNumberQbo(r.inv.number),
-      render: (r) => (
-        <SignalLink label={`Open invoice ${invoiceNumberQbo(r.inv.number)}`} onClick={() => openInvoicePanel(r.inv.id)}>
-          {invoiceNumberQbo(r.inv.number)}
-        </SignalLink>
-      ),
+      // View only: the report doesn't open invoices or bills.
+      render: (r) => invoiceNumberQbo(r.inv.number),
     },
     ...(consolidated ? [{ id: 'franchise', label: 'Franchise', render: (r: Line) => franchiseName(r.inv.franchiseId), exportValue: (r: Line) => franchiseName(r.inv.franchiseId) }] : []),
     { id: 'customer', label: 'Customer', render: (r) => r.customer, exportValue: (r) => r.customer },
@@ -281,17 +309,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
       label: 'Bill #',
       info: 'Associated bill',
       exportValue: (r) => (r.bills.length ? r.bills.map(qboBillNumber).join(', ') : 'Unbilled'),
-      render: (r) =>
-        r.bills.length
-          ? r.bills.map((b, i) => (
-              <Fragment key={b.id}>
-                {i > 0 && ', '}
-                <SignalLink label={`View bill ${qboBillNumber(b)}`} onClick={() => openBillPanel(b.id)}>
-                  {qboBillNumber(b)}
-                </SignalLink>
-              </Fragment>
-            ))
-          : 'Unbilled',
+      render: (r) => (r.bills.length ? r.bills.map(qboBillNumber).join(', ') : 'Unbilled'),
     },
     {
       id: 'billDate',
@@ -347,8 +365,23 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     return scoped.map((f) => {
       const vendor = franchiseVendor(f);
       const rows: (TxLine & { order: number })[] = [];
-      for (const l of lines.filter((x) => x.inv.franchiseId === f.id))
-        rows.push({ key: l.key, order: 0, franchiseId: f.id, invoiceId: l.inv.id, num: invoiceNumberQbo(l.inv.number), date: l.inv.invoiceDate, type: 'Invoice', name: l.customer, description: l.description, amount: round2(l.split.gross), balance: 0, arPaid: l.inv.paidStatus === 'paid' ? 'Paid' : 'Unpaid' });
+      // A/P paid on an invoice row: whether Home Office has paid its bill (none yet when unbilled).
+      const apOf = (inv: Invoice): TxLine['apPaid'] => {
+        const st = billStateOf(inv);
+        return st === 'unbilled' ? undefined : st === 'paid' ? 'Paid' : 'Unpaid';
+      };
+      const own = lines.filter((x) => x.inv.franchiseId === f.id);
+      if (groupBy === 'invoice') {
+        // Group by invoice: an invoice's line items become one row with their total.
+        const byInvoice = new Map<string, typeof own>();
+        for (const l of own) byInvoice.set(l.inv.id, [...(byInvoice.get(l.inv.id) ?? []), l]);
+        for (const group of byInvoice.values()) {
+          const l = group[0];
+          rows.push({ key: l.inv.id, order: 0, franchiseId: f.id, invoiceId: l.inv.id, num: invoiceNumberQbo(l.inv.number), date: l.inv.invoiceDate, type: 'Invoice', name: l.customer, description: group.length === 1 ? l.description : `${group.length} line items`, amount: round2(group.reduce((t, x) => t + x.split.gross, 0)), balance: 0, arPaid: l.inv.paidStatus === 'paid' ? 'Paid' : 'Unpaid', apPaid: apOf(l.inv) });
+        }
+      } else
+        for (const l of own)
+          rows.push({ key: l.key, order: 0, franchiseId: f.id, invoiceId: l.inv.id, num: invoiceNumberQbo(l.inv.number), date: l.inv.invoiceDate, type: 'Invoice', name: l.customer, description: l.description, amount: round2(l.split.gross), balance: 0, arPaid: l.inv.paidStatus === 'paid' ? 'Paid' : 'Unpaid', apPaid: apOf(l.inv) });
       for (const b of myBills.filter((x) => x.franchiseId === f.id && inRange.contains(x.billDate))) {
         const ids = billInvoiceIds(b);
         if (filtered && !ids.some((id) => shownIds.has(id))) continue;
@@ -356,7 +389,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
         for (const g of billLines(b, covered, f).groups) {
           const digits = invoiceDigits(invoiceNumberQbo(g.invoice.number));
           for (const line of g.lines.filter((x) => x.kind === 'payment' || x.kind === 'retained'))
-            rows.push({ key: `${b.id}:${g.invoice.id}:${line.kind}`, order: 1, franchiseId: f.id, billId: b.id, num: qboBillNumber(b), date: b.billDate, type: 'Bill', name: vendorLabel(vendor), description: `${digits} ${line.kind === 'payment' ? 'Payment' : 'Royalty/Service Fee'}`, amount: -line.amount, balance: 0 });
+            rows.push({ key: `${b.id}:${g.invoice.id}:${line.kind}`, order: 1, franchiseId: f.id, billId: b.id, num: qboBillNumber(b), date: b.billDate, type: 'Bill', name: vendorLabel(vendor), description: `${digits} ${line.kind === 'payment' ? 'Payment' : 'Royalty/Service Fee'}`, amount: -line.amount, balance: 0, apPaid: b.paidOn ? 'Paid' : 'Unpaid' });
         }
       }
       rows.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
@@ -364,7 +397,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
       for (const r of rows) r.balance = balance = round2(balance + r.amount);
       return { code: vendor.code, rows };
     });
-  }, [paid, billFilter, search, companyId, lines, franchise, owned, myBills, inRange, getInvoice]);
+  }, [paid, billFilter, search, companyId, lines, franchise, owned, myBills, inRange, getInvoice, groupBy, billStateOf]);
   const txRows = useMemo(() => txGroups.flatMap((g) => g.rows), [txGroups]);
   const period = reportPeriodFor(range, txRows.map((r) => r.date));
 
@@ -384,11 +417,34 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     { id: 'name', label: 'Customer', maxWidth: 160, info: 'Customer or vendor of record', render: (r) => r.name, exportValue: (r) => r.name },
     { id: 'description', label: 'Description', maxWidth: 170, info: 'Line item description', render: (r) => r.description, exportValue: (r) => r.description },
     { id: 'arPaid', label: 'A/R paid', info: 'Customer payment status', render: (r) => (r.arPaid ? <PaidText paid={r.arPaid === 'Paid'} /> : '—'), exportValue: (r) => r.arPaid ?? '' },
+    { id: 'apPaid', label: 'A/P paid', info: 'Home Office bill payment status', render: (r) => (r.apPaid ? <PaidText paid={r.apPaid === 'Paid'} /> : '—'), exportValue: (r) => r.apPaid ?? '' },
     { id: 'amount', label: 'Amount', shaded: true, strong: true, info: 'Invoices credit, bills debit', render: (r) => qboAmount(r.amount), total: formatMoney(sumNum((r) => r.amount)), exportValue: (r) => r.amount, money: true, exportTotal: sumNum((r) => r.amount) },
     { id: 'balance', label: 'Balance', info: 'Cumulative running balance', render: (r) => qboAmount(r.balance), exportValue: (r) => r.balance, money: true },
   ];
   const shownColumns = tableColumns;
   const shownInvoiceColumns = invoiceColumns;
+  // Layout B, Group by "Invoice and bill": layout A's one row per invoice with its bill, in the Transaction Report's
+  // terms (A/R paid, A/P paid, Net amount); no running balance or bill date.
+  const pick = (id: string) => invoiceColumns.find((c) => c.id === id)!;
+  const invoiceBillColumns: ReportColumn<Line>[] = [
+    pick('invoice'),
+    ...(consolidated ? [pick('franchise')] : []),
+    pick('customer'),
+    pick('invoiceDate'),
+    { ...pick('invoiceStatus'), id: 'arPaid', label: 'A/R paid' },
+    pick('bill'),
+    {
+      id: 'apPaid',
+      label: 'A/P paid',
+      info: 'Home Office bill payment status',
+      exportValue: (r) => (r.bills.length ? (billStateOf(r.inv) === 'paid' ? 'Paid' : 'Unpaid') : ''),
+      render: (r) => (r.bills.length ? <PaidText paid={billStateOf(r.inv) === 'paid'} /> : '—'),
+    },
+    pick('amount'),
+    pick('royalty'),
+    { ...pick('net'), label: 'Net amount', info: 'Amount after royalty' },
+  ];
+  const invoiceBillView = view === 'b' && groupBy === 'invoiceBill';
 
   /** The table as shown (its columns, rows and totals) for the PDF. */
   const tableOf = <R,>(cols: ReportColumn<R>[], rows: R[]): ExportTable => ({
@@ -399,7 +455,8 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     rows: rows.map((r) => cols.map((c) => c.exportValue(r))),
     totals: cols.map((c, i) => (i === 0 ? 'Total' : (c.exportTotal ?? null))),
   });
-  const reportTable = () => (view === 'a' ? tableOf(shownInvoiceColumns, invoiceRows) : tableOf(shownColumns, txRows));
+  const reportTable = () =>
+    view === 'a' ? tableOf(shownInvoiceColumns, invoiceRows) : invoiceBillView ? tableOf(invoiceBillColumns, invoiceRows) : tableOf(shownColumns, txRows);
   const reportFile = franchise ? `${franchiseVendor(franchise).code} Transaction Report` : 'Transaction Report';
   const transactionReport = () => ({ company: REPORT_COMPANY, period, groups: txGroups });
 
@@ -477,7 +534,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
   // Stat tooltips: a few plain words each.
   const invoicesTip = 'Invoice payment status';
   const billsTip = 'Home Office bill payment status';
-  const paidTip = 'Total amount disbursed';
+  const paidTip = 'Total amount collected from Home Office';
   const unpaidTip = 'Total amount outstanding';
 
   const statItems = [
@@ -491,7 +548,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
                   <SheetEmpty
                     icon={<SearchOffRounded />}
                     title={`No results for "${search.trim()}"`}
-                    description="Check the invoice number, customer, item or amount and try again."
+                    description="Check the invoice or bill number and try again."
                     action={{ label: 'Clear search', onClick: () => setSearch('') }}
                   />
                 ) : paid || billFilter ? (
@@ -561,10 +618,9 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
             loading={panelLoading}
             title="All franchises"
             rows={[
-              { icon: <StorefrontOutlined />, label: 'Franchises', value: owned.map((o) => o.name).join(', ') },
-              ...(ownerName ? [{ icon: <PersonOutlineRounded />, label: 'Owner', value: ownerBadge }] : []),
+              { icon: <StorefrontOutlined />, label: 'Franchises', value: <FranchiseChips items={owned.map((o) => ({ id: o.id, name: o.name }))} onPick={pickFranchise} /> },
+              ...(ownerName ? [{ icon: <PersonOutlineRounded />, label: 'Franchise owner', value: ownerBadge }] : []),
               { icon: <GroupOutlined />, label: 'Customers', value: String(myCompanies.length) },
-              { icon: <PercentRounded />, label: 'Royalty rate', value: [...new Set(owned.map((o) => `${o.royaltyPct ?? 0}%`))].join(' / ') },
             ]}
           />
         ) : franchise && (
@@ -573,14 +629,27 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
             title={franchise.name}
             rows={[
               { icon: <StorefrontOutlined />, label: 'Franchise', value: franchise.name },
-              ...(ownerName ? [{ icon: <PersonOutlineRounded />, label: 'Owner', value: ownerBadge }] : []),
-              { icon: <BusinessOutlined />, label: 'Name', value: franchiseVendor(franchise).name ?? '—' },
-              { icon: <MapOutlined />, label: 'Location', value: franchise.territory },
+              ...(ownerName ? [{ icon: <PersonOutlineRounded />, label: 'Franchise owner', value: ownerBadge }] : []),
+              { icon: <BusinessOutlined />, label: 'Franchise name', value: franchiseVendor(franchise).name ?? '—' },
+              {
+                icon: <MapOutlined />,
+                label: 'Location',
+                value: (
+                  <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
+                    <Box
+                      component="img"
+                      src={territoryFlagUrl(franchise.territory)}
+                      alt=""
+                      sx={{ width: 24, height: 16, objectFit: 'cover', borderRadius: '3px', boxShadow: '0 0 0 1px rgba(0,0,0,0.08)', flexShrink: 0 }}
+                    />
+                    {franchise.territory}
+                  </Box>
+                ),
+              },
               { icon: <GroupOutlined />, label: 'Customers', value: String(myCompanies.length) },
-              { icon: <PercentRounded />, label: 'Royalty rate', value: `${franchise.royaltyPct ?? 0}%` },
-              ...((franchise.feePct ?? 0) > 0 ? [{ icon: <PercentRounded />, label: 'Territory fee', value: `${franchise.feePct}%` }] : []),
+              { icon: <PercentRounded />, label: 'Royalty rate', value: <StatusChip tone="info" label={`${franchise.royaltyPct ?? 0}%`} /> },
+              ...((franchise.feePct ?? 0) > 0 ? [{ icon: <PercentRounded />, label: 'Territory fee', value: <StatusChip tone="purple" label={`${franchise.feePct}%`} /> }] : []),
               ...((franchise.serviceFeePct ?? 0) > 0 ? [{ icon: <PercentRounded />, label: 'Service fee', value: `${franchise.serviceFeePct}%` }] : []),
-              { icon: <EventOutlined />, label: 'Payout terms', value: billDueLabelFor(billDueDays(franchise)) },
             ]}
           />
         )}
@@ -596,9 +665,49 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
             <Typography component="h1" sx={{ fontFamily: 'inherit', fontSize: 18, fontWeight: 600, lineHeight: '28px', color: sg.heading }}>
               Transactions
             </Typography>
-            {/* The dates. */}
+            {/* The dates, then Export. */}
             <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <PeriodNavigator soft onChange={setRange} />
+                <Button
+                  variant="outlined"
+                  color="secondary"
+                  startIcon={<FileDownloadOutlined />}
+                  endIcon={<KeyboardArrowDownRounded />}
+                  aria-haspopup="menu"
+                  aria-expanded={!!exportAnchor}
+                  onClick={(e) => setExportAnchor(e.currentTarget)}
+                  sx={{ height: 36, fontSize: 13 }}
+                >
+                  Export
+                </Button>
+                <Menu
+                  anchorEl={exportAnchor}
+                  open={!!exportAnchor}
+                  onClose={() => setExportAnchor(null)}
+                  anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                  transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+                >
+                  <MenuItem
+                    onClick={() => {
+                      setExportAnchor(null);
+                      (invoiceBillView ? exportXlsx(`${reportFile}.xlsx`, reportTable()) : exportTransactionReport(`${reportFile}.xlsx`, transactionReport())).catch(() =>
+                        notify('Couldn’t create the Excel file'),
+                      );
+                    }}
+                  >
+                    <ListItemIcon><IconFileTypeXls size={20} stroke={1.5} color={colors.ink700} /></ListItemIcon>
+                    <ListItemText>Excel (.xlsx)</ListItemText>
+                  </MenuItem>
+                  <MenuItem
+                    onClick={() => {
+                      setExportAnchor(null);
+                      exportPdf(reportTable());
+                    }}
+                  >
+                    <ListItemIcon><IconFileTypePdf size={20} stroke={1.5} color={colors.ink700} /></ListItemIcon>
+                    <ListItemText>PDF</ListItemText>
+                  </MenuItem>
+                </Menu>
             </Box>
           </Box>
 
@@ -634,26 +743,25 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
           <Box sx={{ px: gutter, pt: '24px', pb: '32px', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
             <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', mb: '13px' }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                <SheetSearch value={search} onChange={setSearch} placeholder="Search number, customer, item or amount" />
+                <SheetSearch value={search} onChange={setSearch} placeholder="Search invoice or bill number" width={280} />
                 <PlainFilter
-                  ariaLabel="Invoice status"
+                  ariaLabel="Customer payment"
                   value={paid}
                   onChange={setPaid}
                   options={[
                     { value: '' as const, label: 'All invoices', count: periodInvoices.length },
-                    { value: 'paid' as const, label: 'Paid', count: count('paid') },
-                    { value: 'unpaid' as const, label: 'Unpaid', count: count('unpaid') },
+                    { value: 'paid' as const, label: 'Paid invoices', count: count('paid') },
+                    { value: 'unpaid' as const, label: 'Unpaid invoices', count: count('unpaid') },
                   ]}
                 />
                 <PlainFilter
-                  ariaLabel="Bill"
+                  ariaLabel="Bill payment"
                   value={billFilter}
                   onChange={setBillFilter}
                   options={[
                     { value: '' as const, label: 'All bills', count: periodInvoices.length },
                     { value: 'paid' as const, label: 'Paid bills', count: periodInvoices.filter((i) => billStateOf(i) === 'paid').length },
                     { value: 'unpaid' as const, label: 'Unpaid bills', count: periodInvoices.filter((i) => billStateOf(i) === 'unpaid').length },
-                    { value: 'unbilled' as const, label: 'Unbilled', count: periodInvoices.filter((i) => billStateOf(i) === 'unbilled').length },
                   ]}
                 />
                 <ButtonBase
@@ -673,47 +781,42 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
                   Clear filters
                 </ButtonBase>
               </Box>
-              {/* Export, at the table's top right. */}
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Button
-                  variant="outlined"
-                  color="secondary"
-                  startIcon={<FileDownloadOutlined />}
-                  endIcon={<KeyboardArrowDownRounded />}
-                  aria-haspopup="menu"
-                  aria-expanded={!!exportAnchor}
-                  onClick={(e) => setExportAnchor(e.currentTarget)}
-                  sx={{ height: 36, fontSize: 13 }}
-                >
-                  Export
-                </Button>
-                <Menu
-                  anchorEl={exportAnchor}
-                  open={!!exportAnchor}
-                  onClose={() => setExportAnchor(null)}
-                  anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                  transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-                >
-                  <MenuItem
-                    onClick={() => {
-                      setExportAnchor(null);
-                      exportTransactionReport(`${reportFile}.xlsx`, transactionReport()).catch(() => notify('Couldn’t create the Excel file'));
-                    }}
+              {/* Group by, at the table's top right (Transaction Report only). */}
+              {view === 'b' && (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Button
+                    variant="outlined"
+                    color="secondary"
+                    endIcon={<KeyboardArrowDownRounded />}
+                    aria-haspopup="menu"
+                    aria-expanded={!!groupAnchor}
+                    onClick={(e) => setGroupAnchor(e.currentTarget)}
+                    sx={{ height: 36, fontSize: 13 }}
                   >
-                    <ListItemIcon><IconFileTypeXls size={20} stroke={1.5} color={colors.ink700} /></ListItemIcon>
-                    <ListItemText>Excel (.xlsx)</ListItemText>
-                  </MenuItem>
-                  <MenuItem
-                    onClick={() => {
-                      setExportAnchor(null);
-                      exportPdf(reportTable());
-                    }}
+                    Group by: {groupBy === 'invoiceBill' ? 'Invoice and bill' : groupBy === 'invoice' ? 'Invoice' : 'Line item'}
+                  </Button>
+                  <Menu
+                    anchorEl={groupAnchor}
+                    open={!!groupAnchor}
+                    onClose={() => setGroupAnchor(null)}
+                    anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                    transformOrigin={{ vertical: 'top', horizontal: 'right' }}
                   >
-                    <ListItemIcon><IconFileTypePdf size={20} stroke={1.5} color={colors.ink700} /></ListItemIcon>
-                    <ListItemText>PDF</ListItemText>
-                  </MenuItem>
-                </Menu>
-              </Box>
+                    {([['line', 'Line item'], ['invoice', 'Invoice'], ['invoiceBill', 'Invoice and bill']] as const).map(([v, label]) => (
+                      <MenuItem
+                        key={v}
+                        selected={groupBy === v}
+                        onClick={() => {
+                          setGroupBy(v);
+                          setGroupAnchor(null);
+                        }}
+                      >
+                        <ListItemText>{label}</ListItemText>
+                      </MenuItem>
+                    ))}
+                  </Menu>
+                </Box>
+              )}
             </Box>
             {view === 'a' ? (
               <SignalTable
@@ -721,8 +824,14 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
                 rows={invoiceRows}
                 rowKey={(r) => r.key}
                 loading={loading}
-                onRowClick={(r) => openInvoicePanel(r.inv.id)}
-                isActive={(r) => r.inv.id === openInvoiceId || r.bills.some((b) => b.id === openBillId)}
+                empty={emptyState}
+              />
+            ) : invoiceBillView ? (
+              <SignalTable
+                columns={invoiceBillColumns}
+                rows={invoiceRows}
+                rowKey={(r) => r.key}
+                loading={loading}
                 empty={emptyState}
               />
             ) : (
@@ -731,8 +840,6 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
               rows={txRows}
               rowKey={(r) => r.key}
               loading={loading}
-              onRowClick={(r) => (r.billId ? openBillPanel(r.billId) : r.invoiceId && openInvoicePanel(r.invoiceId))}
-              isActive={(r) => (!!r.invoiceId && r.invoiceId === openInvoiceId) || (!!r.billId && r.billId === openBillId)}
               empty={emptyState}
             />
             )}

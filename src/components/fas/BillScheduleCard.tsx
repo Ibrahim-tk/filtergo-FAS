@@ -208,12 +208,12 @@ export function BillScheduleCard({
                 value={zone.value}
                 disabled={off}
                 onChange={(e) => set({ timeZone: e.target.value })}
-                slotProps={{ select: { SelectDisplayProps: { 'aria-label': 'Time zone' } } }}
-                sx={{ ...FORM_FIELD_SX, width: 180 }}
+                slotProps={{ select: { SelectDisplayProps: { 'aria-label': 'Time zone' }, renderValue: (v) => zoneInfo(String(v)).label } }}
+                sx={{ ...FORM_FIELD_SX, width: 240 }}
               >
                 {SCHEDULE_TIME_ZONES.map((z) => (
                   <MenuItem key={z.value} value={z.value} sx={{ fontSize: 13 }}>
-                    {z.label}
+                    {z.label} (e.g., {z.example})
                   </MenuItem>
                 ))}
               </TextField>
