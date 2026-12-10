@@ -384,7 +384,7 @@ export function BillSheetTable({
       !layoutE && { id: 'bills', label: 'Bills', value: (l) => l.billCount },
       !layoutE && { id: 'period', label: 'Period', value: (l) => periodLabel(l.bill.billDate) },
       layoutE && !!dueDateOf && { id: 'dueDate', label: 'Due date', defaultVisible: false, value: (l) => formatDate(dueDateOf(l.bill)) },
-      { id: 'gross', label: layoutE ? 'Amount' : 'Gross', money: true, value: (l) => l.gross },
+      { id: 'gross', label: layoutE ? 'Amount' : 'Gross', info: 'Amount of the invoice', money: true, value: (l) => l.gross },
       has('royaltyPct') && { id: 'royalty', ...(layoutE ? rateColE('Royalty', pcts('royaltyPct')) : { label: rateLabel('Royalty', pcts('royaltyPct')) }), money: true, value: (l) => l.royalty },
       // Layout E keeps the fee columns available (hidden in Customize when the fee is 0% everywhere).
       (layoutE || has('feePct')) && { id: 'territory', ...(layoutE ? rateColE('Territory', pcts('feePct')) : { label: rateLabel('Territory', pcts('feePct')) }), money: true, defaultVisible: !layoutE || has('feePct'), value: (l) => l.territory },
@@ -401,7 +401,7 @@ export function BillSheetTable({
       { id: 'paidOn', label: 'Paid on', defaultVisible: !layoutE, value: (l) => (l.bill.paidOn ? formatDate(l.bill.paidOn) : undefined) },
       { id: 'invoiceDate', label: 'Invoice date', defaultVisible: false, value: (l) => formatDate(l.bill.invoiceDate) },
       // Payable sits just left of Approve, so the amount being approved reads next to the action.
-      { id: 'payment', label: 'Payout', money: true, strong: true, value: (l) => l.payment },
+      { id: 'payment', label: 'Franchise payout', info: 'Amount to be paid to franchise', money: true, strong: true, value: (l) => l.payment },
       // Layout E: approval is its own one-word status; the Action column then only offers Approve.
       layoutE && {
         id: 'approval',
@@ -529,11 +529,11 @@ export function BillSheetTable({
             );
           },
         },
-        { id: 'amount', label: 'Amount', money: true, value: (l) => l.gross },
+        { id: 'amount', label: 'Amount', info: 'Amount of the invoice', money: true, value: (l) => l.gross },
         { id: 'royalty', ...rateColE('Royalty', pcts('royaltyPct')), money: true, value: (l) => l.royalty },
         // Territory only when the franchise charges a territory fee.
         has('feePct') && { id: 'territory', ...rateColE('Territory', pcts('feePct')), money: true, value: (l) => l.territory },
-        { id: 'payable', label: 'Payout', money: true, strong: true, value: (l) => l.payment },
+        { id: 'payable', label: 'Franchise payout', info: 'Amount to be paid to franchise', money: true, strong: true, value: (l) => l.payment },
         {
           id: 'approve',
           label: 'Actions',

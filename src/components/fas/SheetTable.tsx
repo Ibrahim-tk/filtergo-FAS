@@ -20,7 +20,7 @@ import { TableCheckbox } from '../ui/TableCheckbox';
 import { TablePager } from '../ui/TablePager';
 import { InfoTip } from './FranchiseDetailHeader';
 import { downloadCsv, formatMoney, round2, toCsv } from '../../utils/payable';
-import { polish, usePolish } from '../../theme/polish';
+import { usePolish } from '../../theme/polish';
 import { todayIso } from '../../utils/period';
 import { colors, layout, motion, transition } from '../../theme/tokens';
 import { ColumnCustomizationDialog } from './ColumnCustomizationDialog';
@@ -130,7 +130,8 @@ const SKELETON_WIDTHS = ['72%', '56%', '84%', '64%', '48%'];
 
 const CHECK_W = 48;
 /** Cell side padding: the shared table token (16px a side, 32px between columns). */
-const CELL_PX = polish.cellPx;
+/** Column gutter: wider than the shared table gutter, so columns breathe (36px a side). */
+const CELL_PX = 4.5;
 /** The checkbox column: the box sits 32px before the next column's text, like any other column gap
  * (its own 6px inset + 10px here + the next cell's 16px). */
 const checkSx = { width: 'auto', '&.MuiTableCell-paddingCheckbox': { pl: '12px', pr: '14px' } } as const;
@@ -244,10 +245,8 @@ export function SheetTable<T>({
 }: Props<T>) {
   // Layout D: 24px cell gutters, one #E6E6E7 row stroke and a single header style (SoT §9).
   const polished = usePolish();
-  const headSx = polished
-    ? tableHeadSx
-    : baseHeadSx;
-  const cellSx = polished ? tableCellSx : baseCellSx;
+  const headSx = { ...(polished ? tableHeadSx : baseHeadSx), px: CELL_PX };
+  const cellSx = { ...(polished ? tableCellSx : baseCellSx), px: CELL_PX };
   const headBg = polished ? colors.paper : colors.surfaceAlt;
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [visibleIds, setVisibleIds] = useState(() => columns.filter((c) => c.defaultVisible !== false).map((c) => c.id));
@@ -363,14 +362,17 @@ export function SheetTable<T>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinKey, !!selection, rows.length === 0]);
   const lefts = measured ?? estimated;
-  // No column takes all the spare width: Customer / Payee get a set width like any name column, and the
-  // spare width spreads across the columns so each keeps room to breathe.
-  const NAME_WIDTH = 220;
-  const widthOf = (c: SheetColumn<T>) => c.fixedWidth ?? (c.id === 'customer' || c.id === 'payee' ? NAME_WIDTH : undefined);
-  const fitSx = (c: SheetColumn<T>) => {
-    const w = widthOf(c);
-    return w ? { width: w, minWidth: w, maxWidth: w } : { width: 'auto' };
-  };
+  // Every column hugs its content above a minimum width, so the gap between columns is the same cell padding
+  // everywhere. When the columns overflow, the table scrolls with those even gaps; when they fit, the spare width
+  // spreads across them. Name columns (Customer / Payee) cap at a width and cut long names off with "…".
+  const MIN_COL = 96;
+  const NAME_MAX = 270;
+  const isName = (c: SheetColumn<T>) => c.id === 'customer' || c.id === 'payee';
+  const maxOf = (c: SheetColumn<T>) => c.fixedWidth ?? (isName(c) ? NAME_MAX : 310);
+  const fitSx = (c: SheetColumn<T>) =>
+    c.fixedWidth
+      ? { width: c.fixedWidth, minWidth: c.fixedWidth, maxWidth: c.fixedWidth }
+      : { width: 'auto', minWidth: c.hideLabel ? 0 : MIN_COL };
   /** A right-pinned column: sticky on the right edge, on its own background (no divider line). */
   const rightSx = (c: SheetColumn<T>, layer: 'head' | 'body' | 'foot') =>
     c.pinRight
@@ -379,6 +381,12 @@ export function SheetTable<T>({
           right: 0,
           zIndex: layer === 'body' ? 1 : 3,
           bgcolor: layer === 'head' ? headBg : colors.paper,
+          // Hug the right edge: a tight gutter, the action button flush right.
+          width: '1%',
+          minWidth: 0,
+          pl: 1,
+          pr: 1.5,
+          textAlign: 'right' as const,
         }
       : {};
   const rightPin = (c: SheetColumn<T>) => (c.pinRight ? 'pin' : undefined);
@@ -507,12 +515,12 @@ export function SheetTable<T>({
                   </TableCell>
                 )}
                 {pinned.map((c, i) => (
-                  <TableCell key={c.id} align={c.money ? 'right' : 'left'} sx={{ ...headSx, ...pinSx(i, 'head') }}>
+                  <TableCell key={c.id} align={c.money ? 'right' : 'left'} sx={{ ...headSx, textAlign: c.money ? 'right' : 'left', ...pinSx(i, 'head') }}>
                     {headLabel(c)}
                   </TableCell>
                 ))}
                 {shown.map((c) => (
-                  <TableCell key={c.id} align={c.money ? 'right' : 'left'} className={rightPin(c)} sx={{ ...headSx, ...fitSx(c), ...rightSx(c, 'head') }}>
+                  <TableCell key={c.id} align={c.money ? 'right' : 'left'} className={rightPin(c)} sx={{ ...headSx, textAlign: c.money ? 'right' : 'left', ...fitSx(c), ...rightSx(c, 'head') }}>
                     {headLabel(c)}
                   </TableCell>
                 ))}
@@ -617,7 +625,7 @@ export function SheetTable<T>({
                     {shown.map((c) => {
                       const p = cellFor(c);
                       return (
-                        <TableCell key={c.id} align={p.align} className={rightPin(c)} sx={{ ...cellSx, ...p.sx, ...fitSx(c), maxWidth: widthOf(c) ?? 280, overflow: 'hidden', textOverflow: 'ellipsis', ...rightSx(c, 'body') }}>
+                        <TableCell key={c.id} align={p.align} className={rightPin(c)} sx={{ ...cellSx, ...p.sx, ...fitSx(c), maxWidth: maxOf(c), overflow: 'hidden', textOverflow: 'ellipsis', ...rightSx(c, 'body') }}>
                           {fmt(c, r)}
                         </TableCell>
                       );
@@ -673,7 +681,7 @@ export function SheetTable<T>({
                     fontSize: 13,
                     color: colors.ink,
                     py: polished ? 1.5 : 1.25,
-                    px: polished ? CELL_PX : 2,
+                    px: CELL_PX,
                     whiteSpace: 'nowrap',
                   },
                   // Frozen totals sit above the scrolling ones.

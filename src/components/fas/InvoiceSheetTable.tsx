@@ -75,10 +75,10 @@ type Props = {
 };
 
 /** Layout E leads with QuickBooks' invoice list: date and number (pinned), customer, amount, franchise, status. */
-// Layout E default order: Customer, Invoice status, Amount, Franchise, Royalty, Territory, Billing status, then Action.
+// Layout E default order: Customer, Invoice status, Amount, Royalty, Territory, Franchise payout, Billing status, then Action.
 /** Fee columns dropped for "Other" (no franchise rates; each invoice carries its own). */
 const FEE_COLUMN_IDS = new Set(['royalty', 'territory', 'service', 'retained']);
-const PRIORITY_E = ['customer', 'payment', 'gross', 'tax', 'share', 'royalty', 'territory', 'service', 'billing', 'payout'];
+const PRIORITY_E = ['customer', 'payment', 'gross', 'tax', 'royalty', 'territory', 'service', 'share', 'billing', 'payout'];
 
 /**
  * One half of the row's action group. The group follows the Signal prototypes' segmented actions
@@ -222,7 +222,7 @@ export function InvoiceSheetTable({
       !layoutE && { id: 'period', label: 'Period', value: (r) => periodLabel(r.inv.invoiceDate) },
       !layoutE && { id: 'week', label: 'Week ending', value: (r) => weekEnding(r.inv.invoiceDate) },
       { id: 'customer', label: 'Customer', value: (r) => r.customer },
-      { id: 'gross', label: layoutE ? 'Amount' : 'Gross', money: true, value: (r) => r.split.gross },
+      { id: 'gross', label: layoutE ? 'Amount' : 'Gross', info: 'Amount of the invoice', money: true, value: (r) => r.split.gross },
       // Layout E: the sales tax QuickBooks calculated, already included in Amount.
       layoutE
         ? {
@@ -243,7 +243,7 @@ export function InvoiceSheetTable({
           }
         : { id: 'payment', label: 'Payment status', value: (r) => (r.inv.paidStatus === 'paid' ? 'Paid' : 'Unpaid'), render: (r) => chip(r.inv.paidStatus === 'paid' ? { label: 'Paid', tone: 'success' } : { label: 'Unpaid', tone: 'warning' }) },
       // Layout E: the franchise amount reads at regular weight (the total row stays bold).
-      { id: 'share', label: 'Payout', money: true, strong: true, value: (r) => r.split.payable },
+      { id: 'share', label: 'Franchise payout', info: 'Amount to be paid to franchise', money: true, strong: true, value: (r) => r.split.payable },
       has('royaltyPct') && { id: 'royalty', ...(layoutE ? rateColE('Royalty', pcts('royaltyPct')) : { label: rl('Royalty', pcts('royaltyPct')) }), money: true, value: (r) => r.split.royalty },
       // Layout E keeps the fee columns available in Customize, but shows Territory by default only when the franchise charges it.
       layoutE

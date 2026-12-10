@@ -645,7 +645,7 @@ function FasWorkspace() {
         { header: 'Bill #', value: (l) => l.billNo },
         { header: 'Payee', value: (l) => l.payee },
         { header: 'Due date', value: (l) => formatDate(l.due) },
-        { header: 'Payout status', value: (l) => `${l.label} · ${l.sub}` },
+        { header: 'Payment status', value: (l) => `${l.label} · ${l.sub}` },
         { header: 'Open balance', money: true, total: true, value: (l) => l.open },
         { header: 'Payout', money: true, total: true, value: (l) => l.payout },
       ]);
@@ -890,7 +890,7 @@ function FasWorkspace() {
                               key="paidBills"
                               loading={dataLoading}
                               dotColumn={colors.green}
-                              info="Bills settled with franchise"
+                              info="Total bills paid to franchise"
                               status="Paid bills"
                               value={String(payStats.paidBills)}
                             />,
@@ -898,9 +898,17 @@ function FasWorkspace() {
                               key="unpaidBills"
                               loading={dataLoading}
                               dotColumn={colors.amber}
-                              info="Bills pending settlement"
+                              info="Total bills pending payment to franchise"
                               status="Unpaid bills"
                               value={String(payStats.unpaidBills)}
+                            />,
+                            <Kpi
+                              key="awaiting"
+                              loading={dataLoading}
+                              dotColumn={colors.purple}
+                              info="Bills awaiting approval"
+                              status="Pending bills"
+                              value={String(payStats.awaitingCount)}
                             />,
                             <Kpi
                               key="overdueBills"
@@ -909,14 +917,6 @@ function FasWorkspace() {
                               info="Bills past due date"
                               status="Overdue bills"
                               value={String(payStats.overdueCount)}
-                            />,
-                            <Kpi
-                              key="awaiting"
-                              loading={dataLoading}
-                              dotColumn={colors.purple}
-                              info="Bills awaiting approval"
-                              status="Pending"
-                              value={String(payStats.awaitingCount)}
                             />,
                             <Kpi
                               key="overdue"
@@ -932,7 +932,7 @@ function FasWorkspace() {
                               loading={dataLoading}
                               dotColumn={colors.green}
                               info="Outstanding franchise balance"
-                              status="Ending balance"
+                              status="Outstanding balance"
                               value={formatMoney(payStats.balance)}
                               valueColor={colors.greenText}
                             />,
@@ -946,7 +946,7 @@ function FasWorkspace() {
                                     key="paidBills"
                                     loading={dataLoading}
                                     dotColumn={colors.green}
-                                    info="Bills settled with franchise"
+                                    info="Total bills paid to franchise"
                                     status="Paid bills"
                                     value={String(eStats.paidBills)}
                                   />,
@@ -954,7 +954,7 @@ function FasWorkspace() {
                                     key="unpaidBills"
                                     loading={dataLoading}
                                     dotColumn={colors.amber}
-                                    info="Bills pending settlement"
+                                    info="Total bills pending payment to franchise"
                                     status="Unpaid bills"
                                     value={String(eStats.unpaidBills)}
                                   />,
@@ -964,7 +964,7 @@ function FasWorkspace() {
                                     key="paid"
                                     loading={dataLoading}
                                     dotColumn={colors.green}
-                                    info="Invoices settled by customer"
+                                    info="Total invoices paid by customer"
                                     status="Paid invoices"
                                     value={String(eStats.paid)}
                                   />,
@@ -972,7 +972,7 @@ function FasWorkspace() {
                                     key="unpaid"
                                     loading={dataLoading}
                                     dotColumn={colors.amber}
-                                    info="Invoices pending customer payment"
+                                    info="Total invoices pending customer payment"
                                     status="Unpaid invoices"
                                     value={String(eStats.unpaid)}
                                   />,
@@ -981,15 +981,15 @@ function FasWorkspace() {
                               key="outstandingUnpaid"
                               loading={dataLoading}
                               dotColumn={colors.purple}
-                              info="Outstanding customer balance"
-                              status="Balance"
+                              info="Total amount of unpaid invoices pending customer payment"
+                              status="Outstanding balance"
                               value={formatMoney(eStats.outstandingUnpaid)}
                             />,
                             <Kpi
                               key="outstandingPaid"
                               loading={dataLoading}
                               dotColumn={colors.blue}
-                              info="Settled invoices not yet billed"
+                              info="Total amount of paid invoices to bill"
                               status="Ending balance"
                               value={formatMoney(eStats.outstandingPaid)}
                               valueColor={colors.greenText}

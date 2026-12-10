@@ -174,9 +174,11 @@ export function PaymentsTable({
   const columns: SheetColumn<PaymentLine>[] = [
     { id: 'payee', label: 'Payee', value: (l) => l.payee },
     { id: 'due', label: 'Due date', value: (l) => formatDate(l.due) },
-    { id: 'status', label: 'Payout status', info: 'Current payout status', value: (l) => `${l.label} · ${l.sub}`, render: (l) => <PaymentStatus line={l} /> },
+    { id: 'status', label: 'Payment status', info: 'Current payment status', value: (l) => `${l.label} · ${l.sub}`, render: (l) => <PaymentStatus line={l} /> },
+    // A bill is paid out in full or not at all: paid amount plus open balance is the bill's total.
+    { id: 'payout', label: 'Bill amount', money: true, weight: 500, color: colors.ink, value: (l) => l.payout },
+    { id: 'paid', label: 'Paid amount', money: true, value: (l) => (l.state === 'paid' ? l.payout : 0) },
     { id: 'open', label: 'Open balance', info: 'Remaining balance due', money: true, value: (l) => l.open },
-    { id: 'payout', label: 'Payout', money: true, weight: 500, color: colors.ink, value: (l) => l.payout },
     // Off by default; shown from Customize.
     // The invoice as a pill, as on the Bills tab; a combined bill adds a "+N" pill listing the rest.
     ...(invoiceNumber
@@ -273,7 +275,7 @@ export function PaymentsTable({
         <>
           <SheetSearch value={search} onChange={setSearch} placeholder="Search bill or payee" />
           <PlainFilter
-            ariaLabel="Payout status"
+            ariaLabel="Payment status"
             value={payout}
             onChange={setPayout}
             options={[

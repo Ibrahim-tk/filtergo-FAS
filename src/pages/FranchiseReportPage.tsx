@@ -481,8 +481,8 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
   const unpaidTip = 'Total amount outstanding';
 
   const statItems = [
-    { icon: <AccountBalanceWalletOutlined />, info: paidTip, label: 'Paid amount', value: formatMoney(stats.paidBillAmount), color: colors.greenText },
-    { icon: <AccountBalanceWalletOutlined />, info: unpaidTip, label: 'Unpaid amount', value: formatMoney(stats.unpaidBillAmount), color: colors.amber },
+    { icon: <AccountBalanceWalletOutlined />, info: paidTip, label: 'Total amount collected', value: formatMoney(stats.paidBillAmount), color: colors.greenText },
+    { icon: <AccountBalanceWalletOutlined />, info: unpaidTip, label: 'Unpaid bill amount', value: formatMoney(stats.unpaidBillAmount), color: colors.amber },
   ];
 
   const gutter = { xs: '16px', md: `${sgSize.gutter}px` };
