@@ -5,6 +5,7 @@ import { colors, transition } from '../../theme/tokens';
 import { SegmentPill } from '../ui/SegmentPill';
 import { periodWindow, todayIso, type DateRange } from '../../utils/period';
 import { DateRangeField } from './DateRangeField';
+import { SignalPeriodSelect } from '../signal/SignalPeriodSelect';
 
 const SEGMENTS = [
   ['all', 'All'],
@@ -50,9 +51,12 @@ export function PeriodNavigator({ onChange, soft = false }: { onChange: (range: 
     '&:focus-visible': { outline: `2px solid ${colors.green}`, outlineOffset: 1 },
   });
 
+  // Signal pages (franchise owner): one dropdown of periods, with a custom range.
+  if (soft) return <SignalPeriodSelect onChange={onChange} />;
+
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-      <DateRangeField value={range} onChange={setRange} />
+      <DateRangeField value={range} onChange={setRange} signal={soft} />
       <Box role="radiogroup" aria-label="Period" sx={box}>
         <SegmentPill color={soft ? colors.greenTextSoft : colors.green} />
         {SEGMENTS.map(([unit, text]) => {

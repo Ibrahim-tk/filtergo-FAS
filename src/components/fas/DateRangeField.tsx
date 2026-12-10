@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import IconButton from '@mui/material/IconButton';
@@ -9,12 +9,25 @@ import CalendarTodayOutlined from '@mui/icons-material/CalendarTodayOutlined';
 import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import { colors } from '../../theme/tokens';
+import { sg } from '../signal/signalTokens';
 import { formatDate } from '../../utils/payable';
 import { centralNow, todayIso, type DateRange } from '../../utils/period';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const CELL = 44;
+/** FAS look, and the Signal platform look (franchise owner pages): smaller, lighter, sg greys. */
+const LOOKS = {
+  fas: {
+    cell: 44, day: 36, dayFont: 14, titleFont: 16, weekFont: 13, radius: '12px', pad: 2.5, shadow: '0 8px 24px rgba(16, 24, 40, 0.08)',
+    ink: colors.ink, text: colors.ink800, muted: colors.ink600, faint: colors.ink500, icon: colors.ink700, line: colors.line, hover: colors.surface,
+    accent: colors.green, soft: colors.greenSoft, today: colors.greenText, fieldText: colors.ink, fieldMuted: colors.ink700, fieldHover: colors.ink500,
+  },
+  signal: {
+    cell: 36, day: 32, dayFont: 13, titleFont: 14, weekFont: 12, radius: '8px', pad: 2, shadow: '0 4px 16px rgba(0, 0, 0, 0.06)',
+    ink: sg.ink, text: sg.body, muted: sg.subtle, faint: sg.slash, icon: sg.icon, line: sg.line, hover: sg.tile,
+    accent: sg.accent, soft: sg.accentSoft, today: sg.accent, fieldText: sg.body, fieldMuted: sg.muted, fieldHover: sg.slash,
+  },
+};
 const pad = (n: number) => String(n).padStart(2, '0');
 const toIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const ordered = (a: string, b: string): DateRange => (a <= b ? { from: a, to: b } : { from: b, to: a });
@@ -38,11 +51,21 @@ export function DateRangeField({
   value,
   onChange,
   placeholder = 'All dates',
+  signal = false,
+  openAt,
+  onClose,
 }: {
   value: DateRange | null;
   onChange: (range: DateRange) => void;
   placeholder?: string;
+  /** Signal platform look, for the franchise owner pages. */
+  signal?: boolean;
+  /** Opened from elsewhere (a dropdown's "Custom range"): the calendar opens at this element and the field is hidden. */
+  openAt?: HTMLElement | null;
+  onClose?: () => void;
 }) {
+  const t = signal ? LOOKS.signal : LOOKS.fas;
+  const CELL = t.cell;
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [view, setView] = useState(() => ({ year: centralNow().getFullYear(), month: centralNow().getMonth() }));
   const [pickMonth, setPickMonth] = useState(false);
@@ -55,15 +78,23 @@ export function DateRangeField({
   // While a range is being picked, the hovered day previews its end.
   const shown = start ? ordered(start, hover ?? start) : value;
 
-  const open = (e: MouseEvent<HTMLElement>) => {
+  const open = (e: MouseEvent<HTMLElement>) => openFrom(e.currentTarget);
+  const openFrom = (el: HTMLElement) => {
     const base = new Date(`${value?.to ?? today}T00:00:00`);
     setView({ year: base.getFullYear(), month: base.getMonth() });
     setPickMonth(false);
     setStart(null);
     setHover(null);
-    setAnchor(e.currentTarget);
+    setAnchor(el);
   };
-  const close = () => setAnchor(null);
+  const close = () => {
+    setAnchor(null);
+    onClose?.();
+  };
+  useEffect(() => {
+    if (openAt) openFrom(openAt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openAt]);
   const step = (dir: -1 | 1) =>
     setView(({ year, month }) => (pickMonth ? { year: year + dir, month } : { year: month + dir < 0 ? year - 1 : month + dir > 11 ? year + 1 : year, month: (month + dir + 12) % 12 }));
   const pickDay = (iso: string) => {
@@ -77,14 +108,16 @@ export function DateRangeField({
   };
 
   const nav = {
-    width: 32,
-    height: 32,
-    color: colors.ink700,
-    '&:hover': { bgcolor: colors.surface, color: colors.ink },
+    width: signal ? 28 : 32,
+    height: signal ? 28 : 32,
+    borderRadius: signal ? '6px' : undefined,
+    color: t.icon,
+    '&:hover': { bgcolor: t.hover, color: t.ink },
   };
 
   return (
     <>
+      {openAt === undefined && (
       <ButtonBase
         aria-haspopup="dialog"
         aria-expanded={!!anchor}
@@ -101,25 +134,26 @@ export function DateRangeField({
           gap: 1.5,
           justifyContent: 'space-between',
           borderRadius: '8px',
-          border: `1px solid ${anchor ? colors.green : colors.line}`,
-          boxShadow: anchor ? `0 0 0 3px ${colors.greenSoft}` : 'none',
+          border: `1px solid ${anchor ? t.accent : t.line}`,
+          boxShadow: anchor ? `0 0 0 3px ${t.soft}` : 'none',
           bgcolor: colors.paper,
           fontFamily: 'inherit',
           fontSize: 13,
-          fontWeight: 500,
-          color: value ? colors.ink : colors.ink700,
+          fontWeight: signal ? 400 : 500,
+          color: value ? t.fieldText : t.fieldMuted,
           whiteSpace: 'nowrap',
           fontVariantNumeric: 'tabular-nums',
           transition: 'border-color 120ms ease, box-shadow 120ms ease',
-          '&:hover': { borderColor: anchor ? colors.green : colors.ink500 },
-          '&:focus-visible': { borderColor: colors.green, boxShadow: `0 0 0 3px ${colors.greenSoft}` },
+          '&:hover': { borderColor: anchor ? t.accent : t.fieldHover },
+          '&:focus-visible': { borderColor: t.accent, boxShadow: `0 0 0 3px ${t.soft}` },
         }}
       >
         {label}
-        <Box component="span" sx={{ display: 'grid', placeItems: 'center', width: 28, height: 28, borderRadius: '6px', bgcolor: colors.surface, color: colors.ink700 }}>
+        <Box component="span" sx={{ display: 'grid', placeItems: 'center', width: 28, height: 28, borderRadius: '6px', bgcolor: signal ? 'transparent' : colors.surface, color: t.icon }}>
           <CalendarTodayOutlined sx={{ fontSize: 16 }} />
         </Box>
       </ButtonBase>
+      )}
 
       <Popover
         open={!!anchor}
@@ -127,23 +161,23 @@ export function DateRangeField({
         onClose={close}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-        slotProps={{ paper: { role: 'dialog', 'aria-label': 'Choose a date range', sx: { mt: 1, p: 2.5, borderRadius: '12px', border: `1px solid ${colors.line}`, boxShadow: '0 8px 24px rgba(16, 24, 40, 0.08)' } } }}
+        slotProps={{ paper: { role: 'dialog', 'aria-label': 'Choose a date range', sx: { mt: 1, p: t.pad, borderRadius: t.radius, border: `1px solid ${t.line}`, boxShadow: t.shadow } } }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2, width: CELL * 7 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: signal ? 1.5 : 2, width: CELL * 7 }}>
           <ButtonBase
             aria-label={pickMonth ? 'Back to days' : 'Choose a month'}
             onClick={() => setPickMonth((m) => !m)}
-            sx={{ height: 32, pl: 1, pr: 0.25, borderRadius: '6px', fontFamily: 'inherit', fontSize: 16, fontWeight: 500, color: colors.ink, '&:hover': { bgcolor: colors.surface } }}
+            sx={{ height: signal ? 28 : 32, pl: 1, pr: 0.25, borderRadius: '6px', fontFamily: 'inherit', fontSize: t.titleFont, fontWeight: 500, color: t.ink, '&:hover': { bgcolor: t.hover } }}
           >
             {pickMonth ? view.year : `${MONTHS[view.month]} ${view.year}`}
-            <ArrowDropDownRounded sx={{ ml: 0.5, color: colors.ink600, transform: pickMonth ? 'rotate(180deg)' : 'none', transition: 'transform 120ms ease' }} />
+            <ArrowDropDownRounded sx={{ ml: 0.5, color: t.muted, transform: pickMonth ? 'rotate(180deg)' : 'none', transition: 'transform 120ms ease' }} />
           </ButtonBase>
           <Box sx={{ display: 'flex', gap: 0.5 }}>
             <IconButton aria-label={pickMonth ? 'Previous year' : 'Previous month'} onClick={() => step(-1)} sx={nav}>
-              <ChevronLeftRounded sx={{ fontSize: 22 }} />
+              <ChevronLeftRounded sx={{ fontSize: signal ? 18 : 22 }} />
             </IconButton>
             <IconButton aria-label={pickMonth ? 'Next year' : 'Next month'} onClick={() => step(1)} sx={nav}>
-              <ChevronRightRounded sx={{ fontSize: 22 }} />
+              <ChevronRightRounded sx={{ fontSize: signal ? 18 : 22 }} />
             </IconButton>
           </Box>
         </Box>
@@ -160,13 +194,13 @@ export function DateRangeField({
                     setPickMonth(false);
                   }}
                   sx={{
-                    height: 40,
-                    borderRadius: '20px',
+                    height: signal ? 32 : 40,
+                    borderRadius: signal ? '6px' : '20px',
                     fontFamily: 'inherit',
-                    fontSize: 14,
-                    color: on ? colors.paper : colors.ink800,
-                    bgcolor: on ? colors.green : 'transparent',
-                    '&:hover': { bgcolor: on ? colors.green : colors.surface },
+                    fontSize: t.dayFont,
+                    color: on ? colors.paper : t.text,
+                    bgcolor: on ? t.accent : 'transparent',
+                    '&:hover': { bgcolor: on ? t.accent : t.hover },
                   }}
                 >
                   {m.slice(0, 3)}
@@ -175,9 +209,9 @@ export function DateRangeField({
             })}
           </Box>
         ) : (
-          <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(7, ${CELL}px)`, rowGap: 1 }} onMouseLeave={() => setHover(null)}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(7, ${CELL}px)`, rowGap: signal ? 0.5 : 1 }} onMouseLeave={() => setHover(null)}>
             {WEEKDAYS.map((d, i) => (
-              <Typography key={i} aria-hidden sx={{ height: 32, display: 'grid', placeItems: 'center', fontSize: 13, color: colors.ink600 }}>
+              <Typography key={i} aria-hidden sx={{ height: signal ? 28 : 32, display: 'grid', placeItems: 'center', fontSize: t.weekFont, color: t.muted }}>
                 {d}
               </Typography>
             ))}
@@ -187,8 +221,9 @@ export function DateRangeField({
               const isEnd = !!shown && c.iso === shown.to;
               const edge = isStart || isEnd;
               // The band rounds off at the range's ends and at the edges of each week.
-              const left = isStart || c.dow === 0 ? '18px' : 0;
-              const right = isEnd || c.dow === 6 ? '18px' : 0;
+              const r = signal ? '6px' : '18px';
+              const left = isStart || c.dow === 0 ? r : 0;
+              const right = isEnd || c.dow === 6 ? r : 0;
               return (
                 <ButtonBase
                   key={c.iso}
@@ -199,16 +234,16 @@ export function DateRangeField({
                   onMouseEnter={() => start && setHover(c.iso)}
                   onFocus={() => start && setHover(c.iso)}
                   sx={{
-                    height: 36,
+                    height: t.day,
                     fontFamily: 'inherit',
-                    fontSize: 14,
-                    fontWeight: c.iso === today && !edge ? 700 : 400,
+                    fontSize: t.dayFont,
+                    fontWeight: c.iso === today && !edge ? (signal ? 600 : 700) : 400,
                     fontVariantNumeric: 'tabular-nums',
-                    color: edge ? colors.paper : c.iso === today ? colors.greenText : c.inMonth || inRange ? colors.ink : colors.ink500,
-                    bgcolor: edge ? colors.green : inRange ? colors.greenSoft : 'transparent',
-                    borderRadius: inRange ? `${left} ${right} ${right} ${left}` : '18px',
-                    '&:hover': { bgcolor: edge ? colors.green : inRange ? colors.greenSoft : colors.surface },
-                    '&:focus-visible': { outline: `2px solid ${colors.green}`, outlineOffset: -2 },
+                    color: edge ? colors.paper : c.iso === today ? t.today : c.inMonth || inRange ? t.text : t.faint,
+                    bgcolor: edge ? t.accent : inRange ? t.soft : 'transparent',
+                    borderRadius: inRange ? `${left} ${right} ${right} ${left}` : r,
+                    '&:hover': { bgcolor: edge ? t.accent : inRange ? t.soft : t.hover },
+                    '&:focus-visible': { outline: `2px solid ${t.accent}`, outlineOffset: -2 },
                   }}
                 >
                   {c.day}
@@ -218,7 +253,7 @@ export function DateRangeField({
           </Box>
         )}
         {start && !pickMonth && (
-          <Typography sx={{ mt: 1.5, fontSize: 12, color: colors.ink600 }}>Select the end date.</Typography>
+          <Typography sx={{ mt: 1.5, fontSize: 12, color: t.muted }}>Select the end date.</Typography>
         )}
       </Popover>
     </>

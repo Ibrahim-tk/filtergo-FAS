@@ -382,7 +382,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     ...(consolidated ? [{ id: 'franchise', label: 'Franchise', info: 'Franchise identifier', render: (r: TxLine) => franchiseName(r.franchiseId), exportValue: (r: TxLine) => franchiseName(r.franchiseId) }] : []),
     { id: 'date', label: 'Transaction date', info: 'Date of transaction', render: (r) => qboDate(r.date), exportValue: (r) => qboDate(r.date) },
     { id: 'type', label: 'Transaction type', info: 'Transaction category', render: (r) => r.type, exportValue: (r) => r.type },
-    { id: 'name', label: 'Customer name', maxWidth: 160, info: 'Customer or vendor of record', render: (r) => r.name, exportValue: (r) => r.name },
+    { id: 'name', label: 'Customer', maxWidth: 160, info: 'Customer or vendor of record', render: (r) => r.name, exportValue: (r) => r.name },
     { id: 'description', label: 'Description', maxWidth: 170, info: 'Line item description', render: (r) => r.description, exportValue: (r) => r.description },
     { id: 'arPaid', label: 'A/R paid', info: 'Customer payment status', render: (r) => (r.arPaid ? <PaidText paid={r.arPaid === 'Paid'} /> : '—'), exportValue: (r) => r.arPaid ?? '' },
     { id: 'amount', label: 'Amount', shaded: true, strong: true, info: 'Invoices credit, bills debit', render: (r) => qboAmount(r.amount), total: formatMoney(sumNum((r) => r.amount)), exportValue: (r) => r.amount, money: true, exportTotal: sumNum((r) => r.amount) },
