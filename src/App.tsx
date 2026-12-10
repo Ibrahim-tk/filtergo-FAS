@@ -10,6 +10,7 @@ import DashboardPage from './pages/DashboardPage';
 import InvoicesPage from './pages/InvoicesPage';
 import BillsPage from './pages/BillsPage';
 import ReportsPage from './pages/ReportsPage';
+import FranchiseReportDetailPage from './pages/FranchiseReportDetailPage';
 import SettingsPage from './pages/SettingsPage';
 import LoginPage from './pages/LoginPage';
 
@@ -37,6 +38,7 @@ export default function App() {
       <Route path="/invoices" element={<RequireAuth><Allowed page="invoices"><InvoicesPage /></Allowed></RequireAuth>} />
       <Route path="/bills" element={<RequireAuth><NotForAccountant><Allowed page="bills"><BillsPage /></Allowed></NotForAccountant></RequireAuth>} />
       <Route path="/reports" element={<RequireAuth><Allowed page="reports"><ReportsPage /></Allowed></RequireAuth>} />
+      <Route path="/reports/:franchiseId" element={<RequireAuth><Allowed page="reports"><FranchiseReportDetailPage /></Allowed></RequireAuth>} />
       <Route path="/settings" element={<RequireAuth><SettingsPage /></RequireAuth>} />
       <Route path="/components" element={<RequireAuth><ComponentsPage /></RequireAuth>} />
       <Route path="*" element={<RequireAuth><ComingSoon /></RequireAuth>} />

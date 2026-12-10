@@ -44,6 +44,8 @@ export type SheetColumn<T> = {
   /** Money column left out of the footer total (a running balance). */
   noTotal?: boolean;
   width?: number;
+  /** A set column width: the column neither grows into spare space nor shrinks. */
+  fixedWidth?: number;
   defaultVisible?: boolean;
   /** Raw value for money totals and the CSV export. */
   value: (row: T) => string | number | undefined;
@@ -363,8 +365,15 @@ export function SheetTable<T>({
   const lefts = measured ?? estimated;
   // Scrolling columns fit their content, so every gap is the same cell padding; one wide text
   // column (Customer or Payee, else the first text column) takes whatever room is left.
-  const growId = (shown.find((c) => c.id === 'customer' || c.id === 'payee') ?? shown.find((c) => !c.money))?.id;
-  const fitSx = (c: SheetColumn<T>) => (c.id === growId ? { width: '100%' } : { width: '1%' });
+  // The column that takes spare width; none when that column has a set width (the spare width then spreads evenly).
+  const growCol = shown.find((c) => c.id === 'customer' || c.id === 'payee') ?? shown.find((c) => !c.money);
+  const growId = growCol?.fixedWidth ? undefined : growCol?.id;
+  const fitSx = (c: SheetColumn<T>) =>
+    c.fixedWidth
+      ? { width: c.fixedWidth, minWidth: c.fixedWidth, maxWidth: c.fixedWidth }
+      : c.id === growId
+        ? { width: '100%' }
+        : { width: growId ? '1%' : 'auto' };
   /** A right-pinned column: sticky on the right edge, on its own background (no divider line). */
   const rightSx = (c: SheetColumn<T>, layer: 'head' | 'body' | 'foot') =>
     c.pinRight
@@ -611,7 +620,7 @@ export function SheetTable<T>({
                     {shown.map((c) => {
                       const p = cellFor(c);
                       return (
-                        <TableCell key={c.id} align={p.align} className={rightPin(c)} sx={{ ...cellSx, ...p.sx, ...fitSx(c), maxWidth: c.id === growId ? undefined : 280, overflow: 'hidden', textOverflow: 'ellipsis', ...rightSx(c, 'body') }}>
+                        <TableCell key={c.id} align={p.align} className={rightPin(c)} sx={{ ...cellSx, ...p.sx, ...fitSx(c), maxWidth: c.fixedWidth ?? (c.id === growId ? undefined : 280), overflow: 'hidden', textOverflow: 'ellipsis', ...rightSx(c, 'body') }}>
                           {fmt(c, r)}
                         </TableCell>
                       );

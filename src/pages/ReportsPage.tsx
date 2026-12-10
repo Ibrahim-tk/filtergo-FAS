@@ -1,15 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Drawer from '@mui/material/Drawer';
-import IconButton from '@mui/material/IconButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
-import Tooltip from '@mui/material/Tooltip';
-import Typography from '@mui/material/Typography';
-import CloseRounded from '@mui/icons-material/CloseRounded';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
 import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
@@ -17,7 +12,9 @@ import PictureAsPdfOutlined from '@mui/icons-material/PictureAsPdfOutlined';
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
 import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import { AppShell } from '../components/layout/AppShell';
-import { StatusChip, type StatusTone } from '../components/ui/StatusChip';
+import { StatusChip } from '../components/ui/StatusChip';
+import { HEALTH_TONE, reportRow, type Health, type ReportRow } from '../utils/franchiseReport';
+import { useNavigate } from 'react-router-dom';
 import { WorkspaceBody, WorkspaceHeader, WorkspaceShell } from '../components/ui/WorkspaceShell';
 import { Kpi, StatStrip } from '../components/fas/FranchiseDetailHeader';
 import { SheetTable, type SheetColumn, type SheetExport } from '../components/fas/SheetTable';
@@ -25,7 +22,6 @@ import { PlainFilter, SheetSearch } from '../components/fas/SheetFilters';
 import { SheetEmpty } from '../components/fas/SheetEmpty';
 import { PeriodNavigator } from '../components/fas/PeriodNavigator';
 import { outlineButtonE } from '../components/fas/buttonStyles';
-import { FranchiseTransactionReport } from '../components/fas/FranchiseTransactionReport';
 import { useFas } from '../state/fasStore';
 import { useToast } from '../components/ui/Toast';
 import type { DateRange } from '../utils/period';
@@ -33,43 +29,14 @@ import { formatMoney } from '../utils/payable';
 import { exportPdf, exportXlsx } from '../utils/reportExport';
 import { colors } from '../theme/tokens';
 
-type Health = 'Healthy' | 'In progress' | 'At risk' | 'No activity';
-
-type Row = {
-  id: string;
-  franchise: string;
-  territory: string;
-  state: string;
-  companies: number;
-  bills: number;
-  billed: number;
-  royalty: number;
-  paid: number;
-  outstanding: number;
-  /** Bills paid out to the franchise. */
-  paidCount: number;
-  health: Health;
-};
-
-const HEALTH_TONE: Record<Health, StatusTone> = {
-  Healthy: 'success',
-  'In progress': 'info',
-  'At risk': 'error',
-  'No activity': 'neutral',
-};
-
-function stateOf(territory: string) {
-  const i = territory.lastIndexOf(',');
-  return i === -1 ? 'Other' : territory.slice(i + 1).trim();
-}
+type Row = ReportRow;
 
 export default function ReportsPage() {
-  const { franchises, companies, bills, invoices, companyName } = useFas();
+  const { franchises, companies, bills } = useFas();
+  const navigate = useNavigate();
   const notify = useToast();
-  const [openFranchiseId, setOpenFranchiseId] = useState<string | null>(null);
   // The FAS date control: All, Today, This month or a picked range (null = all dates).
   const [range, setRange] = useState<DateRange | null>(null);
-  const inRange = (d: string) => !range || (d >= range.from && d <= range.to);
   const [search, setSearch] = useState('');
   const [stateFilter, setStateFilter] = useState('');
   const [healthFilter, setHealthFilter] = useState('');
@@ -81,28 +48,7 @@ export default function ReportsPage() {
 
   const allRows = useMemo<Row[]>(
     () =>
-      franchises.map((fr) => {
-        const frBills = periodBills.filter((b) => b.franchiseId === fr.id);
-        const synced = frBills.filter((b) => b.status === 'synced');
-        const pending = frBills.filter((b) => b.status === 'pending').length;
-        const failed = frBills.filter((b) => b.status === 'failed').length;
-        const health: Health = failed > 0 ? 'At risk' : pending > 0 ? 'In progress' : synced.length > 0 ? 'Healthy' : 'No activity';
-        return {
-          id: fr.id,
-          franchise: fr.name,
-          territory: fr.territory,
-          state: stateOf(fr.territory),
-          companies: companies.filter((c) => c.franchiseId === fr.id).length,
-          bills: frBills.length,
-          billed: frBills.reduce((t, b) => t + b.gross, 0),
-          royalty: frBills.reduce((t, b) => t + b.royalty, 0),
-          // Paid and outstanding follow payment to the franchise (paidOn), as on the FAS page.
-          paid: frBills.filter((b) => b.paidOn).reduce((t, b) => t + b.amount, 0),
-          outstanding: frBills.filter((b) => !b.paidOn).reduce((t, b) => t + b.amount, 0),
-          paidCount: frBills.filter((b) => b.paidOn).length,
-          health,
-        };
-      }),
+      franchises.map((fr) => reportRow(fr, periodBills, companies)),
     [franchises, companies, periodBills],
   );
 
@@ -112,7 +58,7 @@ export default function ReportsPage() {
     () =>
       allRows.filter(
         (r) =>
-          (!q || `${r.franchise} ${r.territory}`.toLowerCase().includes(q)) &&
+          (!q || `${r.franchise} ${r.vendor}`.toLowerCase().includes(q)) &&
           (!stateFilter || r.state === stateFilter) &&
           (!healthFilter || r.health === healthFilter) &&
           (!activityFilter || (activityFilter === 'active' ? r.bills > 0 : r.bills === 0)),
@@ -135,12 +81,12 @@ export default function ReportsPage() {
 
   const pinned: SheetColumn<Row>[] = [{ id: 'franchise', label: 'Franchise', strong: true, value: (r) => r.franchise }];
   const columns: SheetColumn<Row>[] = [
-    { id: 'territory', label: 'Territory', value: (r) => r.territory },
+    { id: 'vendor', label: 'Vendor', fixedWidth: 260, value: (r) => r.vendor },
     { id: 'companies', label: 'Companies', value: (r) => r.companies },
     { id: 'bills', label: 'Bills', value: (r) => r.bills },
-    { id: 'billed', label: 'Total billed', money: true, strong: true, value: (r) => r.billed },
-    { id: 'royalty', label: 'Royalty collected', money: true, value: (r) => r.royalty },
-    { id: 'paid', label: 'Bills paid', money: true, value: (r) => r.paid },
+    { id: 'billed', label: 'Total amount', money: true, strong: true, value: (r) => r.billed },
+    { id: 'royalty', label: 'Royalty', money: true, value: (r) => r.royalty },
+    { id: 'paid', label: 'Payouts', money: true, value: (r) => r.paid },
     { id: 'outstanding', label: 'Outstanding', money: true, value: (r) => r.outstanding },
     { id: 'health', label: 'Health', value: (r) => r.health, render: (r) => <StatusChip tone={HEALTH_TONE[r.health]} label={r.health} /> },
   ];
@@ -153,14 +99,6 @@ export default function ReportsPage() {
     if (kind === 'pdf') exportPdf(table);
     else exportXlsx('Franchise report.xlsx', table).catch(() => notify('Couldn’t create the Excel file'));
   };
-
-  const openFranchise = franchises.find((f) => f.id === openFranchiseId);
-  const openRow = allRows.find((r) => r.id === openFranchiseId);
-  const openPaidInvoices = useMemo(
-    () => invoices.filter((i) => i.franchiseId === openFranchiseId && i.paidStatus === 'paid' && inRange(i.invoiceDate)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [invoices, openFranchiseId, range],
-  );
 
   return (
     <AppShell crumbs={[{ label: 'Reports' }]}>
@@ -206,9 +144,9 @@ export default function ReportsPage() {
           {/* The FAS stat strip. */}
           <StatStrip>
             {[
-              <Kpi key="billed" dotColumn={colors.green} info="Gross amount billed" status="Total billed" value={formatMoney(totals.billed)} />,
-              <Kpi key="royalty" dotColumn={colors.purple} info="Royalty recognized" status="Royalty collected" value={formatMoney(totals.royalty)} />,
-              <Kpi key="paid" dotColumn={colors.green} info="Amount disbursed to franchises" status="Bills paid" value={formatMoney(totals.paid)} valueColor={colors.greenText} />,
+              <Kpi key="billed" dotColumn={colors.green} info="Gross amount billed" status="Total amount" value={formatMoney(totals.billed)} />,
+              <Kpi key="royalty" dotColumn={colors.purple} info="Royalty recognized" status="Royalty" value={formatMoney(totals.royalty)} />,
+              <Kpi key="paid" dotColumn={colors.green} info="Amount disbursed to franchises" status="Payouts" value={formatMoney(totals.paid)} valueColor={colors.greenText} />,
               <Kpi key="outstanding" dotColumn={colors.red} info="Amount pending disbursement" status="Outstanding" value={formatMoney(totals.outstanding)} valueColor={totals.outstanding ? colors.red : undefined} />,
             ]}
           </StatStrip>
@@ -225,11 +163,10 @@ export default function ReportsPage() {
               hideExport
               exportRef={exportRef}
               customizeAs="drawer"
-              onRowClick={(r) => setOpenFranchiseId(r.id)}
-              isActive={(r) => r.id === openFranchiseId}
+              onRowClick={(r) => navigate(`/reports/${r.id}`, { state: { range } })}
               filters={
                 <>
-                  <SheetSearch placeholder="Search franchise or territory" value={search} onChange={setSearch} />
+                  <SheetSearch placeholder="Search franchise or vendor" value={search} onChange={setSearch} />
                   <PlainFilter
                     ariaLabel="State"
                     value={stateFilter}
@@ -259,7 +196,7 @@ export default function ReportsPage() {
                   <SheetEmpty
                     icon={<SearchOffRounded />}
                     title={`No results for "${search.trim()}"`}
-                    description="Check the franchise name or territory and try again."
+                    description="Check the franchise or vendor name and try again."
                     action={{ label: 'Clear search', onClick: () => setSearch('') }}
                   />
                 ) : (
@@ -276,75 +213,6 @@ export default function ReportsPage() {
         </WorkspaceBody>
       </WorkspaceShell>
 
-      <Drawer
-        anchor="right"
-        open={!!openFranchise}
-        onClose={() => setOpenFranchiseId(null)}
-        slotProps={{ backdrop: { sx: { backgroundColor: 'rgba(38, 37, 39, 0.28)' } } }}
-        PaperProps={{
-          sx: { width: { xs: '100%', md: '60vw' }, maxWidth: '100%', boxShadow: '-8px 0 24px rgba(16, 24, 40, 0.08)' },
-        }}
-      >
-        {openFranchise && openRow && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-            <Box
-              sx={{
-                px: 2.5,
-                py: 2,
-                borderBottom: `1px solid ${colors.line}`,
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'flex-start',
-                gap: 2,
-                flexShrink: 0,
-              }}
-            >
-              <Box sx={{ minWidth: 0 }}>
-                <Typography sx={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' }}>{openFranchise.name}</Typography>
-                <Typography sx={{ fontSize: 13, color: colors.ink600, mt: 0.5 }}>{openFranchise.territory}</Typography>
-              </Box>
-              <Tooltip title="Close">
-                <IconButton
-                  onClick={() => setOpenFranchiseId(null)}
-                  aria-label="Close"
-                  size="small"
-                  sx={{ width: 32, height: 32, border: `1px solid ${colors.line}`, borderRadius: '6px' }}
-                >
-                  <CloseRounded fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            </Box>
-
-            <Box sx={{ flexShrink: 0, px: 1, bgcolor: colors.surfaceAlt, borderBottom: `1px solid ${colors.line}` }}>
-              <Box
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-                  '& > *': { borderLeft: `1px solid ${colors.line}`, py: 1.75, px: 1.5 },
-                  '& > :first-of-type': { borderLeft: 'none' },
-                }}
-              >
-                <Kpi status="Total billed" value={formatMoney(openRow.billed)} caption={`${openRow.bills} bills`} />
-                <Kpi status="Royalty collected" value={formatMoney(openRow.royalty)} caption="royalty" />
-                <Kpi status="Bills paid" value={formatMoney(openRow.paid)} caption={`${openRow.paidCount}/${openRow.bills} bills paid`} />
-                <Kpi status="Outstanding" value={formatMoney(openRow.outstanding)} caption="unpaid bills" />
-              </Box>
-            </Box>
-
-            <Box sx={{ flex: 1, minHeight: 0 }}>
-              <FranchiseTransactionReport
-                fill
-                title="Paid invoices"
-                hideFranchiseColumn
-                emphasizeTotal
-                franchise={openFranchise}
-                invoices={openPaidInvoices}
-                companyName={companyName}
-              />
-            </Box>
-          </Box>
-        )}
-      </Drawer>
     </AppShell>
   );
 }

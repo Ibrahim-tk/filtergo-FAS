@@ -11,7 +11,7 @@ import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { AppShell } from '../components/layout/AppShell';
-import { WorkspaceBody, WorkspaceShell } from '../components/ui/WorkspaceShell';
+import { WorkspaceBody, WorkspaceHeader, WorkspaceShell } from '../components/ui/WorkspaceShell';
 import { AuditLogList, DataTable, type DataColumn } from '../components/fas';
 import { filterSelectProps } from '../components/fas/filterSelect';
 import { BillScheduleCard } from '../components/fas/BillScheduleCard';
@@ -232,7 +232,7 @@ export default function SettingsPage() {
   const canSchedule = can('settings.schedule', 'update') && !viewOnly;
   const canFranchises = can('settings.franchises', 'update') && !viewOnly;
   const sectionOpen = (key: SectionKey) =>
-    key === 'defaults' ? can('settings.global') || can('settings.schedule') : key === 'overrides' ? can('settings.franchises') : key === 'roles' ? can('settings.access') : key === 'audit' ? can('audit') : key === 'qbo' || key === 'coa' ? can('settings.global') : true;
+    key === 'defaults' ? can('settings.global') || can('settings.schedule') : key === 'overrides' ? can('settings.franchises') : key === 'roles' ? can('settings.access') && !accountant : key === 'audit' ? can('audit') : key === 'qbo' || key === 'coa' ? can('settings.global') : true;
   const nav = NAV.map((g) => ({ ...g, items: g.items.filter((i) => sectionOpen(i.key)) })).filter((g) => g.items.length);
   /** Administrator access as shown: never for the accountant. */
   const admin = isAdmin && !accountant;
@@ -367,6 +367,9 @@ export default function SettingsPage() {
   return (
     <AppShell crumbs={[{ label: 'Settings' }]}>
       <WorkspaceShell>
+        {nav.length === 1 ? (
+          <WorkspaceHeader gutter={4} title={group.label} />
+        ) : (
         <Box sx={{ px: { xs: 2, md: 4 }, borderBottom: `1px solid ${colors.line}`, flexShrink: 0, bgcolor: colors.paper }}>
           <Tabs
             value={tabIndex}
@@ -385,6 +388,7 @@ export default function SettingsPage() {
             ))}
           </Tabs>
         </Box>
+        )}
 
         <WorkspaceBody>
           <Box
