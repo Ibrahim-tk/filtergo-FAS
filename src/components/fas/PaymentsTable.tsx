@@ -10,7 +10,7 @@ import FilterListOffRounded from '@mui/icons-material/FilterListOffRounded';
 import RequestQuoteOutlined from '@mui/icons-material/RequestQuoteOutlined';
 import type { Bill } from '../../types/fas';
 import type { StatusTone } from '../ui/StatusChip';
-import { StatusChip } from '../ui/StatusChip';
+import { StatusChip, chipToneSx } from '../ui/StatusChip';
 import { formatDate, round2 } from '../../utils/payable';
 import { todayIso } from '../../utils/period';
 import { billInvoiceIds } from '../../utils/bills';
@@ -55,7 +55,7 @@ export function paymentLines(bills: Bill[], numberOf: (b: Bill) => string, payee
       const due = dueOf(b);
       const base = { bill: b, billNo: numberOf(b), payee: payeeOf(b), due, payout: round2(b.amount) };
       if (b.paidOn) return { ...base, state: 'paid', label: 'Paid', tone: 'success', sub: formatDate(b.paidOn), open: 0 };
-      if (approvalOf(b) !== 'approved') return { ...base, state: 'pending', label: 'Pending', tone: 'neutral', sub: 'Needs approval', open: base.payout };
+      if (approvalOf(b) !== 'approved') return { ...base, state: 'pending', label: 'Pending approval', tone: 'neutral', sub: 'Needs approval', open: base.payout };
       const days = daysBetween(today, due);
       if (days < 0) return { ...base, state: 'overdue', label: 'Overdue', tone: 'error', sub: `${plural(-days, 'day')} ago`, open: base.payout };
       return { ...base, state: 'due', label: 'Due', tone: 'warning', sub: days === 0 ? 'today' : `in ${plural(days, 'day')}`, open: base.payout };
@@ -78,12 +78,12 @@ const PAYOUT_FILTERS: Record<Exclude<PayoutFilter, ''>, (l: PaymentLine) => bool
 };
 const byApproval = (a: Exclude<ApprovalFilter, ''>) => (l: PaymentLine) => approvalOf(l.bill) === a;
 
-/** The tag with its small line underneath ("Overdue" / "56 days ago"). */
+/** The tag; only an overdue bill adds a small line underneath ("56 days ago"). */
 function PaymentStatus({ line }: { line: PaymentLine }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.25 }}>
       <StatusChip tone={line.tone} label={line.label} />
-      <Typography sx={{ fontSize: 11, lineHeight: '14px', color: colors.ink600, whiteSpace: 'nowrap' }}>{line.sub}</Typography>
+      {line.state === 'overdue' && <Typography sx={{ fontSize: 13, lineHeight: '18px', color: colors.ink600, whiteSpace: 'nowrap' }}>{line.sub}</Typography>}
     </Box>
   );
 }
@@ -105,6 +105,7 @@ export function PaymentsTable({
   invoiceCompany,
   onOpenInvoice,
   includePending = false,
+  defaultPayout = '',
   noun = ['payment', 'payments'],
   onApprove,
   onEdit,
@@ -128,6 +129,8 @@ export function PaymentsTable({
   onOpenInvoice?: (invoiceId: string) => void;
   /** Bills tab: every bill, those still awaiting approval included ("Pending"). */
   includePending?: boolean;
+  /** The payout filter the table opens on (Home Office's Bills tab opens on overdue). */
+  defaultPayout?: PayoutFilter;
   noun?: [string, string];
   /** Pending bills get an Approve action. */
   onApprove?: (billId: string) => void;
@@ -140,7 +143,7 @@ export function PaymentsTable({
   onToggleSelectAll?: (billIds: string[]) => void;
 }) {
   // Every payment by default, most urgent first (overdue, then coming due, then paid).
-  const [payout, setPayout] = useState<PayoutFilter>('');
+  const [payout, setPayout] = useState<PayoutFilter>(defaultPayout);
   const [approval, setApproval] = useState<ApprovalFilter>('');
   const [search, setSearch] = useState('');
   /** Bill date order: newest first unless flipped in the header. */
@@ -157,7 +160,6 @@ export function PaymentsTable({
     {
       id: 'bill',
       label: 'Bill #',
-      width: 126,
       weight: 500,
       value: (l) => l.billNo,
       render: (l) => (
@@ -166,7 +168,7 @@ export function PaymentsTable({
         </CellLink>
       ),
     },
-    { id: 'billDate', label: 'Bill date', width: 98, sortDir: dateDir, onSort: () => setDateDir((d) => (d === 'desc' ? 'asc' : 'desc')), weight: 400, color: colors.ink600, value: (l) => formatDate(l.bill.billDate) },
+    { id: 'billDate', label: 'Bill date', sortDir: dateDir, onSort: () => setDateDir((d) => (d === 'desc' ? 'asc' : 'desc')), weight: 400, color: colors.ink600, value: (l) => formatDate(l.bill.billDate) },
   ];
   const columns: SheetColumn<PaymentLine>[] = [
     { id: 'payee', label: 'Payee', value: (l) => l.payee },
@@ -200,7 +202,7 @@ export function PaymentsTable({
                         component="span"
                         className="row-pill"
                         aria-label={`${others.length} more invoices: ${others.join(', ')}`}
-                        sx={{ display: 'inline-flex', alignItems: 'center', height: 24, px: 1, borderRadius: '999px', bgcolor: colors.surface, color: colors.ink700, fontSize: 12, fontWeight: 400, fontVariantNumeric: 'tabular-nums' }}
+                        sx={chipToneSx('neutral')}
                       >
                         +{others.length}
                       </Box>

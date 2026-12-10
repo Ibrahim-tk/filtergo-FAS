@@ -709,14 +709,19 @@ export function FasProvider({ children }: { children: ReactNode }) {
   // Each schedule runs once at each run time: checked whenever one changes and every minute (for a day rollover).
   // The ref keeps React's dev double-invoke, or a stale render, from running the same time twice.
   const ranOn = useRef<Record<string, string>>({});
+  // The demo data already includes every run up to now, so a run that was due before the app opened counts as
+  // done: opening the app on a run day doesn't bill the invoices still waiting. Runs that come due later do run.
+  const primed = useRef(false);
   const checkSchedule = useRef(() => {});
   useEffect(() => {
     checkSchedule.current = () => {
+      const priming = !primed.current;
+      primed.current = true;
       const due = (key: string, schedule: BillSchedule, lastAt: string | undefined) => {
         const last = [lastAt ?? null, ranOn.current[key] ?? null].filter(Boolean).sort().pop() ?? null;
         if (!isRunDue(schedule, last)) return false;
         ranOn.current[key] = pacificStamp(new Date(), scheduleZone(schedule));
-        return true;
+        return !priming;
       };
       for (const o of ownSchedules) if (due(o.franchiseId, o.billSchedule, franchiseRuns[o.franchiseId]?.at)) runBills(false, o.franchiseId);
       if (due('global', billSchedule, lastScheduledRun?.at)) runBills(false);

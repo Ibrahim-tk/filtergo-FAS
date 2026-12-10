@@ -31,7 +31,7 @@ import VisibilityOffOutlined from '@mui/icons-material/VisibilityOffOutlined';
 import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
 import type { Bill, Franchise, Invoice, PayableBreakdown, QboBillLine, QboBillMeta } from '../../types/fas';
 import { usePolish } from '../../theme/polish';
-import { StatusChip } from '../ui/StatusChip';
+import { StatusChip, chipToneSx } from '../ui/StatusChip';
 import { billCompanyLabel, billInvoiceIds, isCombinedBill } from '../../utils/bills';
 import { computePayable, formatDate, formatMoney, invoiceGross, lineItemTotal, round2 } from '../../utils/payable';
 import { billBreakdown } from './BillSources';
@@ -173,7 +173,7 @@ const grid3 = { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))
 const docCell = { py: 1, px: 1.25, fontSize: 13, borderBottom: `1px solid ${colors.lineSoft}`, fontVariantNumeric: 'tabular-nums' } as const;
 const docHead = {
   ...docCell,
-  fontSize: 11,
+  fontSize: 12,
   fontWeight: 600,
   letterSpacing: '0.04em',
   textTransform: 'uppercase',
@@ -240,7 +240,7 @@ function BillItemsTable({ bill, invoices, breakdown, royaltyPct, feePct }: { bil
               <tr key={r.key}>
                 <Box component="td" sx={docCell}>
                   {r.li.description}
-                  {multi && <Box sx={{ fontSize: 12, color: colors.ink600, mt: 0.25 }}>{r.inv.number}</Box>}
+                  {multi && <Box sx={{ fontSize: 13, color: colors.ink600, mt: 0.25 }}>{r.inv.number}</Box>}
                 </Box>
                 <Box component="td" sx={right}>{r.li.quantity}</Box>
                 <Box component="td" sx={right}>{formatMoney(r.gross)}</Box>
@@ -385,7 +385,7 @@ function InvoicePills({ invoices, onOpen }: { invoices: Invoice[]; onOpen?: (inv
     return () => ro.disconnect();
   }, [invoices]);
   const rest = invoices.slice(fit);
-  const pill = { display: 'inline-flex', alignItems: 'center', height: 24, px: 1, borderRadius: '999px', fontSize: 13, whiteSpace: 'nowrap' } as const;
+  const pill = chipToneSx('neutral');
   return (
     <Box ref={boxRef} sx={{ position: 'relative', display: 'flex', alignItems: 'center', gap: `${PILL_GAP}px`, minWidth: 0, fontSize: 13 }}>
       {/* Zero-size and clipped, so the measuring copy never widens the panel (no sideways scroll). */}
@@ -402,7 +402,7 @@ function InvoicePills({ invoices, onOpen }: { invoices: Invoice[]; onOpen?: (inv
             {inv.number}
           </CellLink>
         ) : (
-          <Box key={inv.id} component="span" sx={{ ...pill, bgcolor: colors.surface, color: colors.gray900 }}>
+          <Box key={inv.id} component="span" sx={pill}>
             {inv.number}
           </Box>
         ),
@@ -412,7 +412,7 @@ function InvoicePills({ invoices, onOpen }: { invoices: Invoice[]; onOpen?: (inv
           <Box
             component="span"
             aria-label={`${rest.length} more invoices: ${rest.map((i) => i.number).join(', ')}`}
-            sx={{ ...pill, flexShrink: 0, bgcolor: colors.surface, color: colors.ink700, fontSize: 12, fontWeight: 400, fontVariantNumeric: 'tabular-nums' }}
+            sx={pill}
           >
             +{rest.length}
           </Box>
@@ -1068,7 +1068,7 @@ function BillItemsSkeleton() {
       <Box sx={{ mt: 2.5, display: 'grid', rowGap: 1.75 }}>
         {[0, 1, 2, 3, 4].map((i) => (
           <Box key={i} sx={{ display: 'grid', gridTemplateColumns: '96px minmax(0, 1fr) minmax(0, 0.8fr) 64px', columnGap: 3, alignItems: 'center' }}>
-            <Skeleton animation="wave" variant="rounded" height={24} sx={{ borderRadius: '999px' }} />
+            <Skeleton animation="wave" variant="rounded" height={20} sx={{ borderRadius: '999px' }} />
             <Skeleton animation="wave" variant="text" width={['80%', '64%', '72%'][i % 3]} />
             <Skeleton animation="wave" variant="text" width={['70%', '56%', '62%'][i % 3]} />
             <Skeleton animation="wave" variant="text" />
@@ -1098,7 +1098,7 @@ function BillLinesTableA({
 }) {
   const { groups } = useBillLines(bill, invoices, franchise);
 
-  const th = { py: 1.25, px: polish.cellPx, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
+  const th = { py: 1.25, px: polish.cellPx, fontSize: 12, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
   const td = { py: 1.25, px: polish.cellPx, fontSize: 13, lineHeight: '20px', color: colors.ink600, verticalAlign: 'middle' } as const;
   const num = { ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const;
 
@@ -1204,7 +1204,7 @@ function BillLinesTableB({
 }) {
   const { groups } = useBillLines(bill, invoices, franchise);
 
-  const th = { py: 1.25, px: polish.cellPx, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
+  const th = { py: 1.25, px: polish.cellPx, fontSize: 12, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
   const td = { py: 0.75, px: polish.cellPx, fontSize: 13, lineHeight: '20px', color: colors.ink600, verticalAlign: 'middle' } as const;
   const num = { textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const;
   /** The column line after Invoices, and the room it leaves before Category. */
@@ -1281,7 +1281,7 @@ function SummaryStripA({ bill, invoices, franchise, loading = false, totalLabel 
   const pct = totals.gross ? `${Math.round((totals.retained / totals.gross) * 1000) / 10}%` : '';
   const cells = [
     { label: 'Invoice total', value: formatMoney(totals.gross), tone: colors.ink },
-    { label: 'Royalty & fees', tag: pct, value: formatMoney(totals.retained), tone: colors.ink },
+    { label: 'Royalty & fees', tag: pct, value: signedMoney(-totals.retained), tone: colors.ink },
     { label: totalLabel, value: formatMoney(totals.payable), tone: colors.greenText },
   ];
   return (
@@ -2205,7 +2205,7 @@ function EditBillForm({ bill, displayId, franchise, franchiseName, companyName, 
 
   const shownCount = lines.filter((l) => !hidden(l)).length;
 
-  const th = { py: 1.25, px: polish.cellPx, fontSize: 13, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
+  const th = { py: 1.25, px: polish.cellPx, fontSize: 12, fontWeight: 400, color: colors.ink, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
   const td = { py: 1.25, px: polish.cellPx, fontSize: 13, lineHeight: '20px', color: colors.ink600, verticalAlign: 'middle' } as const;
   const num = { ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const;
   /** The column line after Invoices, and the room it leaves before Category (as in the bill panel's table). */
@@ -2466,7 +2466,7 @@ function EditBillForm({ bill, displayId, franchise, franchiseName, companyName, 
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', borderTop: `1px solid ${colors.line}`, flexShrink: 0 }}>
         {[
           { label: 'Invoice total', value: formatMoney(bill.gross), tone: colors.ink },
-          { label: 'Royalty & fees', value: formatMoney(round2(bill.royalty + bill.fees + (bill.service ?? 0) + itemFees)), tone: colors.ink },
+          { label: 'Royalty & fees', value: signedMoney(-round2(bill.royalty + bill.fees + (bill.service ?? 0) + itemFees)), tone: colors.ink },
           { label: 'Payout', value: formatMoney(total), tone: mismatch ? colors.red : colors.greenText },
         ].map((c, i) => (
           <Box key={c.label} sx={{ px: 3, py: 1.5, minWidth: 0, ...(i > 0 && { borderLeft: `1px solid ${colors.line}` }), ...(i === 2 && { bgcolor: colors.surfaceAlt }) }}>

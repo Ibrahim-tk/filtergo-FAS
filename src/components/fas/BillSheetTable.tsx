@@ -7,7 +7,7 @@ import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import { outlineButtonE } from './buttonStyles';
 import Tooltip from '@mui/material/Tooltip';
 import type { Bill } from '../../types/fas';
-import { StatusChip } from '../ui/StatusChip';
+import { StatusChip, chipToneSx } from '../ui/StatusChip';
 import { formatDate, round2 } from '../../utils/payable';
 import { billInvoiceIds } from '../../utils/bills';
 import { billNumber } from '../../utils/ledger';
@@ -200,7 +200,8 @@ export function BillSheetTable({
   const [payout, setPayout] = useState<PayoutFilter>('');
   const [typeFilter, setTypeFilter] = useState<'' | BillType>('');
   /** Layout E: Approved or Pending bills, or '' for all. */
-  const [approvalFilter, setApprovalFilter] = useState<'' | Approval>('');
+  // Layout E opens on bills waiting for approval (the accountant's queue); the payments views open on every bill.
+  const [approvalFilter, setApprovalFilter] = useState<'' | Approval>(layoutE && !paymentView ? 'pending' : '');
   // By bill: a combined bill's invoices sit together. By invoice: an invoice's installments sit together.
   const [view, setView] = useState<View>('bill');
   /** Bill date order: newest first unless flipped in the header. */
@@ -353,7 +354,7 @@ export function BillSheetTable({
                     component="span"
                     className="row-pill"
                     aria-label={`${extra} more invoices: ${others.join(', ')}`}
-                    sx={{ display: 'inline-flex', alignItems: 'center', height: 24, px: 1, borderRadius: '999px', bgcolor: colors.surface, color: colors.ink700, fontSize: 12, fontWeight: 400, ...{ fontVariantNumeric: 'tabular-nums' } }}
+                    sx={chipToneSx('neutral')}
                   >
                     +{extra}
                   </Box>
@@ -520,7 +521,7 @@ export function BillSheetTable({
               <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.25 }}>
                 <StatusChip tone={m.tone} label={m.label} />
                 {s === 'overdue' && (
-                  <Typography component="span" sx={{ fontSize: 10, lineHeight: '12px', color: colors.ink500, whiteSpace: 'nowrap' }}>
+                  <Typography component="span" sx={{ fontSize: 13, lineHeight: '18px', color: colors.ink500, whiteSpace: 'nowrap' }}>
                     {days} {days === 1 ? 'day' : 'days'} ago
                   </Typography>
                 )}
@@ -553,6 +554,11 @@ export function BillSheetTable({
     return rest;
   }, [lines, invoiceRates, view, onApprove, onEdit, polished, layoutE, feeless, payoutMeta, dueDateOf, paymentView, onRowClick]);
 
+  /** Bills (not lines) a filter leaves, and the two filters on their own, for the cross-filtered counts. */
+  const billCount = (keep: (l: Line) => boolean) => new Set(lines.filter(keep).map((l) => l.bill.id)).size;
+  const inPayout = (l: Line) => !payout || (payout === 'overdue' ? isOverdue(l.bill) : (payout === 'paid') === !!l.bill.paidOn);
+  const inApproval = (l: Line) => !approvalFilter || approvalOf(l.bill) === approvalFilter;
+
   const groupBy = (
     <Segments
       label="Group by"
@@ -568,7 +574,6 @@ export function BillSheetTable({
   const billDateCol: SheetColumn<Line> = {
     id: 'date',
     label: 'Bill date',
-    width: 98,
     sortDir: dateDir,
     onSort: flipDate,
     // Layout E: regular weight in the secondary grey, like the invoices table's date and the other columns.
@@ -581,7 +586,6 @@ export function BillSheetTable({
   const billCol: SheetColumn<Line> = {
     id: 'bill',
     label: 'Bill #',
-    width: 126,
     strong: true,
     value: (l) => l.billNo,
     // By bill, a bill's later lines leave the number blank: it shows once, on the group's first line.
@@ -596,7 +600,6 @@ export function BillSheetTable({
   const invoiceCol: SheetColumn<Line> = {
     id: 'invoiceKey',
     label: 'Invoice #',
-    width: 136,
     weight: 500,
     color: colors.gray900,
     value: (l) => l.invoiceNo,
@@ -708,10 +711,11 @@ export function BillSheetTable({
             options={
               layoutE
                 ? [
-                    { value: '' as const, label: 'All bills', count: lines.length },
-                    { value: 'paid' as const, label: 'Paid bills', count: paidCount },
-                    { value: 'unpaid' as const, label: 'Unpaid bills', count: lines.length - paidCount },
-                    ...(paymentView ? [{ value: 'overdue' as const, label: 'Overdue bills', count: lines.filter((l) => isOverdue(l.bill)).length }] : []),
+                    // Each filter counts the bills the other one leaves, so the numbers match the table.
+                    { value: '' as const, label: 'All bills', count: billCount(inApproval) },
+                    { value: 'paid' as const, label: 'Paid bills', count: billCount((l) => inApproval(l) && !!l.bill.paidOn) },
+                    { value: 'unpaid' as const, label: 'Unpaid bills', count: billCount((l) => inApproval(l) && !l.bill.paidOn) },
+                    ...(paymentView ? [{ value: 'overdue' as const, label: 'Overdue bills', count: billCount((l) => inApproval(l) && isOverdue(l.bill)) }] : []),
                   ]
                 : [
                     { value: '' as const, label: 'All payouts', count: lines.length },
@@ -726,9 +730,9 @@ export function BillSheetTable({
               value={approvalFilter}
               onChange={setApprovalFilter}
               options={[
-                { value: '' as const, label: 'All approvals', count: lines.length },
-                { value: 'approved' as const, label: 'Approved bills', count: lines.filter((l) => approvalOf(l.bill) === 'approved').length },
-                { value: 'pending' as const, label: 'Pending bills', count: lines.filter((l) => approvalOf(l.bill) === 'pending').length },
+                { value: '' as const, label: 'All approvals', count: billCount(inPayout) },
+                { value: 'approved' as const, label: 'Approved bills', count: billCount((l) => inPayout(l) && approvalOf(l.bill) === 'approved') },
+                { value: 'pending' as const, label: 'Pending bills', count: billCount((l) => inPayout(l) && approvalOf(l.bill) === 'pending') },
               ]}
             />
           )}

@@ -13,6 +13,7 @@ import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import type { Bill, Franchise, Invoice } from '../../types/fas';
 import { FranchiseInfoButton } from './FranchiseInfoButton';
 import { StatusChip } from '../ui/StatusChip';
+
 import { formatMoney } from '../../utils/payable';
 import { colors, motion, radius, shadows } from '../../theme/tokens';
 import Skeleton from '@mui/material/Skeleton';
@@ -395,22 +396,16 @@ function ServiceChargesDropdown({
  * that apply get a tag; a 0% fee is left out. `fallback` fills a rate the franchise doesn't set itself.
  */
 export function FranchiseRateTags({ franchise, fallback }: { franchise: Pick<Franchise, 'royaltyPct' | 'feePct' | 'serviceFeePct'>; fallback?: ServiceCharges }) {
-  const polished = usePolish();
-  const dPill = { display: 'inline-flex', alignItems: 'center', height: 22, px: 1, borderRadius: `${polish.radius.pill}px`, fontSize: 12, fontWeight: 500, lineHeight: '18px' };
-  const basePillSx = { display: 'inline-flex', alignItems: 'center', height: 22, px: 1.25, borderRadius: `${radius.pill}px`, fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap' as const, flexShrink: 0 };
-  const pillSx = polished ? { ...basePillSx, ...dPill } : basePillSx;
   const rates = [
-    { label: 'Royalty', pct: franchise.royaltyPct ?? fallback?.royaltyPct ?? 0, bg: colors.blueSoft, fg: colors.blue },
-    { label: 'Territory', pct: franchise.feePct ?? fallback?.feePct ?? 0, bg: colors.purpleSoft, fg: colors.purple },
+    { label: 'Royalty', pct: franchise.royaltyPct ?? fallback?.royaltyPct ?? 0, tone: 'info' as const },
+    { label: 'Territory', pct: franchise.feePct ?? fallback?.feePct ?? 0, tone: 'purple' as const },
   ].filter((r) => r.pct > 0);
   if (!rates.length) return null;
   return (
     <Tooltip title="Franchise rates">
       <Box sx={{ display: 'inline-flex', gap: 0.5, flexShrink: 0 }}>
         {rates.map((r) => (
-          <Box key={r.label} component="span" sx={{ ...pillSx, bgcolor: r.bg, color: r.fg }}>
-            {r.label} {r.pct}%
-          </Box>
+          <StatusChip key={r.label} tone={r.tone} label={`${r.label} ${r.pct}%`} />
         ))}
       </Box>
     </Tooltip>
@@ -503,8 +498,6 @@ export function FranchiseDetailHeader({
     serviceFeePct: franchise.serviceFeePct ?? 0,
   });
 
-  // Layout D: both use the shared pill spec, 22px · 2px 8px · radius 16 · 12/500/18 (SoT §7).
-  const polished = usePolish();
 
   if (statsOnly) {
     // One row on wide screens, however many stats there are.
@@ -536,16 +529,12 @@ export function FranchiseDetailHeader({
     );
   }
 
-  const dPill = { display: 'inline-flex', alignItems: 'center', height: 22, px: 1, borderRadius: `${polish.radius.pill}px`, fontSize: 12, fontWeight: 500, lineHeight: '18px' };
-  const baseTagSx = { fontSize: 11, lineHeight: '18px', px: 0.75, borderRadius: `${radius.sm}px`, bgcolor: colors.surface, color: colors.ink700, whiteSpace: 'nowrap' as const, flexShrink: 0 };
-  const tagSx = polished ? { ...baseTagSx, ...dPill } : baseTagSx;
-
   // Layout A keeps the blue pill beside the name; layout B shows it as a quiet grey tag by the territory.
   const companiesChip = showRates ? (
     <Tooltip title={companyNames.length ? companyNames.join(' · ') : 'No companies'} placement="bottom">
-      <Box component="span" sx={tagSx}>
-        {companyCount} {companyCount === 1 ? 'company' : 'companies'}
-      </Box>
+      <span>
+        <StatusChip label={`${companyCount} ${companyCount === 1 ? 'company' : 'companies'}`} />
+      </span>
     </Tooltip>
   ) : (
     <Tooltip title={companyNames.length ? companyNames.join(' · ') : 'No companies'} placement="bottom">
@@ -553,14 +542,6 @@ export function FranchiseDetailHeader({
         <StatusChip
           tone="info"
           label={`${companyCount} ${companyCount === 1 ? 'company' : 'companies'}`}
-          sx={{
-            height: 22,
-            px: 1.25,
-            flexShrink: 0,
-            borderRadius: `${radius.pill}px`,
-            bgcolor: colors.blueSoft,
-            color: colors.blue,
-          }}
         />
       </span>
     </Tooltip>

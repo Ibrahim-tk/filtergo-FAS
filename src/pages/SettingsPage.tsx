@@ -616,7 +616,7 @@ export default function SettingsPage() {
                     <TextField
                       select
                       size="small"
-                      value={accountant ? 'read' : settingsAccess}
+                      value={settingsAccess}
                       disabled={!admin}
                       onChange={(e) => {
                         setSettingsAccess(e.target.value as 'read' | 'write');

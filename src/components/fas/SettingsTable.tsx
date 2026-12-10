@@ -5,7 +5,7 @@ import { colors } from '../../theme/tokens';
 
 export type SettingsTableRow = { key: string; label: ReactNode; description: ReactNode; control: ReactNode };
 
-const th = { py: 1.25, px: polish.cellPx, fontSize: 13, fontWeight: 500, color: colors.ink600, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
+const th = { py: 1.25, px: polish.cellPx, fontSize: 12, fontWeight: 500, color: colors.ink600, textAlign: 'left', borderBottom: `1px solid ${colors.line}`, whiteSpace: 'nowrap' } as const;
 const td = { py: 1, px: polish.cellPx, borderBottom: `1px solid ${colors.line}`, verticalAlign: 'middle' } as const;
 
 /** Settings as a table: each setting's name, what it does, and its field on the right. */

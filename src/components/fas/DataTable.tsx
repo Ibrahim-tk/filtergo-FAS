@@ -3,7 +3,6 @@ import { tableCellSx, tableHeadSx } from './tableStyles';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
-import InputAdornment from '@mui/material/InputAdornment';
 import MenuItem from '@mui/material/MenuItem';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -17,11 +16,11 @@ import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import NorthEastRounded from '@mui/icons-material/NorthEastRounded';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
-import SearchRounded from '@mui/icons-material/SearchRounded';
 import ViewColumnOutlined from '@mui/icons-material/ViewColumnOutlined';
 import { ColumnCustomizationDialog } from './ColumnCustomizationDialog';
 import { downloadCsv, toCsv } from '../../utils/payable';
-import { colors, radius } from '../../theme/tokens';
+import { colors } from '../../theme/tokens';
+import { SheetSearch } from './SheetFilters';
 import { polish, usePolish } from '../../theme/polish';
 
 export type DataColumn<T> = {
@@ -194,31 +193,7 @@ export function DataTable<T>({
             {title}
           </Typography>
         )}
-        <TextField
-          size="small"
-          placeholder="Search"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(0);
-          }}
-          sx={{
-            width: 220,
-            '& .MuiOutlinedInput-root': polished
-              ? { borderRadius: `${radius.md}px`, height: polish.control.md, fontSize: 14, bgcolor: colors.paper }
-              : { borderRadius: `${radius.pill}px`, fontSize: 13, bgcolor: colors.paper },
-          }}
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchRounded sx={{ fontSize: 18, color: colors.ink500 }} />
-                </InputAdornment>
-              ),
-            },
-            htmlInput: { 'aria-label': `Search ${many}` },
-          }}
-        />
+        <SheetSearch placeholder="Search" value={search} onChange={(v) => { setSearch(v); setPage(0); }} />
         {filters}
         <Box sx={{ flex: 1 }} />
         {toolbarActions}

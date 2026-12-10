@@ -37,6 +37,11 @@ export const colors = {
   amberSoft: '#FFFAEB',
   amberTint: '#FFFAEB', // amber tag fill = warning 50; tags pair a 50 fill with 700 text, like blue (#EFF8FF / #175CD3)
   // Yellow from the same status palette: yellow 700 text on yellow 50, the same 50/700 pairing as the blue tag.
+  // Amber icon tile (alert-style badge): warning 100 fill, warning 600 glyph.
+  amberIcon: '#DC6803',
+  amberIconSoft: '#FEF0C7',
+  // Neutral chip text: a step darker than ink700 so grey tags read clearly on their grey fill.
+  chipNeutral: '#5B5B5F',
   yellow: '#A15C07',
   yellowSoft: '#FEFBE8',
   blue: '#175CD3',
@@ -60,6 +65,12 @@ export const layout = {
   topBarHeight: 55,
   contentPadding: 32,
 } as const;
+
+/**
+ * Type scale. Labels: tabs, table headers, stat and field labels, group rows, pills. Body: table entries and text.
+ * Sizes differ only between these steps; within a step, weight and colour carry the difference.
+ */
+export const type = { label: 12, body: 13, heading: 16, title: 24 } as const;
 
 export const fontFamily = 'Inter, ui-sans-serif, system-ui, sans-serif';
 

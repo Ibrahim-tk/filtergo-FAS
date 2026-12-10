@@ -3,7 +3,6 @@ import { polish } from '../../theme/polish';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
-import InputAdornment from '@mui/material/InputAdornment';
 import MenuItem from '@mui/material/MenuItem';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -18,7 +17,6 @@ import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import FilterListRounded from '@mui/icons-material/FilterListRounded';
-import SearchRounded from '@mui/icons-material/SearchRounded';
 import SwapVertRounded from '@mui/icons-material/SwapVertRounded';
 import SyncRounded from '@mui/icons-material/SyncRounded';
 import ViewColumnOutlined from '@mui/icons-material/ViewColumnOutlined';
@@ -30,9 +28,10 @@ import {
 } from './ColumnCustomizationDialog';
 import { TableCheckbox } from '../ui/TableCheckbox';
 import { downloadCsv, formatDate, formatMoney, toCsv } from '../../utils/payable';
-import { colors, layout, radius } from '../../theme/tokens';
+import { colors, layout } from '../../theme/tokens';
 import { filterSelectProps } from './filterSelect';
 import { deleteBtnSx, syncBtnSx } from './rowActions';
+import { SheetSearch } from './SheetFilters';
 import { billCompanyIds, billCompanyLabel, billInvoiceIds, billInvoiceLabel, isCombinedBill } from '../../utils/bills';
 
 export const BILL_COLUMNS: ColumnDef[] = [
@@ -292,32 +291,7 @@ export function BillDataTable({
           flexShrink: 0,
         }}
       >
-        <TextField
-          size="small"
-          placeholder="Search"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(0);
-          }}
-          sx={{
-            width: 220,
-            '& .MuiOutlinedInput-root': {
-              borderRadius: `${radius.pill}px`,
-              fontSize: 13,
-              bgcolor: colors.paper,
-            },
-          }}
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchRounded sx={{ fontSize: 18, color: colors.ink500 }} />
-                </InputAdornment>
-              ),
-            },
-          }}
-        />
+        <SheetSearch placeholder="Search" value={search} onChange={(v) => { setSearch(v); setPage(0); }} />
 
         {showFilters && franchises && (
           <Tooltip title="Filter by franchise" placement="top">

@@ -133,7 +133,8 @@ export function InvoiceSheetTable({
   // Layout E opens on paid invoices (the ones that can be billed).
   const [paidFilter, setPaidFilter] = useState<'' | 'paid' | 'unpaid'>(layoutE ? 'paid' : '');
   /** Layout E: on a bill or not. Unbilled = no bill yet (paid or not); Billed = on at least one bill (incl. partly billed). */
-  const [billedFilter, setBilledFilter] = useState<'' | 'unbilled' | 'billed'>('');
+  // Layout E opens on paid invoices that aren't on a bill yet (what's left to bill), for every role.
+  const [billedFilter, setBilledFilter] = useState<'' | 'unbilled' | 'billed'>(layoutE ? 'unbilled' : '');
   const payoutMeta = layoutE ? PAYOUT_META_E : PAYOUT_META;
   const billingMeta = layoutE ? BILLING_META_E : BILLING_META;
 
@@ -221,7 +222,7 @@ export function InvoiceSheetTable({
       !layoutE && { id: 'period', label: 'Period', value: (r) => periodLabel(r.inv.invoiceDate) },
       !layoutE && { id: 'week', label: 'Week ending', value: (r) => weekEnding(r.inv.invoiceDate) },
       { id: 'customer', label: 'Customer', value: (r) => r.customer },
-      { id: 'gross', label: layoutE ? 'Amount' : 'Gross', money: true, strong: true, value: (r) => r.split.gross },
+      { id: 'gross', label: layoutE ? 'Amount' : 'Gross', money: true, value: (r) => r.split.gross },
       // Layout E: the sales tax QuickBooks calculated, already included in Amount.
       layoutE && { id: 'tax', label: 'Tax', money: true, defaultVisible: false, value: (r) => round2(r.inv.lineItems.reduce((t, li) => t + li.tax, 0)) },
       layoutE
@@ -287,7 +288,6 @@ export function InvoiceSheetTable({
     {
       id: 'num',
       label: 'Invoice #',
-      width: 136,
       strong: true,
       value: (r) => shownNumber(r.inv.number),
       render: (r) => (
@@ -297,7 +297,7 @@ export function InvoiceSheetTable({
         </CellLink>
       ),
     },
-    { id: 'date', label: 'Invoice date', width: 122, sortDir: dateDir, onSort: () => setDateDir((d) => (d === 'desc' ? 'asc' : 'desc')), ...(layoutE && { weight: 400, color: colors.ink700 }), value: (r) => formatDate(r.inv.invoiceDate) },
+    { id: 'date', label: 'Invoice date', sortDir: dateDir, onSort: () => setDateDir((d) => (d === 'desc' ? 'asc' : 'desc')), ...(layoutE && { weight: 400, color: colors.ink700 }), value: (r) => formatDate(r.inv.invoiceDate) },
   ];
 
   const count = (pred: (r: Row) => boolean) => rows.filter(pred).length;

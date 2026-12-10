@@ -23,8 +23,8 @@ export const polish = {
   radius: { xs: 4, sm: 6, md: 8, modal: 12, pill: 16 },
   /** Control heights (SoT §5, §6). */
   control: { sm: 32, md: 36, field: 44 },
-  /** Table cell side padding for every table: 16px a side, so columns sit 32px apart. */
-  cellPx: 2,
+  /** Table cell side padding for every table: 20px a side, so columns sit 40px apart. */
+  cellPx: 2.5,
   /** Disabled primary: brand tint with white text (EDGE tenantBranding.js:9, PP muiButton.js). */
   brandDisabled: '#A8DDB8',
 } as const;
@@ -34,7 +34,8 @@ export const polishedTheme = createTheme(theme, {
     MuiButton: {
       styleOverrides: {
         // Fixed heights so the 1px border never pushes a button past the spec (SoT §5).
-        root: { minHeight: polish.control.md, height: polish.control.md, gap: 0 },
+        // Controls (buttons, inputs, menus, pagination) use the body size, 13px.
+        root: { minHeight: polish.control.md, height: polish.control.md, gap: 0, fontSize: 13 },
         sizeSmall: { padding: '6px 12px', minHeight: polish.control.sm, height: polish.control.sm, fontSize: 13, lineHeight: '18px' },
         sizeLarge: { height: polish.control.field },
         text: { height: 'auto' },
@@ -65,14 +66,19 @@ export const polishedTheme = createTheme(theme, {
       },
     },
     MuiMenuItem: {
-      styleOverrides: { root: { '&:hover': { backgroundColor: polish.hover } } },
+      styleOverrides: { root: { fontSize: 13, '&:hover': { backgroundColor: polish.hover } } },
     },
     MuiToggleButton: {
       styleOverrides: { root: { '&:hover': { backgroundColor: polish.hover } } },
     },
+    MuiInputBase: { styleOverrides: { root: { fontSize: 13 } } },
+    MuiTablePagination: {
+      styleOverrides: { selectLabel: { fontSize: 13 }, displayedRows: { fontSize: 13 }, select: { fontSize: 13 } },
+    },
     MuiChip: {
       styleOverrides: {
-        root: { borderRadius: polish.radius.pill, height: 22 },
+        // Same shape as StatusChip: 20px, 8px sides, fully round, 12/500.
+        root: { borderRadius: 999, height: 20, fontSize: 12, fontWeight: 500 },
         label: { paddingLeft: 8, paddingRight: 8 },
       },
     },

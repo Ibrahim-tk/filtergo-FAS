@@ -3,7 +3,6 @@ import { polish } from '../../theme/polish';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
-import InputAdornment from '@mui/material/InputAdornment';
 import MenuItem from '@mui/material/MenuItem';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -18,7 +17,6 @@ import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import ViewColumnOutlined from '@mui/icons-material/ViewColumnOutlined';
-import SearchRounded from '@mui/icons-material/SearchRounded';
 import DoneRounded from '@mui/icons-material/DoneRounded';
 import { syncBtnSx } from './rowActions';
 import type { Bill, BillStatus } from '../../types/fas';
@@ -26,8 +24,9 @@ import { TableCheckbox } from '../ui/TableCheckbox';
 import { StatusChip, type StatusTone } from '../ui/StatusChip';
 import { downloadCsv, formatDate, formatMoney, round2, toCsv } from '../../utils/payable';
 import { billNumber, buildInvoiceGroups, unbilledInstallments, type InvoiceGroup } from '../../utils/ledger';
-import { colors, layout, radius } from '../../theme/tokens';
+import { colors, layout } from '../../theme/tokens';
 import { filterSelectProps } from './filterSelect';
+import { SheetSearch } from './SheetFilters';
 import { ColumnCustomizationDialog, type ColumnDef } from './ColumnCustomizationDialog';
 
 type Props = {
@@ -408,9 +407,7 @@ export function BillLedgerTable({
           ) : combined && STACKED.has(id) ? (
             <TableCell key={id} align={alignFor(id)} sx={cellFor(id, { ...mid, color: colors.ink700 })}>
               {id === 'bill' ? (
-                <Box component="span" sx={{ fontSize: 11, lineHeight: '18px', px: 0.75, borderRadius: `${radius.sm}px`, bgcolor: colors.surface, color: colors.ink700, whiteSpace: 'nowrap' }}>
-                  Combined · {g.invoiceIds.length} invoices
-                </Box>
+                <StatusChip label={`Combined · ${g.invoiceIds.length} invoices`} />
               ) : (
                 lineCell(id, 1, bill, bill.amount, true)
               )}
@@ -485,28 +482,7 @@ export function BillLedgerTable({
           flexShrink: 0,
         }}
       >
-        <TextField
-          size="small"
-          placeholder="Search invoice or company"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(0);
-          }}
-          sx={{
-            width: 260,
-            '& .MuiOutlinedInput-root': { borderRadius: `${radius.pill}px`, fontSize: 13, bgcolor: colors.paper },
-          }}
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchRounded sx={{ fontSize: 18, color: colors.ink500 }} />
-                </InputAdornment>
-              ),
-            },
-          }}
-        />
+        <SheetSearch placeholder="Search invoice or company" value={search} onChange={(v) => { setSearch(v); setPage(0); }} />
         <TextField
           select
           size="small"

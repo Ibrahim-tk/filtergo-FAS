@@ -140,7 +140,7 @@ export function BillLineItems({ bill, getInvoice }: { bill: Bill; getInvoice: (i
                       <TableRow>
                         <TableCell sx={{ ...cellSx, whiteSpace: 'normal', color: colors.ink }}>
                           {items.map(({ li }) => li.description).join(', ')}
-                          <Typography sx={{ fontSize: 12, color: colors.ink600, mt: 0.25 }}>
+                          <Typography sx={{ fontSize: 13, color: colors.ink600, mt: 0.25 }}>
                             Bill {bill.installment.index}/{bill.installment.count} · invoice total {formatMoney(totals.gross)}
                           </Typography>
                         </TableCell>
@@ -198,7 +198,7 @@ export function BillLineItems({ bill, getInvoice }: { bill: Bill; getInvoice: (i
                       <TableRow key={r.key}>
                         <TableCell sx={{ ...cellSx, color: colors.ink, whiteSpace: 'normal', minWidth: 180 }}>
                           {r.li.description}
-                          {multi && <Typography sx={{ fontSize: 12, color: colors.ink600 }}>{r.inv.number}</Typography>}
+                          {multi && <Typography sx={{ fontSize: 13, color: colors.ink600 }}>{r.inv.number}</Typography>}
                         </TableCell>
                         <TableCell sx={cellSx} align="right">
                           {r.li.quantity}

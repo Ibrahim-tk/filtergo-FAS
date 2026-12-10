@@ -13,6 +13,7 @@ import FilterListRounded from '@mui/icons-material/FilterListRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import type { Bill, Franchise, Invoice } from '../../types/fas';
 import { colors, radius, shadows } from '../../theme/tokens';
+import { StatusChip } from '../ui/StatusChip';
 import { polish, usePolish } from '../../theme/polish';
 import { billInvoiceIds } from '../../utils/bills';
 import { computePayable, formatMoney, invoiceGross, round2 } from '../../utils/payable';
@@ -159,32 +160,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 function CountPill({ count, noun, selected }: { count: number; noun: string; selected?: boolean }) {
-  const t = selected ? { bg: 'rgba(45, 165, 81, 0.16)', fg: colors.greenText } : { bg: colors.surface, fg: colors.ink700 };
-  return (
-    <Box
-      component="span"
-      sx={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        flexShrink: 0,
-        height: 20,
-        px: 0.875,
-        borderRadius: `${radius.pill}px`,
-        bgcolor: t.bg,
-        color: t.fg,
-        fontSize: 11,
-        fontWeight: 500,
-        lineHeight: 1,
-        whiteSpace: 'nowrap',
-        fontVariantNumeric: 'tabular-nums',
-      }}
-    >
-      <Box component="span" sx={{ fontWeight: 700, mr: 0.4 }}>
-        {count}
-      </Box>
-      {count === 1 ? noun : `${noun}s`}
-    </Box>
-  );
+  return <StatusChip tone={selected ? 'success' : 'neutral'} label={`${count} ${count === 1 ? noun : `${noun}s`}`} />;
 }
 
 export function FranchiseTilesColumn({ franchises, invoices, bills, selectedId, onSelect, variant = 'a' }: Props) {

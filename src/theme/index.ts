@@ -325,11 +325,11 @@ export const theme = createTheme({
           minHeight: 0,
           minWidth: 0,
           padding: '0 0 10px',
-          fontSize: 15,
+          fontSize: 12,
           fontWeight: 500,
           color: colors.ink600,
           transition: transition(['color']),
-          '&.Mui-selected': { color: colors.ink, fontWeight: 600 },
+          '&.Mui-selected': { color: colors.ink },
         },
       },
     },
@@ -409,9 +409,9 @@ export const theme = createTheme({
     },
     MuiTableCell: {
       styleOverrides: {
-        root: { borderColor: colors.line, fontSize: 14, padding: '16px 16px' },
+        root: { borderColor: colors.line, fontSize: 14, padding: '16px 20px' },
         paddingCheckbox: { paddingLeft: 12, paddingRight: 8 },
-        sizeSmall: { padding: '10px 16px' },
+        sizeSmall: { padding: '10px 20px' },
       },
     },
     MuiTablePagination: {

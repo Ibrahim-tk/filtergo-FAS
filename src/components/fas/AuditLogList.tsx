@@ -4,16 +4,14 @@ import { APP_TIME_ZONE } from '../../utils/period';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
-import InputAdornment from '@mui/material/InputAdornment';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
-import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import SearchRounded from '@mui/icons-material/SearchRounded';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import type { AuditEntry } from '../../types/fas';
+import { SheetSearch } from './SheetFilters';
 import { colors } from '../../theme/tokens';
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-US', { timeZone: APP_TIME_ZONE, month: '2-digit', day: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit' });
@@ -95,20 +93,7 @@ export function AuditLogList({ entries }: { entries: AuditEntry[] }) {
   return (
     <Box sx={{ pt: 1.5 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 2 }}>
-        <TextField
-          size="small"
-          placeholder="Search"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setPage(0);
-          }}
-          slotProps={{
-            htmlInput: { 'aria-label': 'Search' },
-            input: { startAdornment: <InputAdornment position="start"><SearchRounded sx={{ fontSize: 20, color: colors.ink600 }} /></InputAdornment> },
-          }}
-          sx={{ width: 280, '& .MuiOutlinedInput-root': { height: 40, borderRadius: '8px', fontSize: 14 } }}
-        />
+        <SheetSearch placeholder="Search" value={query} onChange={(v) => { setQuery(v); setPage(0); }} />
         <Button variant="outlined" color="secondary" startIcon={<FileDownloadOutlined />} onClick={exportCsv} disabled={!rows.length}>
           Export
         </Button>

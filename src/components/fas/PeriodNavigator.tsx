@@ -36,7 +36,7 @@ export function PeriodNavigator({ onChange, soft = false }: { onChange: (range: 
     height: 30,
     px: 2,
     borderRadius: '6px',
-    fontSize: soft ? 13 : 14,
+    fontSize: 13,
     fontWeight: 500,
     fontFamily: 'inherit',
     whiteSpace: 'nowrap',

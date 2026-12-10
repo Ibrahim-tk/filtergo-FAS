@@ -12,7 +12,7 @@ export const outlineButtonE = {
   border: `1px solid ${colors.line}`,
   bgcolor: colors.paper,
   color: colors.ink,
-  fontSize: 14,
+  fontSize: 13,
   fontWeight: 500,
   textTransform: 'none',
   boxShadow: 'none',

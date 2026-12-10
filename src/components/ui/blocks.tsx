@@ -15,6 +15,7 @@ import EditOutlined from '@mui/icons-material/EditOutlined';
 import EventRepeatOutlined from '@mui/icons-material/EventRepeatOutlined';
 import TrendingUpRounded from '@mui/icons-material/TrendingUpRounded';
 import TrendingDownRounded from '@mui/icons-material/TrendingDownRounded';
+import { IconTile } from './IconTile';
 import { colors, layout } from '../../theme/tokens';
 
 /* ---------- PageHeader: title + subtitle + right-aligned actions ---------- */
@@ -142,9 +143,7 @@ export function StatCard({
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
         <Typography variant="label">{label}</Typography>
         {icon && (
-          <Box sx={{ width: 32, height: 32, borderRadius: '8px', bgcolor: colors.greenSoft, color: colors.green, display: 'grid', placeItems: 'center' }}>
-            {icon}
-          </Box>
+          <IconTile tone="brand" icon={icon} />
         )}
       </Box>
       <Typography sx={{ fontSize: 28, fontWeight: 700, lineHeight: '36px', letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>

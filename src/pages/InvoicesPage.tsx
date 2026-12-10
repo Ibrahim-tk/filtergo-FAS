@@ -752,7 +752,7 @@ function FasWorkspace() {
                 variant="contained"
                 startIcon={<AddRounded />}
                 onClick={() => setNewBillInvoiceIds([...invoiceSelectedIds])}
-                sx={{ height: 36, px: 1.75, borderRadius: '8px', fontSize: 14, fontWeight: 500, textTransform: 'none', boxShadow: 'none', whiteSpace: 'nowrap' }}
+                sx={{ height: 36, px: 1.75, borderRadius: '8px', fontSize: 13, fontWeight: 500, textTransform: 'none', boxShadow: 'none', whiteSpace: 'nowrap' }}
               >
                 Create bill
               </Button>
@@ -1069,13 +1069,12 @@ function FasWorkspace() {
                           px: 1.5,
                           pt: 1.75,
                           pb: 1.5,
-                          fontSize: 14,
+                          fontSize: 12,
                           fontWeight: 500,
                           textTransform: 'none',
                           color: colors.ink600,
                           '&.Mui-selected': {
                             color: colors.ink,
-                            fontWeight: 600,
                           },
                         },
                       }}
@@ -1169,6 +1168,7 @@ function FasWorkspace() {
                         loading={tableLoading}
                         bills={sheetBills}
                         includePending
+                        defaultPayout="overdue"
                         noun={['bill', 'bills']}
                         flashBillIds={flashIds}
                         onApprove={canApprove ? setApproveBillId : undefined}

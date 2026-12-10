@@ -220,7 +220,7 @@ export function BillScheduleCard({
           {next && (
             <Typography sx={{ fontSize: 13, color: colors.ink600 }}>
               Next run:{' '}
-              <Box component="span" sx={{ color: colors.greenText, fontWeight: 600 }}>
+              <Box component="span" sx={{ color: colors.ink, fontWeight: 600 }}>
                 {formatRun(next, zone.value)}
               </Box>
             </Typography>

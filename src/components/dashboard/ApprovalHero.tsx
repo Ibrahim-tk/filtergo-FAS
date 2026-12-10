@@ -4,6 +4,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import { colors } from '../../theme/tokens';
+import { StatusChip } from '../ui/StatusChip';
 import type { ApprovalGroup } from '../../utils/dashboard';
 import { formatDate, formatMoney, round2 } from '../../utils/payable';
 import { CardHeading, TextAction, tabular } from './HairlineGrid';
@@ -63,9 +64,7 @@ export function ApprovalHero({ groups, age, franchiseName, lastApprovedOn, onApp
           <Typography sx={{ fontSize: 15, fontWeight: 600, color: colors.ink, mt: 1 }}>You're all caught up</Typography>
           <Typography sx={{ fontSize: 13, color: colors.ink700 }}>Every bill is approved or already paid out.</Typography>
           {lastApprovedOn && (
-            <Box sx={{ mt: 1, px: 1.5, py: 0.75, borderRadius: '999px', bgcolor: colors.greenTextSoft, color: colors.greenText, fontSize: 12, fontWeight: 500 }}>
-              Last approval {formatDate(lastApprovedOn)}
-            </Box>
+            <StatusChip tone="success" label={`Last approval ${formatDate(lastApprovedOn)}`} sx={{ mt: 1 }} />
           )}
         </Box>
       ) : (

@@ -8,7 +8,7 @@ import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
 import { colors } from '../../theme/tokens';
 
-const text = { fontFamily: 'inherit', fontSize: 14, lineHeight: '20px', color: colors.ink800, fontVariantNumeric: 'tabular-nums' } as const;
+const text = { fontFamily: 'inherit', fontSize: 13, lineHeight: '20px', color: colors.ink800, fontVariantNumeric: 'tabular-nums' } as const;
 
 const arrowSx = {
   width: 36,
@@ -62,7 +62,7 @@ export function TablePager({
           }}
         >
           {options.map((n) => (
-            <MenuItem key={n} value={n} sx={{ fontSize: 14 }}>
+            <MenuItem key={n} value={n} sx={{ fontSize: 13 }}>
               {n}
             </MenuItem>
           ))}

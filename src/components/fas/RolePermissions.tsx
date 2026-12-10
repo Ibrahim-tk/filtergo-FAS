@@ -94,14 +94,16 @@ export function defaultRolePermissions(): RolePermissions {
     administrator: all(),
     // Home Officer: everything but changing who can do what.
     'home-officer': { ...all(), 'settings.access': ['view'] },
-    // Accountant: reviews invoices, makes bills from them and edits them; settings read-only. No approving or payments.
+    // Accountant: reviews invoices; makes, edits, deletes and approves bills; runs and changes the bill schedule and
+    // franchise overrides. No payments.
     accountant: only({
       invoices: ['view'],
-      'bills.records': ['view', 'create', 'update'],
+      'bills.records': ['view', 'create', 'update', 'delete'],
+      'bills.approval': ['view', 'update'],
       reports: ['view'],
       'settings.global': ['view'],
-      'settings.franchises': ['view'],
-      'settings.schedule': ['view'],
+      'settings.franchises': ['view', 'update'],
+      'settings.schedule': ['view', 'update'],
       'settings.access': ['view'],
     }),
     // Franchise owner: their own franchise's invoices, bills, payments and report.

@@ -5,13 +5,13 @@ import InputAdornment from '@mui/material/InputAdornment';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
-import CheckRounded from '@mui/icons-material/CheckRounded';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
-import { colors, radius, shadows } from '../../theme/tokens';
+import { colors, radius, shadows, type } from '../../theme/tokens';
+import { chipToneSx } from '../ui/StatusChip';
 import { polish, usePolish } from '../../theme/polish';
 
-/** Layout C table search: soft-cornered field with a leading magnifier. */
+/** The one table search field, used by every tab's table: soft-cornered, leading magnifier. */
 export function SheetSearch({
   value,
   onChange,
@@ -36,7 +36,8 @@ export function SheetSearch({
         '& .MuiOutlinedInput-root': {
           height: polished ? polish.control.md : 40,
           borderRadius: `${radius.md}px`,
-          fontSize: 14,
+          // Same size as the filter buttons beside it.
+          fontSize: type.body,
           bgcolor: colors.paper,
           '& fieldset': { borderColor: colors.line },
         },
@@ -88,7 +89,7 @@ export function PlainFilter<T extends string>({
           gap: 1,
           borderRadius: `${radius.md}px`,
           fontFamily: 'inherit',
-          fontSize: 12,
+          fontSize: type.body,
           fontWeight: 500,
           color: colors.ink,
           whiteSpace: 'nowrap',
@@ -98,19 +99,7 @@ export function PlainFilter<T extends string>({
         {current.label}
         <Box
           component="span"
-          sx={{
-            minWidth: 24,
-            height: 24,
-            px: 1,
-            display: 'inline-grid',
-            placeItems: 'center',
-            borderRadius: `${radius.pill}px`,
-            bgcolor: colors.greenTextSoft,
-            color: colors.greenText,
-            fontSize: 12,
-            fontWeight: 500,
-            fontVariantNumeric: 'tabular-nums',
-          }}
+          sx={{ ...chipToneSx('success'), justifyContent: 'center', minWidth: 20 }}
         >
           {current.count}
         </Box>
@@ -137,12 +126,21 @@ export function PlainFilter<T extends string>({
               onChange(o.value);
               setAnchor(null);
             }}
-            sx={{ fontSize: 13, display: 'flex', gap: 3, justifyContent: 'space-between' }}
+            // The chosen option reads darker (ink) than the rest; no check mark and no tinted fill.
+            sx={{
+              fontSize: 13,
+              fontWeight: 500,
+              display: 'flex',
+              gap: 3,
+              justifyContent: 'space-between',
+              color: colors.chipNeutral,
+              '&.Mui-selected, &.Mui-selected:hover, &.Mui-selected.Mui-focusVisible': { bgcolor: 'transparent', color: colors.ink },
+              '&.Mui-selected:hover': { bgcolor: colors.rowHover },
+            }}
           >
             {o.label}
-            <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, color: colors.ink500, fontVariantNumeric: 'tabular-nums' }}>
+            <Box component="span" sx={{ color: colors.ink500, fontVariantNumeric: 'tabular-nums' }}>
               {o.count}
-              <CheckRounded sx={{ fontSize: 16, color: colors.green, visibility: o.value === value ? 'visible' : 'hidden' }} />
             </Box>
           </MenuItem>
         ))}

@@ -2,7 +2,7 @@ import { StatusChip } from '../ui/StatusChip';
 import { tableCellSx, tableHeadSx } from './tableStyles';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
-import UnfoldMoreRounded from '@mui/icons-material/UnfoldMoreRounded';
+import SwapVertRounded from '@mui/icons-material/SwapVertRounded';
 import Button from '@mui/material/Button';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -131,7 +131,7 @@ const CHECK_W = 48;
 const CELL_PX = polish.cellPx;
 /** The checkbox column: the box sits 32px before the next column's text, like any other column gap
  * (its own 6px inset + 10px here + the next cell's 16px). */
-const checkSx = { width: 'auto', '&.MuiTableCell-paddingCheckbox': { pl: '12px', pr: '10px' } } as const;
+const checkSx = { width: 'auto', '&.MuiTableCell-paddingCheckbox': { pl: '12px', pr: '14px' } } as const;
 
 /** Header text, plus its tag when the column has one. */
 function headLabel<T>(c: SheetColumn<T>): ReactNode {
@@ -145,7 +145,7 @@ function headLabel<T>(c: SheetColumn<T>): ReactNode {
         sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, font: 'inherit', color: 'inherit', borderRadius: '4px' }}
       >
         {c.label}
-        <UnfoldMoreRounded sx={{ fontSize: 16 }} />
+        <SwapVertRounded sx={{ fontSize: 16 }} />
       </ButtonBase>
     );
   }
@@ -378,7 +378,8 @@ export function SheetTable<T>({
     left: i < 0 ? 0 : lefts[i],
     zIndex: layer === 'body' ? 1 : 3,
     bgcolor: layer === 'head' ? headBg : colors.paper,
-    ...(i >= 0 && { width: pinned[i].width ?? 140, minWidth: pinned[i].width ?? 140, maxWidth: pinned[i].width ?? 140 }),
+    // A frozen column hugs its widest content (offsets are measured), unless it sets a fixed width.
+    ...(i >= 0 && (pinned[i].width ? { width: pinned[i].width, minWidth: pinned[i].width, maxWidth: pinned[i].width } : { width: '1%', whiteSpace: 'nowrap' as const })),
     ...(i === pinned.length - 1 && {
       borderRight: `1px solid ${colors.line}`,
       boxShadow: scrolled ? '6px 0 8px -6px rgba(16, 24, 40, 0.16)' : 'none',
@@ -548,7 +549,7 @@ export function SheetTable<T>({
                 const day = groupOf(r);
                 const newDay = !!day && (idx === 0 || groupOf(pageRows[idx - 1]) !== day);
                 const pinSpan = (selection ? 1 : 0) + pinned.length;
-                const dayCellSx = { py: 0.25, px: cellSx.px, height: 20, bgcolor: colors.rowHover, borderBottom: `1px solid ${colors.line}`, fontSize: 11, lineHeight: '16px', fontWeight: 400, color: colors.ink600 };
+                const dayCellSx = { py: 0.25, px: cellSx.px, height: 24, bgcolor: colors.rowHover, borderBottom: `1px solid ${colors.line}`, fontSize: 12, lineHeight: '18px', fontWeight: 400, color: colors.ink600 };
                 return (
                   <Fragment key={rowKey(r)}>
                   {newDay && (

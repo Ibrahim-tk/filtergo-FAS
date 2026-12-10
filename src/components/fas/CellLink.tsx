@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import ButtonBase from '@mui/material/ButtonBase';
 import NorthEastRounded from '@mui/icons-material/NorthEastRounded';
-import { colors, radius } from '../../theme/tokens';
+import { colors } from '../../theme/tokens';
+import { chipToneSx } from '../ui/StatusChip';
 
 /**
  * Table cell link (layout C sheets): underlined id that turns green on hover. A pill link also
@@ -42,13 +43,13 @@ export function CellLink({
       sx={{
         display: 'inline-flex',
         alignItems: 'center',
-        gap: pill ? 0 : 0.25,
+        gap: 0.25,
         fontFamily: 'inherit',
         fontSize: 'inherit',
         fontWeight: weight ?? 'inherit',
         color: muted ? colors.ink400 : color,
         ...(pill
-          ? { height: 24, px: 1, borderRadius: `${radius.pill}px`, bgcolor: colors.surface }
+          ? { ...chipToneSx('neutral'), gap: 0, ...(muted && { color: colors.ink400 }) }
           : {
               textDecoration: 'underline',
               textDecorationColor: muted ? colors.ink400 : colors.ink500,
@@ -58,7 +59,7 @@ export function CellLink({
             }),
         transition: 'color 150ms ease, text-decoration-color 150ms ease, background-color 150ms ease',
         '& .cell-link-arrow': {
-          fontSize: 14,
+          fontSize: pill ? 12 : 14,
           opacity: 0,
           transform: 'translate(-3px, 3px)',
           transition: 'opacity 150ms ease, transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1), width 200ms ease, margin 200ms ease',
@@ -69,7 +70,7 @@ export function CellLink({
           color: colors.green,
           textDecorationColor: colors.green,
           ...(pill && { bgcolor: colors.greenSoft }),
-          '& .cell-link-arrow': { opacity: 1, transform: 'translate(0, 0)', ...(pill && { width: 14, ml: 0.25 }) },
+          '& .cell-link-arrow': { opacity: 1, transform: 'translate(0, 0)', ...(pill && { width: 12, ml: 0.25 }) },
         },
         '&:focus-visible': { outline: `2px solid ${colors.green}`, outlineOffset: 2 },
         '@media (prefers-reduced-motion: reduce)': {

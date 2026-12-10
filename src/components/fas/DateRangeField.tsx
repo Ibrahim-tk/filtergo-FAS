@@ -105,7 +105,7 @@ export function DateRangeField({
           boxShadow: anchor ? `0 0 0 3px ${colors.greenSoft}` : 'none',
           bgcolor: colors.paper,
           fontFamily: 'inherit',
-          fontSize: 14,
+          fontSize: 13,
           fontWeight: 500,
           color: value ? colors.ink : colors.ink700,
           whiteSpace: 'nowrap',
