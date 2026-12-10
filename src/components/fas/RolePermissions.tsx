@@ -94,14 +94,14 @@ export function defaultRolePermissions(): RolePermissions {
     administrator: all(),
     // Home Officer: everything but changing who can do what.
     'home-officer': { ...all(), 'settings.access': ['view'] },
-    // Accountant: reviews invoices; makes, edits, deletes and approves bills; runs and changes the bill schedule and
+    // Accountant: reviews invoices; makes, edits, deletes and approves bills; changes the billing terms, runs and changes the bill schedule and
     // franchise overrides. No payments.
     accountant: only({
       invoices: ['view'],
       'bills.records': ['view', 'create', 'update', 'delete'],
       'bills.approval': ['view', 'update'],
       reports: ['view'],
-      'settings.global': ['view'],
+      'settings.global': ['view', 'update'],
       'settings.franchises': ['view', 'update'],
       'settings.schedule': ['view', 'update'],
       'settings.access': ['view'],
