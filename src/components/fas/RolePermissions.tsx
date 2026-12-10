@@ -160,6 +160,10 @@ const cell = { height: 48, px: 1, textAlign: 'center', borderLeft: `1px solid ${
  * rows, their parts indented on white. "Has full access" and each group tick every box under them; a dash marks an
  * action the module doesn't have.
  */
+/** What the matrix shows: no Payments row, Bills and Settings as one row each (their parts set together), Invoices view only, no Delete column. */
+const MATRIX_MODULES = MODULES.filter((m) => m.id !== 'payments');
+const MATRIX_ACTIONS = ACTIONS.filter((a) => a.key !== 'delete');
+
 export function PermissionMatrix({ value, onChange, disabled }: { value: Record<string, PermissionAction[]>; onChange: (next: Record<string, PermissionAction[]>) => void; disabled?: boolean }) {
   const has = (leaf: string, a: PermissionAction) => value[leaf]?.includes(a) ?? false;
   /** Checked when every module with this action has it, indeterminate when only some do. */
@@ -202,7 +206,7 @@ export function PermissionMatrix({ value, onChange, disabled }: { value: Record<
           <Typography sx={{ fontSize: 14, fontWeight: opts.level === 0 ? 600 : 500, color: colors.ink }}>{m.label}</Typography>
         </Box>
       </Box>
-      {ACTIONS.map((a) => (
+      {MATRIX_ACTIONS.map((a) => (
         <Box component="td" key={a.key} sx={cell}>
           {opts.actions.includes(a.key) ? box(opts.leaves, a.key, m.label) : dash}
         </Box>
@@ -216,7 +220,7 @@ export function PermissionMatrix({ value, onChange, disabled }: { value: Record<
         <thead>
           <Box component="tr" sx={{ bgcolor: colors.green }}>
             <Box component="th" sx={{ height: 48, px: 2, textAlign: 'left', fontSize: 14, fontWeight: 600, color: colors.paper }}>Modules</Box>
-            {ACTIONS.map((a) => (
+            {MATRIX_ACTIONS.map((a) => (
               <Box component="th" key={a.key} sx={{ ...cell, borderLeft: 'none', fontSize: 14, fontWeight: 600, color: colors.paper }}>
                 {a.label}
               </Box>
@@ -226,11 +230,10 @@ export function PermissionMatrix({ value, onChange, disabled }: { value: Record<
         <tbody>
           {row(
             { id: 'all', label: 'Has full access to all modules' },
-            { level: 0, leaves: LEAVES, actions: ACTIONS.map((a) => a.key), iconNode: icon(<WorkspacePremiumOutlined />) },
+            { level: 0, leaves: MATRIX_MODULES.flatMap(leavesOf), actions: MATRIX_ACTIONS.map((a) => a.key), iconNode: icon(<WorkspacePremiumOutlined />) },
           )}
-          {MODULES.flatMap((m) => [
-            row(m, { level: 0, leaves: leavesOf(m), actions: actionsOf(m), iconNode: m.icon }),
-            ...(m.children ?? []).map((c) => row(c, { level: 1, leaves: [c], actions: c.actions ?? [] })),
+          {MATRIX_MODULES.flatMap((m) => [
+            row(m, { level: 0, leaves: leavesOf(m), actions: m.id === 'invoices' ? ['view'] : actionsOf(m), iconNode: m.icon }),
           ])}
         </tbody>
       </Box>

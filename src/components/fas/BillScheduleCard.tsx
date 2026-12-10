@@ -9,7 +9,7 @@ import Typography from '@mui/material/Typography';
 import type { BillOccurrence, BillSchedule } from '../../types/fas';
 import { colors } from '../../theme/tokens';
 import type { ScheduledRun } from '../../state/fasStore';
-import { describeSchedule, formatRun, nextRun, scheduleZone, zoneInfo } from '../../utils/billSchedule';
+import { describeSchedule, formatRun, nextRun, SCHEDULE_TIME_ZONES, scheduleZone, zoneInfo } from '../../utils/billSchedule';
 import { FORM_FIELD_SX } from './formField';
 import { LATENCY, useBusy } from '../../utils/simulate';
 
@@ -201,6 +201,23 @@ export function BillScheduleCard({
 
             </Row>
             {dayRow}
+            <Row label="Time zone" description="The time zone the schedule runs in.">
+              <TextField
+                select
+                size="small"
+                value={zone.value}
+                disabled={off}
+                onChange={(e) => set({ timeZone: e.target.value })}
+                slotProps={{ select: { SelectDisplayProps: { 'aria-label': 'Time zone' } } }}
+                sx={{ ...FORM_FIELD_SX, width: 180 }}
+              >
+                {SCHEDULE_TIME_ZONES.map((z) => (
+                  <MenuItem key={z.value} value={z.value} sx={{ fontSize: 13 }}>
+                    {z.label}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Row>
             <Row label={`Time (${zone.short})`} description={`The time of day the run happens, in ${zone.label}.`}>
               <TextField
                 size="small"

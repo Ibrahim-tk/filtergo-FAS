@@ -11,8 +11,7 @@ import { IconFileTypePdf, IconFileTypeXls } from '@tabler/icons-react';
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
 import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import { AppShell } from '../components/layout/AppShell';
-import { StatusChip } from '../components/ui/StatusChip';
-import { HEALTH_TONE, reportRow, type Health, type ReportRow } from '../utils/franchiseReport';
+import { reportRow, type Health, type ReportRow } from '../utils/franchiseReport';
 import { useNavigate } from 'react-router-dom';
 import { WorkspaceBody, WorkspaceHeader, WorkspaceShell } from '../components/ui/WorkspaceShell';
 import { Kpi, StatStrip } from '../components/fas/FranchiseDetailHeader';
@@ -87,7 +86,6 @@ export default function ReportsPage() {
     { id: 'royalty', label: 'Royalty', money: true, value: (r) => r.royalty },
     { id: 'paid', label: 'Payouts', money: true, value: (r) => r.paid },
     { id: 'outstanding', label: 'Outstanding', money: true, value: (r) => r.outstanding },
-    { id: 'health', label: 'Health', value: (r) => r.health, render: (r) => <StatusChip tone={HEALTH_TONE[r.health]} label={r.health} /> },
   ];
 
   const runExport = (kind: 'xlsx' | 'pdf') => {

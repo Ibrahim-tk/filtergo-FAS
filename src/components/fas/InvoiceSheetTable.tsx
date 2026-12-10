@@ -224,7 +224,6 @@ export function InvoiceSheetTable({
       { id: 'customer', label: 'Customer', value: (r) => r.customer },
       { id: 'gross', label: layoutE ? 'Amount' : 'Gross', money: true, value: (r) => r.split.gross },
       // Layout E: the sales tax QuickBooks calculated, already included in Amount.
-      layoutE && { id: 'tax', label: 'Tax', money: true, defaultVisible: false, value: (r) => round2(r.inv.lineItems.reduce((t, li) => t + li.tax, 0)) },
       layoutE
         ? {
             // Layout E: Paid or Unpaid; an unpaid invoice past its due date says how late in the tooltip.

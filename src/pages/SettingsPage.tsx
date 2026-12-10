@@ -168,7 +168,7 @@ const NAV: { label: string; items: { key: SectionKey; label: string; description
   },
   {
     label: 'Audit log',
-    items: [{ key: 'audit', label: 'Activity', description: 'Review the history of changes to billing settings, profile and access.' }],
+    items: [{ key: 'audit', label: 'Activity', description: 'Review the history of changes to billing settings.' }],
   },
 ];
 
