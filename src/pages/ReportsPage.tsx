@@ -7,8 +7,7 @@ import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
-import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
-import PictureAsPdfOutlined from '@mui/icons-material/PictureAsPdfOutlined';
+import { IconFileTypePdf, IconFileTypeXls } from '@tabler/icons-react';
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
 import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import { AppShell } from '../components/layout/AppShell';
@@ -128,11 +127,11 @@ export default function ReportsPage() {
                 transformOrigin={{ vertical: 'top', horizontal: 'right' }}
               >
                 <MenuItem onClick={() => runExport('xlsx')}>
-                  <ListItemIcon><TableChartOutlined sx={{ fontSize: 18, color: colors.ink600 }} /></ListItemIcon>
+                  <ListItemIcon><IconFileTypeXls size={20} stroke={1.5} color={colors.ink700} /></ListItemIcon>
                   <ListItemText>Excel (.xlsx)</ListItemText>
                 </MenuItem>
                 <MenuItem onClick={() => runExport('pdf')}>
-                  <ListItemIcon><PictureAsPdfOutlined sx={{ fontSize: 18, color: colors.ink600 }} /></ListItemIcon>
+                  <ListItemIcon><IconFileTypePdf size={20} stroke={1.5} color={colors.ink700} /></ListItemIcon>
                   <ListItemText>PDF</ListItemText>
                 </MenuItem>
               </Menu>

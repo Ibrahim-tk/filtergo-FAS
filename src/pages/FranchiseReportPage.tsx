@@ -17,8 +17,7 @@ import PercentRounded from '@mui/icons-material/PercentRounded';
 import EventOutlined from '@mui/icons-material/EventOutlined';
 import { useAuth } from '../state/auth';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
-import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
-import PictureAsPdfOutlined from '@mui/icons-material/PictureAsPdfOutlined';
+import { IconFileTypePdf, IconFileTypeXls } from '@tabler/icons-react';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
@@ -597,21 +596,9 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
             <Typography component="h1" sx={{ fontFamily: 'inherit', fontSize: 18, fontWeight: 600, lineHeight: '28px', color: sg.heading }}>
               Transactions
             </Typography>
-            {/* The dates, then Export on their right. */}
+            {/* The dates. */}
             <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <PeriodNavigator soft onChange={setRange} />
-              <Button
-                variant="outlined"
-                color="secondary"
-                startIcon={<FileDownloadOutlined />}
-                endIcon={<KeyboardArrowDownRounded />}
-                aria-haspopup="menu"
-                aria-expanded={!!exportAnchor}
-                onClick={(e) => setExportAnchor(e.currentTarget)}
-                sx={{ height: 36, fontSize: 13 }}
-              >
-                Export
-              </Button>
             </Box>
           </Box>
 
@@ -686,7 +673,20 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
                   Clear filters
                 </ButtonBase>
               </Box>
+              {/* Export, at the table's top right. */}
               <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Button
+                  variant="outlined"
+                  color="secondary"
+                  startIcon={<FileDownloadOutlined />}
+                  endIcon={<KeyboardArrowDownRounded />}
+                  aria-haspopup="menu"
+                  aria-expanded={!!exportAnchor}
+                  onClick={(e) => setExportAnchor(e.currentTarget)}
+                  sx={{ height: 36, fontSize: 13 }}
+                >
+                  Export
+                </Button>
                 <Menu
                   anchorEl={exportAnchor}
                   open={!!exportAnchor}
@@ -700,7 +700,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
                       exportTransactionReport(`${reportFile}.xlsx`, transactionReport()).catch(() => notify('Couldn’t create the Excel file'));
                     }}
                   >
-                    <ListItemIcon><TableChartOutlined sx={{ fontSize: 18, color: colors.ink600 }} /></ListItemIcon>
+                    <ListItemIcon><IconFileTypeXls size={20} stroke={1.5} color={colors.ink700} /></ListItemIcon>
                     <ListItemText>Excel (.xlsx)</ListItemText>
                   </MenuItem>
                   <MenuItem
@@ -709,7 +709,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
                       exportPdf(reportTable());
                     }}
                   >
-                    <ListItemIcon><PictureAsPdfOutlined sx={{ fontSize: 18, color: colors.ink600 }} /></ListItemIcon>
+                    <ListItemIcon><IconFileTypePdf size={20} stroke={1.5} color={colors.ink700} /></ListItemIcon>
                     <ListItemText>PDF</ListItemText>
                   </MenuItem>
                 </Menu>
