@@ -111,6 +111,10 @@ type Props<T> = {
   toolbarEnd?: ReactNode;
   /** `drawer` (layout E): Customize opens as a right sidebar instead of the centred dialog. */
   customizeAs?: 'dialog' | 'drawer';
+  /** No Customize button: the columns are fixed. */
+  hideCustomize?: boolean;
+  /** No Total row (tables without money columns). */
+  hideTotal?: boolean;
   /** Shown when no rows match: plain text, or a full empty state (layout E). */
   emptyText: ReactNode;
   /** Data is on its way: the header stays and skeleton rows stand in for the page. */
@@ -197,13 +201,15 @@ function weekStart(date: string): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Week row label: This week, Last week, else the week's first day. */
+/** Group row label: the seven days the group covers, e.g. "Jun 28 – Jul 4, 2026" or "Jul 5 – 11, 2026". */
 function weekLabel(start: string): string {
-  const at = (d: string) => new Date(`${d}T00:00:00`);
-  const weeks = Math.round((at(weekStart(todayIso())).getTime() - at(start).getTime()) / (7 * 86_400_000));
-  if (weeks === 0) return 'This week';
-  if (weeks === 1) return 'Last week';
-  return `Week of ${at(start).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  const from = new Date(`${start}T00:00:00`);
+  const to = new Date(from);
+  to.setDate(to.getDate() + 6);
+  const md = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  if (from.getFullYear() !== to.getFullYear()) return `${md(from)}, ${from.getFullYear()} – ${md(to)}, ${to.getFullYear()}`;
+  const end = from.getMonth() === to.getMonth() ? String(to.getDate()) : md(to);
+  return `${md(from)} – ${end}, ${to.getFullYear()}`;
 }
 
 const fmt = <T,>(c: SheetColumn<T>, row: T): ReactNode => {
@@ -236,6 +242,8 @@ export function SheetTable<T>({
   toolbarBeforeCustomize,
   toolbarEnd,
   customizeAs = 'dialog',
+  hideCustomize = false,
+  hideTotal = false,
   emptyText,
   loading = false,
   flashKeys,
@@ -435,6 +443,7 @@ export function SheetTable<T>({
         {filters}
         <Box sx={{ flex: 1 }} />
         {toolbarBeforeCustomize}
+        {!hideCustomize && (
         <Tooltip title="Columns">
           {customizeAs === 'drawer' ? (
             // Layout E: the Signal prototypes' Customize button (2×2 grid icon, white outlined).
@@ -447,6 +456,7 @@ export function SheetTable<T>({
             </Button>
           )}
         </Tooltip>
+        )}
         {toolbarEnd}
         {!hideExport && (
           <Tooltip title="Export CSV">
@@ -668,7 +678,7 @@ export function SheetTable<T>({
               </TableRow>}
             </TableBody>
             {/* The footer itself sticks too: sticky cells alone don't pin to the bottom in Chrome. */}
-            {!isEmpty && <TableFooter sx={{ position: 'sticky', bottom: 0, zIndex: 3 }}>
+            {!isEmpty && !hideTotal && <TableFooter sx={{ position: 'sticky', bottom: 0, zIndex: 3 }}>
               <TableRow
                 sx={{
                   '& > td': {

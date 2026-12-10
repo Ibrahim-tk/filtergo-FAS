@@ -11,10 +11,10 @@ import { IconFileTypePdf, IconFileTypeXls } from '@tabler/icons-react';
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
 import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import { AppShell } from '../components/layout/AppShell';
-import { reportRow, type Health, type ReportRow } from '../utils/franchiseReport';
+import { reportRow, type ReportRow } from '../utils/franchiseReport';
+import { formatDate } from '../utils/payable';
 import { useNavigate } from 'react-router-dom';
 import { WorkspaceBody, WorkspaceHeader, WorkspaceShell } from '../components/ui/WorkspaceShell';
-import { Kpi, StatStrip } from '../components/fas/FranchiseDetailHeader';
 import { SheetTable, type SheetColumn, type SheetExport } from '../components/fas/SheetTable';
 import { PlainFilter, SheetSearch } from '../components/fas/SheetFilters';
 import { SheetEmpty } from '../components/fas/SheetEmpty';
@@ -23,34 +23,33 @@ import { outlineButtonE } from '../components/fas/buttonStyles';
 import { useFas } from '../state/fasStore';
 import { useToast } from '../components/ui/Toast';
 import type { DateRange } from '../utils/period';
-import { formatMoney } from '../utils/payable';
 import { exportPdf, exportXlsx } from '../utils/reportExport';
 import { colors } from '../theme/tokens';
 
 type Row = ReportRow;
 
 export default function ReportsPage() {
-  const { franchises, companies, bills } = useFas();
+  const { franchises, companies, bills, invoices } = useFas();
   const navigate = useNavigate();
   const notify = useToast();
   // The FAS date control: All, Today, This month or a picked range (null = all dates).
   const [range, setRange] = useState<DateRange | null>(null);
   const [search, setSearch] = useState('');
   const [stateFilter, setStateFilter] = useState('');
-  const [healthFilter, setHealthFilter] = useState('');
   const [activityFilter, setActivityFilter] = useState('');
   const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
   const exportRef = useRef<(() => SheetExport) | null>(null);
 
   const periodBills = useMemo(() => bills.filter((b) => !range || (b.billDate >= range.from && b.billDate <= range.to)), [bills, range]);
 
+  const periodInvoices = useMemo(() => invoices.filter((i) => !range || (i.invoiceDate >= range.from && i.invoiceDate <= range.to)), [invoices, range]);
+
   const allRows = useMemo<Row[]>(
-    () =>
-      franchises.map((fr) => reportRow(fr, periodBills, companies)),
-    [franchises, companies, periodBills],
+    () => franchises.map((fr) => reportRow(fr, periodBills, companies, { periodInvoices, allBills: bills })),
+    [franchises, companies, periodBills, periodInvoices, bills],
   );
 
-  // Filters and search drive both the table and the stats above it.
+  // Filters and search drive the table.
   const q = search.trim().toLowerCase();
   const rows = useMemo(
     () =>
@@ -58,34 +57,28 @@ export default function ReportsPage() {
         (r) =>
           (!q || `${r.franchise} ${r.vendor}`.toLowerCase().includes(q)) &&
           (!stateFilter || r.state === stateFilter) &&
-          (!healthFilter || r.health === healthFilter) &&
           (!activityFilter || (activityFilter === 'active' ? r.bills > 0 : r.bills === 0)),
       ),
-    [allRows, q, stateFilter, healthFilter, activityFilter],
-  );
-
-  const totals = rows.reduce(
-    (t, r) => ({ billed: t.billed + r.billed, royalty: t.royalty + r.royalty, paid: t.paid + r.paid, outstanding: t.outstanding + r.outstanding }),
-    { billed: 0, royalty: 0, paid: 0, outstanding: 0 },
+    [allRows, q, stateFilter, activityFilter],
   );
 
   const states = Array.from(new Set(allRows.map((r) => r.state))).sort();
-  const healths: Health[] = ['Healthy', 'In progress', 'At risk', 'No activity'];
   const clearFilters = () => {
     setStateFilter('');
-    setHealthFilter('');
     setActivityFilter('');
   };
 
   const pinned: SheetColumn<Row>[] = [{ id: 'franchise', label: 'Franchise', strong: true, value: (r) => r.franchise }];
+  // Activity overview: counts, rates and dates per franchise (the money lives on each franchise's page).
   const columns: SheetColumn<Row>[] = [
     { id: 'vendor', label: 'Vendor', fixedWidth: 260, value: (r) => r.vendor },
-    { id: 'companies', label: 'Companies', value: (r) => r.companies },
-    { id: 'bills', label: 'Bills', value: (r) => r.bills },
-    { id: 'billed', label: 'Total amount', money: true, strong: true, value: (r) => r.billed },
-    { id: 'royalty', label: 'Royalty', money: true, value: (r) => r.royalty },
-    { id: 'paid', label: 'Payouts', money: true, value: (r) => r.paid },
-    { id: 'outstanding', label: 'Outstanding', money: true, value: (r) => r.outstanding },
+    { id: 'customers', label: 'Customers', info: 'Customers of the franchise', value: (r) => r.companies.toLocaleString('en-US') },
+    { id: 'invoices', label: 'Invoices', info: 'Invoices synced in the period', value: (r) => r.invoices.toLocaleString('en-US') },
+    { id: 'unbilled', label: 'Unbilled invoices', info: 'Paid invoices waiting for a bill', value: (r) => r.unbilled.toLocaleString('en-US') },
+    { id: 'bills', label: 'Bills', info: 'Bills created in the period', value: (r) => r.bills.toLocaleString('en-US') },
+    { id: 'pending', label: 'Pending approval', info: 'Bills waiting on Home Office approval', value: (r) => r.pendingApproval.toLocaleString('en-US') },
+    { id: 'royaltyRate', label: 'Royalty rate', value: (r) => (r.royaltyPct === undefined ? '' : `${r.royaltyPct}%`) },
+    { id: 'lastBill', label: 'Last bill date', value: (r) => (r.lastBillDate ? formatDate(r.lastBillDate) : '') },
   ];
 
   const runExport = (kind: 'xlsx' | 'pdf') => {
@@ -138,18 +131,8 @@ export default function ReportsPage() {
         />
 
         <WorkspaceBody scroll={false}>
-          {/* The FAS stat strip. */}
-          <StatStrip>
-            {[
-              <Kpi key="billed" dotColumn={colors.green} info="Gross amount billed" status="Total amount" value={formatMoney(totals.billed)} />,
-              <Kpi key="royalty" dotColumn={colors.purple} info="Royalty recognized" status="Royalty" value={formatMoney(totals.royalty)} />,
-              <Kpi key="paid" dotColumn={colors.green} info="Amount disbursed to franchises" status="Payouts" value={formatMoney(totals.paid)} valueColor={colors.greenText} />,
-              <Kpi key="outstanding" dotColumn={colors.red} info="Amount pending disbursement" status="Outstanding" value={formatMoney(totals.outstanding)} valueColor={totals.outstanding ? colors.red : undefined} />,
-            ]}
-          </StatStrip>
-
           {/* The FAS sheet: search and filters, Customize, then the table. */}
-          <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', px: 4 }}>
+          <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
             <SheetTable
               rows={rows}
               rowKey={(r) => r.id}
@@ -158,6 +141,7 @@ export default function ReportsPage() {
               noun={['franchise', 'franchises']}
               exportName="report.csv"
               hideExport
+              hideTotal
               exportRef={exportRef}
               customizeAs="drawer"
               onRowClick={(r) => navigate(`/reports/${r.id}`, { state: { range } })}
@@ -169,12 +153,6 @@ export default function ReportsPage() {
                     value={stateFilter}
                     onChange={setStateFilter}
                     options={[{ value: '', label: 'All states', count: allRows.length }, ...states.map((st) => ({ value: st, label: st, count: allRows.filter((r) => r.state === st).length }))]}
-                  />
-                  <PlainFilter
-                    ariaLabel="Health"
-                    value={healthFilter}
-                    onChange={setHealthFilter}
-                    options={[{ value: '', label: 'All health', count: allRows.length }, ...healths.map((h) => ({ value: h as string, label: h, count: allRows.filter((r) => r.health === h).length }))]}
                   />
                   <PlainFilter
                     ariaLabel="Activity"

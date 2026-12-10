@@ -8,37 +8,42 @@ import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import { AppShell } from '../components/layout/AppShell';
 import { StatusChip } from '../components/ui/StatusChip';
+import { PeriodNavigator } from '../components/fas/PeriodNavigator';
 import { WorkspaceBody, WorkspaceHeader, WorkspaceShell } from '../components/ui/WorkspaceShell';
 import { SheetTable, type SheetColumn } from '../components/fas/SheetTable';
 import { SheetSearch } from '../components/fas/SheetFilters';
 import { SheetEmpty } from '../components/fas/SheetEmpty';
 import { useFas } from '../state/fasStore';
 import type { DateRange } from '../utils/period';
-import { lineItemTotal } from '../utils/payable';
-import { HEALTH_TONE, reportRow } from '../utils/franchiseReport';
+import { computePayable, formatDate, invoiceGross, round2 } from '../utils/payable';
+import { invoiceNumberQbo } from '../utils/ledger';
+import { qboBillNumber } from '../utils/qboBill';
+import { billInvoiceIds } from '../utils/bills';
+import { PAYOUT_META_E, rateColE } from '../components/fas/sheetFormat';
+import type { Bill, Invoice } from '../types/fas';
+import { reportRow } from '../utils/franchiseReport';
 import { colors } from '../theme/tokens';
 
+/** One row per invoice, as in the franchise owner's layout A table. */
 type Line = {
   key: string;
-  num: string;
-  date: string;
-  company: string;
-  description: string;
-  amount: number;
+  inv: Invoice;
+  customer: string;
+  bills: Bill[];
+  billState: 'paid' | 'unpaid' | 'unbilled';
+  gross: number;
+  royalty: number;
+  payout: number;
   balance: number;
 };
-
-/** MM/DD/YY, the app's date format. */
-function usDate(iso: string) {
-  const [y, m, d] = iso.split('-');
-  return y && m && d ? `${m}/${d}/${y.slice(-2)}` : iso;
-}
 
 /** A franchise's report: its figures for the period, then its paid invoice lines. */
 export default function FranchiseReportDetailPage() {
   const { franchiseId } = useParams();
   const navigate = useNavigate();
-  const range = (useLocation().state as { range?: DateRange | null } | null)?.range ?? null;
+  // Dates: start on the range picked on Reports, then the header's own date control.
+  const initialRange = (useLocation().state as { range?: DateRange | null } | null)?.range ?? null;
+  const [range, setRange] = useState<DateRange | null>(initialRange);
   const { franchises, companies, bills, invoices, companyName } = useFas();
   const [search, setSearch] = useState('');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
@@ -53,29 +58,34 @@ export default function FranchiseReportDetailPage() {
     [franchise, bills, companies, range],
   );
 
-  // One row per paid invoice line, oldest first, with a running balance.
+  // One row per invoice, oldest first, with its bill and a running balance (the franchise owner's layout A).
   const lines = useMemo<Line[]>(() => {
-    const paid = invoices
-      .filter((i) => i.franchiseId === franchiseId && i.paidStatus === 'paid' && inRange(i.invoiceDate))
+    const own = invoices
+      .filter((i) => i.franchiseId === franchiseId && inRange(i.invoiceDate))
       .sort((a, b) => a.invoiceDate.localeCompare(b.invoiceDate) || a.number.localeCompare(b.number));
+    const byInvoice = new Map<string, Bill[]>();
+    for (const b of [...bills].filter((b) => b.franchiseId === franchiseId).sort((x, y) => x.billDate.localeCompare(y.billDate) || x.id.localeCompare(y.id)))
+      for (const id of billInvoiceIds(b)) byInvoice.set(id, [...(byInvoice.get(id) ?? []), b]);
     let balance = 0;
-    return paid.flatMap((inv) =>
-      inv.lineItems.map((li) => {
-        const amount = lineItemTotal(li);
-        balance += amount;
-        return {
-          key: `${inv.id}:${li.id}`,
-          num: inv.number,
-          date: inv.invoiceDate,
-          company: companyName(inv.companyId),
-          description: li.description,
-          amount,
-          balance: Math.round(balance * 100) / 100,
-        };
-      }),
-    );
+    return own.map((inv) => {
+      const gross = round2(invoiceGross(inv));
+      balance = round2(balance + gross);
+      const split = computePayable(gross, inv.royaltyPct, inv.feePct, inv.serviceFeePct ?? 0);
+      const covering = byInvoice.get(inv.id) ?? [];
+      return {
+        key: inv.id,
+        inv,
+        customer: companyName(inv.companyId),
+        bills: covering,
+        billState: !covering.length ? 'unbilled' : covering.every((b) => b.paidOn) ? 'paid' : 'unpaid',
+        gross,
+        royalty: split.royalty,
+        payout: split.payable,
+        balance,
+      };
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invoices, franchiseId, companyName, range]);
+  }, [invoices, bills, franchiseId, companyName, range]);
 
   // Left column: every franchise, to switch reports without going back.
   const listRows = useMemo(() => {
@@ -93,7 +103,9 @@ export default function FranchiseReportDetailPage() {
 
   const q = search.trim().toLowerCase();
   const shown = useMemo(() => {
-    const hit = q ? lines.filter((l) => `${l.num} ${l.company} ${l.description}`.toLowerCase().includes(q)) : lines;
+    const hit = q
+      ? lines.filter((l) => `${l.inv.number} ${invoiceNumberQbo(l.inv.number)} ${l.bills.map(qboBillNumber).join(' ')} ${l.customer}`.toLowerCase().includes(q))
+      : lines;
     return sortDir === 'asc' ? hit : [...hit].reverse();
   }, [lines, q, sortDir]);
 
@@ -109,19 +121,38 @@ export default function FranchiseReportDetailPage() {
     );
   }
 
-  const pinned: SheetColumn<Line>[] = [{ id: 'num', label: 'Num', value: (l) => l.num }];
+  const rates = [...new Set(lines.map((l) => l.inv.royaltyPct ?? 0))];
+  // The franchise owner's layout A columns: invoice, customer and payment, the bill and its status, then the money.
+  const pinned: SheetColumn<Line>[] = [{ id: 'invoice', label: 'Invoice #', strong: true, value: (l) => invoiceNumberQbo(l.inv.number) }];
   const columns: SheetColumn<Line>[] = [
+    { id: 'customer', label: 'Customer', value: (l) => l.customer },
     {
-      id: 'date',
-      label: 'Transaction date',
-      value: (l) => usDate(l.date),
+      id: 'invoiceDate',
+      label: 'Invoice date',
+      value: (l) => formatDate(l.inv.invoiceDate),
       sortDir,
       onSort: () => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc')),
     },
-    { id: 'company', label: 'Company name', strong: true, value: (l) => l.company },
-    { id: 'description', label: 'Description', value: (l) => l.description },
-    { id: 'amount', label: 'Amount', money: true, value: (l) => l.amount },
-    { id: 'balance', label: 'Balance', money: true, noTotal: true, strong: true, value: (l) => l.balance },
+    {
+      id: 'payment',
+      label: 'Payment',
+      info: 'Customer payment status',
+      value: (l) => (l.inv.paidStatus === 'paid' ? 'Paid' : 'Unpaid'),
+      render: (l) => (l.inv.paidStatus === 'paid' ? <StatusChip tone="success" label="Paid" /> : <StatusChip tone="warning" label="Unpaid" />),
+    },
+    { id: 'bill', label: 'Bill #', info: 'Associated bill', value: (l) => (l.bills.length ? l.bills.map(qboBillNumber).join(', ') : 'Unbilled') },
+    { id: 'billDate', label: 'Bill date', value: (l) => (l.bills.length ? [...new Set(l.bills.map((b) => formatDate(b.billDate)))].join(', ') : '') },
+    {
+      id: 'billing',
+      label: 'Billing',
+      info: 'Home Office payment status',
+      value: (l) => (l.billState === 'unbilled' ? '' : PAYOUT_META_E[l.billState].label),
+      render: (l) => (l.billState === 'unbilled' ? '—' : <StatusChip tone={PAYOUT_META_E[l.billState].tone} label={PAYOUT_META_E[l.billState].label} />),
+    },
+    { id: 'amount', label: 'Amount', strong: true, info: 'Invoice total', money: true, value: (l) => l.gross },
+    { id: 'balance', label: 'Balance', info: 'Cumulative running balance', money: true, noTotal: true, value: (l) => l.balance },
+    { id: 'royalty', ...rateColE('Royalty', rates), info: 'Royalty due to Home Office', money: true, value: (l) => l.royalty },
+    { id: 'payout', label: 'Franchise payout', strong: true, info: 'Amount to be paid to franchise', money: true, value: (l) => l.payout },
   ];
 
   return (
@@ -156,10 +187,7 @@ export default function FranchiseReportDetailPage() {
                     '&:hover': { bgcolor: on ? colors.ink : colors.surfaceAlt },
                   }}
                 >
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Typography sx={{ fontSize: 14, fontWeight: 600, color: on ? colors.paper : colors.ink }}>{r.franchise}</Typography>
-                    <StatusChip tone={HEALTH_TONE[r.health]} label={r.health} />
-                  </Box>
+                  <Typography sx={{ fontSize: 14, fontWeight: 600, color: on ? colors.paper : colors.ink }}>{r.franchise}</Typography>
                   <Typography noWrap sx={{ fontSize: 13, mt: 0.25, color: on ? 'rgba(255,255,255,0.72)' : colors.ink600 }}>{r.vendor}</Typography>
                 </ButtonBase>
               );
@@ -180,42 +208,42 @@ export default function FranchiseReportDetailPage() {
             <ChevronRightRounded sx={{ fontSize: 16, color: colors.ink600 }} />
             <Typography sx={{ fontSize: 13, color: colors.ink }}>{franchise.name}</Typography>
           </Box>
-          <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 2 }}>
+          <Box sx={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 2 }}>
             <Box sx={{ minWidth: 0 }}>
               <Typography sx={{ fontSize: 20, fontWeight: 600, lineHeight: 1.3, letterSpacing: '-0.01em' }}>{franchise.name}</Typography>
               <Typography sx={{ fontSize: 13, color: colors.ink600, mt: 0.5 }}>
                 {[row.vendor, franchise.territory].filter(Boolean).join(' • ')}
               </Typography>
             </Box>
-            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 0.5, flexShrink: 0 }}>
-              <Typography sx={{ fontSize: 12, color: colors.ink600 }}>Status</Typography>
-              <StatusChip tone={HEALTH_TONE[row.health]} label={row.health} />
+            <Box sx={{ flexShrink: 0 }}>
+              <PeriodNavigator initial={initialRange} onChange={setRange} />
             </Box>
           </Box>
         </Box>
 
         <WorkspaceBody scroll={false}>
 
-          <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', px: 4, pt: 1 }}>
+          <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', pt: 1 }}>
             <SheetTable
               rows={shown}
               rowKey={(l) => l.key}
               pinned={pinned}
               columns={columns}
-              noun={['line', 'lines']}
+              noun={['invoice', 'invoices']}
               exportName={`${franchise.name} report.csv`}
               customizeAs="drawer"
-              filters={<SheetSearch placeholder="Search invoice, company or description" value={search} onChange={setSearch} />}
+              hideCustomize
+              filters={<SheetSearch placeholder="Search invoice, bill or customer" value={search} onChange={setSearch} />}
               emptyText={
                 q ? (
                   <SheetEmpty
                     icon={<SearchOffRounded />}
                     title={`No results for "${search.trim()}"`}
-                    description="Check the invoice number, company or description and try again."
+                    description="Check the invoice number, bill number or customer and try again."
                     action={{ label: 'Clear search', onClick: () => setSearch('') }}
                   />
                 ) : (
-                  <SheetEmpty icon={<ReceiptLongOutlined />} title="No paid invoices" description="No invoices were paid in this period." />
+                  <SheetEmpty icon={<ReceiptLongOutlined />} title="No invoices" description="No invoices in this period." />
                 )
               }
             />

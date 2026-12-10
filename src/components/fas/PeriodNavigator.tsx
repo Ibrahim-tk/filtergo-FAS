@@ -18,8 +18,8 @@ const SEGMENTS = [
  * Today / This month stay selected only while the field shows the current day or month.
  * Emits the range in use, or null for all dates.
  */
-export function PeriodNavigator({ onChange, soft = false }: { onChange: (range: DateRange | null) => void; /** Signal pages: a soft green pick with green text, like the platform's nav, at 13px. */ soft?: boolean }) {
-  const [range, setRangeState] = useState<DateRange | null>(null);
+export function PeriodNavigator({ onChange, soft = false, initial = null }: { onChange: (range: DateRange | null) => void; /** Signal pages: a soft green pick with green text, like the platform's nav, at 13px. */ soft?: boolean; /** The range to start on (e.g. carried over from the page before). */ initial?: DateRange | null }) {
+  const [range, setRangeState] = useState<DateRange | null>(initial);
   const setRange = (r: DateRange | null) => {
     setRangeState(r);
     onChange(r);

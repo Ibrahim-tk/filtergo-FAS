@@ -15,21 +15,28 @@ const PLACES = [
   'photo-1551434678-e076c223a692',
   'photo-1542744173-8e7e53415bb0',
 ];
-const PEOPLE = ['photo-1500648767791-00dcc994a43e', 'photo-1507003211169-0a1dd7228f2d', 'photo-1472099645785-5658abf4ff4e', 'photo-1519085360753-af0119f7cbe7'];
+const PEOPLE = ['photo-1560250097-0b93528c311a', 'photo-1506794778202-cad84cf45f1d', 'photo-1472099645785-5658abf4ff4e', 'photo-1566492031773-4f4e44671857'];
+/** Clean studio headshots for the demo sign-ins, so each person keeps a fitting face. */
+const NAMED: Record<string, string> = {
+  Scott: 'photo-1560250097-0b93528c311a',
+  Tayyab: 'photo-1506794778202-cad84cf45f1d',
+  Marcus: 'photo-1472099645785-5658abf4ff4e',
+};
+const personId = (name: string) => NAMED[name] ?? PEOPLE[hash(name) % PEOPLE.length];
 
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-const url = (id: string, size: number) => `https://images.unsplash.com/${id}?w=${size * 2}&h=${size * 2}&fit=crop&auto=format`;
+const url = (id: string, size: number, face = false) =>
+  `https://images.unsplash.com/${id}?w=${size * 3}&h=${size * 3}&fit=crop${face ? '&crop=faces' : ''}&auto=format&q=85`;
 
 /** A stand-in portrait URL for a signed-in person (the same name always gets the same face). */
-export const personPhoto = (name: string, size = 32) => url(PEOPLE[hash(name) % PEOPLE.length], size);
+export const personPhoto = (name: string, size = 32) => url(personId(name), size, true);
 
 /** A round photo for an account (or a person): the same name always gets the same picture. */
 export function AccountAvatar({ name, size = 20, person = false }: { name: string; size?: number; person?: boolean }) {
-  const pool = person ? PEOPLE : PLACES;
   return (
     <Box
       component="img"
-      src={url(pool[hash(name) % pool.length], size)}
+      src={person ? personPhoto(name, size) : url(PLACES[hash(name) % PLACES.length], size)}
       alt=""
       aria-hidden
       loading="lazy"
