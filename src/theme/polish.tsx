@@ -93,7 +93,7 @@ export const polishedTheme = createTheme(theme, {
       },
     },
     MuiTooltip: {
-      styleOverrides: { tooltip: { padding: '8px 12px', borderRadius: polish.radius.md } },
+      styleOverrides: { tooltip: { padding: '4px 8px', borderRadius: polish.radius.md } },
     },
     MuiDialogActions: { styleOverrides: { root: { gap: 12 } } },
   },

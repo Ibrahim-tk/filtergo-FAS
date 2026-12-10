@@ -12,17 +12,18 @@ export const SIGNAL_CHROME_HEIGHT = sgSize.headerHeight + sgSize.breadcrumbHeigh
  * Signal platform page frame: sticky header and filter breadcrumb, then an optional grey left panel beside the page.
  * The page scrolls as a whole; the left panel stays in place.
  */
-export function SignalShell({ active, crumbs = [], side, children }: { active?: SignalNavItem; crumbs?: SignalCrumb[]; side?: ReactNode; children: ReactNode }) {
+export function SignalShell({ active, crumbs = [], side, menuExtra, children }: { active?: SignalNavItem; crumbs?: SignalCrumb[]; side?: ReactNode; menuExtra?: ReactNode; children: ReactNode }) {
   // Without breadcrumbs the bar is left out, and the left panel sits right under the header.
   const chrome = crumbs.length ? SIGNAL_CHROME_HEIGHT : sgSize.headerHeight;
   return (
     <PolishProvider on>
-      <Box sx={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', bgcolor: sg.paper, fontFamily: 'Inter, sans-serif' }}>
+      {/* Wide screens: exactly the screen height; only the page's own table scrolls. */}
+      <Box sx={{ minHeight: '100dvh', height: { md: '100dvh' }, display: 'flex', flexDirection: 'column', bgcolor: sg.paper, fontFamily: 'Inter, sans-serif' }}>
         <Box sx={{ position: 'sticky', top: 0, zIndex: 30 }}>
-          <SignalHeader active={active} />
+          <SignalHeader active={active} menuExtra={menuExtra} />
           {crumbs.length > 0 && <SignalBreadcrumbs crumbs={crumbs} />}
         </Box>
-        <Box sx={{ flex: 1, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, minWidth: 0 }}>
+        <Box sx={{ flex: 1, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, minWidth: 0, minHeight: 0 }}>
           {side && (
             <Box
               component="aside"
@@ -42,7 +43,7 @@ export function SignalShell({ active, crumbs = [], side, children }: { active?: 
               {side}
             </Box>
           )}
-          <Box component="main" sx={{ flex: 1, minWidth: 0 }}>
+          <Box component="main" sx={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflowY: { xs: 'visible', md: 'auto' } }}>
             {children}
           </Box>
         </Box>

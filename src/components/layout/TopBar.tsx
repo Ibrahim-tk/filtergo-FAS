@@ -18,6 +18,7 @@ import { colors, layout } from '../../theme/tokens';
 import { MaskIcon } from '../ui/MaskIcon';
 import bell from '../../assets/icons/bell.svg';
 import defaultAvatar from '../../assets/avatar.png';
+import { personPhoto } from '../ui/AccountAvatar';
 
 export type Crumb = { label: string; onClick?: () => void };
 
@@ -118,7 +119,7 @@ export function TopBar({
           onClick={(e) => setAnchor(e.currentTarget)}
           sx={{ display: 'flex', alignItems: 'center', gap: '12px', borderRadius: '8px', py: 0.5, pr: 0.5, textAlign: 'left' }}
         >
-          <Avatar src={shown.avatar} alt={shown.name} sx={{ width: 32, height: 32, fontSize: 14, fontWeight: 600, bgcolor: colors.greenSoft, color: colors.greenText }}>
+          <Avatar src={personPhoto(shown.name)} alt={shown.name} sx={{ width: 32, height: 32, fontSize: 14, fontWeight: 600, bgcolor: colors.greenSoft, color: colors.greenText }}>
             {shown.name
               .split(' ')
               .map((n) => n[0])

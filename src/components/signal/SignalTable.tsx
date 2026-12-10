@@ -1,10 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Skeleton from '@mui/material/Skeleton';
 import { InfoTip } from '../fas/FranchiseDetailHeader';
 import { colors } from '../../theme/tokens';
-import { sg } from './signalTokens';
-import { TablePager } from '../ui/TablePager';
+import { sg, sgSize } from './signalTokens';
 
 export type SignalColumn<T> = {
   id: string;
@@ -68,24 +67,71 @@ export function SignalTable<T>({
   pageSize?: number;
 }) {
   const widths = ['70%', '55%', '85%', '62%', '48%'];
-  const [page, setPage] = useState(0);
-  const [perPage, setPerPage] = useState(pageSize);
-  // New rows (another date range, franchise, filter or search) start again on the first page.
+  // Lazy loading: the first batch shows, and the next one loads as the bottom of the table scrolls into view.
+  const [shownCount, setShownCount] = useState(pageSize);
   const [rowsSeen, setRowsSeen] = useState(rows);
   if (rowsSeen !== rows) {
     setRowsSeen(rows);
-    setPage(0);
+    setShownCount(pageSize);
   }
-  const pageCount = Math.max(1, Math.ceil(rows.length / perPage));
-  const current = Math.min(page, pageCount - 1);
-  const from = current * perPage;
-  const pageRows = rows.slice(from, from + perPage);
+  const pageRows = rows.slice(0, shownCount);
+  const more = rows.length > shownCount;
+  const sentinel = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !more) return;
+    let timer: number | undefined;
+    // When the loading rows come near the screen, the next batch arrives after a short wait; this keeps going to the end.
+    const check = () => {
+      if (timer !== undefined) return;
+      if (el.getBoundingClientRect().top < window.innerHeight + 200) timer = window.setTimeout(() => setShownCount((n) => n + pageSize), 500);
+    };
+    check();
+    window.addEventListener('scroll', check, { capture: true, passive: true });
+    window.addEventListener('resize', check);
+    return () => {
+      window.removeEventListener('scroll', check, { capture: true });
+      window.removeEventListener('resize', check);
+      window.clearTimeout(timer);
+    };
+  }, [more, pageSize, shownCount]);
+  // Overlay scroll bar: a short thumb between the header row and the total, sized to the visible share of the rows.
+  // It is moved straight on the element (no React state), so scrolling never re-renders the rows.
+  const scroller = useRef<HTMLElement | null>(null);
+  const thumbEl = useRef<HTMLElement | null>(null);
+  const syncThumb = () => {
+    const el = scroller.current;
+    const th = thumbEl.current;
+    if (!el || !th) return;
+    if (el.scrollHeight <= el.clientHeight + 1) {
+      th.style.display = 'none';
+      return;
+    }
+    const track = el.clientHeight - 36 - 34 - 8; // between the header row and the total row
+    const height = Math.max(24, Math.min(56, (el.clientHeight / el.scrollHeight) * track));
+    const top = (el.scrollTop / (el.scrollHeight - el.clientHeight)) * (track - height) + 4;
+    th.style.display = 'block';
+    th.style.height = `${height}px`;
+    th.style.transform = `translateY(${top}px)`;
+  };
+  useEffect(() => {
+    syncThumb();
+    const el = scroller.current;
+    if (!el) return;
+    const ro = new ResizeObserver(syncThumb);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageRows.length, loading]);
+
   const anyShaded = columns.some((c) => c.shaded);
   const isShaded = (c: SignalColumn<T>, i: number) => (anyShaded ? !!c.shaded : i === columns.length - 1);
   const skeletonRow = (i: number) => (
     <Box
       component="tr"
       key={`skeleton-${i}`}
+      ref={i === 0 ? sentinel : undefined}
       aria-hidden
       sx={{ '& > td': { bgcolor: sg.paper }, '& > td[data-shaded]': { bgcolor: sg.tile } }}
     >
@@ -97,16 +143,21 @@ export function SignalTable<T>({
     </Box>
   );
   return (
-    <Box sx={{ border: `1px solid ${sg.line}`, overflowX: 'auto', fontFamily: 'Inter, sans-serif' }}>
-      <Box component="table" sx={{ width: '100%', minWidth: 'max-content', borderCollapse: 'separate', borderSpacing: 0 }}>
-        <Box component="thead">
+    // Fills the height its parent gives it (flex column): a spacer row soaks up the spare height, so a short
+    // or empty table still runs to the bottom.
+    // Scrolls inside itself, no taller than the screen under the header, so the header row and the total stay in view.
+    // The native scrollbar is hidden (it took width from the last column); a thin, short bar floats over the rows instead.
+    <Box sx={{ position: 'relative', flex: 1, display: 'flex', flexDirection: 'column', minHeight: { xs: 400, md: 240 }, maxHeight: { xs: `calc(100dvh - ${sgSize.headerHeight + 24}px)`, md: 'none' } }}>
+    <Box ref={scroller} onScroll={syncThumb} sx={{ overscrollBehavior: 'contain', border: `1px solid ${sg.line}`, overflow: 'auto', fontFamily: 'Inter, sans-serif', scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' }, flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <Box component="table" sx={{ width: '100%', minWidth: 'max-content', borderCollapse: 'separate', borderSpacing: 0, flex: '1 0 auto' }}>
+        <Box component="thead" sx={{ position: 'sticky', top: 0, zIndex: 2 }}>
           <Box component="tr">
             {columns.map((c) => (
               <Box
                 component="th"
                 key={c.id}
                 scope="col"
-                sx={{ ...cell, height: 31, fontSize: 11, lineHeight: '16px', color: '#58585B', bgcolor: sg.tile, minWidth: c.minWidth, maxWidth: c.maxWidth }}
+                sx={{ ...cell, height: 36, fontSize: 12, fontWeight: 500, lineHeight: '16px', color: colors.ink700, bgcolor: sg.tile, minWidth: c.minWidth, maxWidth: c.maxWidth }}
               >
                 <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '4px', '& svg': { fontSize: 12 } }}>
                   {c.label}
@@ -120,8 +171,8 @@ export function SignalTable<T>({
           {loading ? (
             Array.from({ length: skeletonRows }, (_, i) => skeletonRow(i))
           ) : rows.length === 0 && empty ? (
-            <Box component="tr">
-              <Box component="td" colSpan={columns.length} sx={{ p: 0, borderBottom: `1px solid ${sg.line}` }}>
+            <Box component="tr" sx={{ height: '100%' }}>
+              <Box component="td" colSpan={columns.length} sx={{ p: 0, verticalAlign: 'middle' }}>
                 {empty}
               </Box>
             </Box>
@@ -158,12 +209,21 @@ export function SignalTable<T>({
               );
             })
           )}
+          {/* More to come: shimmering rows, the same height as real ones, under the last row. */}
+          {!loading && more && Array.from({ length: 12 }, (_, i) => skeletonRow(i))}
+          {/* Spacer: takes the spare height so rows keep their size. */}
+          {!loading && rows.length > 0 && !more && (
+            <Box component="tr" aria-hidden sx={{ height: '100%' }}>
+              <Box component="td" colSpan={columns.length} sx={{ p: 0, border: 'none' }} />
+            </Box>
+          )}
         </Box>
+        {/* The total (for every row, loaded or not) stays pinned to the bottom of the table while it scrolls. */}
         {!loading && rows.length > 0 && (
-          <Box component="tfoot">
+          <Box component="tfoot" sx={{ position: 'sticky', bottom: 0, zIndex: 2 }}>
             <Box component="tr">
               {columns.map((c, i) => (
-                <Box component="td" key={c.id} sx={{ ...cell, bgcolor: sg.tile, color: colors.ink, fontWeight: 500, borderBottom: 'none' }}>
+                <Box component="td" key={c.id} sx={{ ...cell, bgcolor: sg.tile, color: colors.ink, fontWeight: 500, borderBottom: 'none', borderTop: `1px solid ${sg.line}` }}>
                   {i === 0 ? totalLabel : c.total}
                 </Box>
               ))}
@@ -171,22 +231,12 @@ export function SignalTable<T>({
           </Box>
         )}
       </Box>
-      {/* Pager: rows per page, the range, previous / next — right-aligned, nothing on the left. */}
-      {!loading && rows.length > 0 && (
-        <Box sx={{ px: '12px', py: '10px', borderTop: `1px solid ${sg.line}`, bgcolor: sg.paper, position: 'sticky', left: 0 }}>
-          <TablePager
-            count={rows.length}
-            page={current}
-            rowsPerPage={perPage}
-            options={[...new Set([25, 50, 100, pageSize])].sort((x, y) => x - y)}
-            onPage={setPage}
-            onRowsPerPage={(n) => {
-              setPerPage(n);
-              setPage(0);
-            }}
-          />
-        </Box>
-      )}
+    </Box>
+      <Box
+        ref={thumbEl}
+        aria-hidden
+        sx={{ display: 'none', position: 'absolute', right: '3px', top: 37, width: 4, borderRadius: '2px', bgcolor: '#E4E4E7', pointerEvents: 'none', zIndex: 3, willChange: 'transform' }}
+      />
     </Box>
   );
 }

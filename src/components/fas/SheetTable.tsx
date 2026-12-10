@@ -304,6 +304,9 @@ export function SheetTable<T>({
   const totals = new Map<string, number>();
   for (const c of [...pinned, ...shown]) if (c.money && !c.noTotal) totals.set(c.id, round2(rows.reduce((s, r) => s + Number(c.value(r) ?? 0), 0)));
 
+  const isEmpty = rows.length === 0 && !loading;
+  const colCount = (selection ? 1 : 0) + pinned.length + shown.length;
+
   // Frozen offsets: checkbox, then each pinned column at its fixed width. The browser can still
   // widen a cell (checkbox padding, long ids), so the real offsets are read back from the header;
   // otherwise the frozen columns shift sideways as the table scrolls.
@@ -477,12 +480,7 @@ export function SheetTable<T>({
           if (dx && Math.abs(dx) >= Math.abs(e.shiftKey ? 0 : e.deltaY)) e.currentTarget.scrollLeft += dx;
         }}
       >
-        {rows.length === 0 && !loading ? (
-          // The empty state fades in rather than popping.
-          <Box sx={{ animation: `fadeIn ${motion.base}ms ${motion.ease}` }}>
-            {typeof emptyText === 'string' ? <Typography sx={{ py: 3, color: colors.ink600, fontSize: 13 }}>{emptyText}</Typography> : emptyText}
-          </Box>
-        ) : (
+        {(
           // Fills the scroll area (height acts as a minimum on tables), so the totals row sits at the bottom
           // even with one row; with many rows the table grows and the totals stick to the bottom edge.
           <Table stickyHeader size="small" sx={{ width: 'max-content', minWidth: '100%', height: '100%', borderCollapse: 'separate' }}>
@@ -622,8 +620,30 @@ export function SheetTable<T>({
                   </Fragment>
                 );
               })}
+              {/* Nothing to show: the header stays and the empty state fills the rest, centred in the visible width. */}
+              {isEmpty && (
+                <TableRow sx={{ height: '100%' }}>
+                  <TableCell colSpan={colCount} sx={{ p: 0, borderBottom: 'none', verticalAlign: 'middle' }}>
+                    <Box
+                      sx={{
+                        position: 'sticky',
+                        left: 0,
+                        width: bar.view || '100%',
+                        display: 'flex',
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        textAlign: 'center',
+                        py: 4,
+                        animation: `fadeIn ${motion.base}ms ${motion.ease}`,
+                      }}
+                    >
+                      {typeof emptyText === 'string' ? <Typography sx={{ color: colors.ink600, fontSize: 13 }}>{emptyText}</Typography> : emptyText}
+                    </Box>
+                  </TableCell>
+                </TableRow>
+              )}
               {/* Spacer: soaks up the spare height so rows keep their size; frozen cells keep their divider. */}
-              <TableRow aria-hidden sx={{ height: '100%', '& > td': { p: 0, borderBottom: 'none' } }}>
+              {!isEmpty && <TableRow aria-hidden sx={{ height: '100%', '& > td': { p: 0, borderBottom: 'none' } }}>
                 {selection && <TableCell padding="none" className="pin" sx={pinSx(-1, 'body')} />}
                 {pinned.map((c, i) => (
                   <TableCell key={c.id} className="pin" sx={pinSx(i, 'body')} />
@@ -631,10 +651,10 @@ export function SheetTable<T>({
                 {shown.map((c) => (
                   <TableCell key={c.id} className={rightPin(c)} sx={rightSx(c, 'body')} />
                 ))}
-              </TableRow>
+              </TableRow>}
             </TableBody>
             {/* The footer itself sticks too: sticky cells alone don't pin to the bottom in Chrome. */}
-            <TableFooter sx={{ position: 'sticky', bottom: 0, zIndex: 3 }}>
+            {!isEmpty && <TableFooter sx={{ position: 'sticky', bottom: 0, zIndex: 3 }}>
               <TableRow
                 sx={{
                   '& > td': {
@@ -666,7 +686,7 @@ export function SheetTable<T>({
                   </TableCell>
                 ))}
               </TableRow>
-            </TableFooter>
+            </TableFooter>}
           </Table>
         )}
       </Box>

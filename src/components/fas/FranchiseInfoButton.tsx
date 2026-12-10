@@ -173,6 +173,8 @@ export function FranchiseInfoButton({ franchise, companyNames, invoices, bills, 
           onOpen={() => setHoverOpen(true)}
           onClose={() => setHoverOpen(false)}
           placement={small ? 'bottom-start' : 'bottom-end'}
+          // A panel this size has rounded corners the arrow can't sit on cleanly, so it has none.
+          arrow={false}
           enterDelay={150}
           leaveDelay={150}
           slotProps={{
@@ -185,9 +187,9 @@ export function FranchiseInfoButton({ franchise, companyNames, invoices, bills, 
                 p: 0,
                 borderRadius: `${radius.lg}px`,
                 boxShadow: shadows.menu,
+                '.MuiTooltip-popper[data-popper-placement*="bottom"] &': { mt: '8px' },
               },
             },
-            arrow: { sx: { color: dk.bg } },
           }}
         >
           <IconButton

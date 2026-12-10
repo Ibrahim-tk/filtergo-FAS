@@ -421,7 +421,8 @@ export const theme = createTheme({
     MuiTooltip: {
       defaultProps: { arrow: true, enterDelay: 300, enterNextDelay: 150, leaveDelay: 0 },
       styleOverrides: {
-        tooltip: { backgroundColor: colors.ink, fontSize: 12, fontWeight: 500, padding: '6px 10px', borderRadius: 6 },
+        // Small and on one line: tooltip copy is a few plain words.
+        tooltip: { backgroundColor: colors.ink, fontSize: 12, fontWeight: 500, lineHeight: '16px', padding: '4px 8px', borderRadius: 6, maxWidth: 'none', whiteSpace: 'nowrap' },
         arrow: { color: colors.ink },
       },
     },

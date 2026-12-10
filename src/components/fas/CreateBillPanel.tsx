@@ -520,7 +520,7 @@ function CreateBillForm({ onClose, franchise, invoices, customers, billNumber, b
                     <Box component="th" sx={{ ...th, width: 110, textAlign: 'right' }}>
                       <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
                         Amount
-                        <Tooltip title="From the invoice. Use Add line to adjust.">
+                        <Tooltip title="Sourced from invoice">
                           <InfoOutlined aria-label="About line amounts" sx={{ fontSize: 14, color: colors.ink500, cursor: 'help' }} />
                         </Tooltip>
                       </Box>

@@ -83,7 +83,8 @@ function PaymentStatus({ line }: { line: PaymentLine }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.25 }}>
       <StatusChip tone={line.tone} label={line.label} />
-      {line.state === 'overdue' && <Typography sx={{ fontSize: 13, lineHeight: '18px', color: colors.ink600, whiteSpace: 'nowrap' }}>{line.sub}</Typography>}
+      {/* The one exception to the 13px table text: the overdue age is 2px smaller. */}
+      {line.state === 'overdue' && <Typography sx={{ fontSize: 11, lineHeight: '16px', color: colors.ink600, whiteSpace: 'nowrap' }}>{line.sub}</Typography>}
     </Box>
   );
 }
@@ -173,8 +174,8 @@ export function PaymentsTable({
   const columns: SheetColumn<PaymentLine>[] = [
     { id: 'payee', label: 'Payee', value: (l) => l.payee },
     { id: 'due', label: 'Due date', value: (l) => formatDate(l.due) },
-    { id: 'status', label: 'Payout status', info: 'Paid, due, overdue, or pending approval', value: (l) => `${l.label} · ${l.sub}`, render: (l) => <PaymentStatus line={l} /> },
-    { id: 'open', label: 'Open balance', info: 'Amount still to pay on this bill. $0 once it\'s paid.', money: true, value: (l) => l.open },
+    { id: 'status', label: 'Payout status', info: 'Current payout status', value: (l) => `${l.label} · ${l.sub}`, render: (l) => <PaymentStatus line={l} /> },
+    { id: 'open', label: 'Open balance', info: 'Remaining balance due', money: true, value: (l) => l.open },
     { id: 'payout', label: 'Payout', money: true, weight: 500, color: colors.ink, value: (l) => l.payout },
     // Off by default; shown from Customize.
     // The invoice as a pill, as on the Bills tab; a combined bill adds a "+N" pill listing the rest.

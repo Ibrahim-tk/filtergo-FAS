@@ -422,11 +422,14 @@ function InvoicePills({ invoices, onOpen }: { invoices: Invoice[]; onOpen?: (inv
   );
 }
 
-/** Layout B's one bill status, the same for every role: Pending, Approved or Paid. */
-function singleBillStatus(bill: Bill) {
-  if (bill.paidOn) return { label: 'Paid', tone: 'success' as const, hint: `Paid ${formatDate(bill.paidOn)}` };
-  if (approvalOf(bill) === 'approved') return { label: 'Approved', tone: 'info' as const, hint: 'Approved, not paid' };
-  return { label: 'Pending', tone: 'warning' as const, hint: 'Needs approval' };
+/** Layout B's two bill statuses, the same for every role: payment (Paid / Unpaid) and approval (Pending / Approved). */
+function billStatuses(bill: Bill) {
+  const paid = !!bill.paidOn;
+  const approved = approvalOf(bill) === 'approved';
+  return {
+    payment: { ...PAYOUT_META_E[paid ? 'paid' : 'unpaid'], hint: paid ? `Paid ${formatDate(bill.paidOn!)}` : 'Payment to franchise pending' },
+    approval: { ...APPROVAL_META_E[approved ? 'approved' : 'pending'], hint: !approved ? 'Awaiting approval' : bill.approvedOn ? `Approved ${formatDate(bill.approvedOn)}` : 'Approved' },
+  };
 }
 
 /** View B's grey statement card: vendor, memo and payable on the left; the bill's references on the right. Shared by views B and C. */
@@ -745,7 +748,7 @@ function BillCardsB({
           <Typography component="h3" sx={{ fontSize: 16, fontWeight: 700, lineHeight: '24px', color: colors.ink }}>
             Bill items
           </Typography>
-          <Tooltip title={`${lineCount} ${lineCount === 1 ? 'line' : 'lines'} across ${groups.length} ${groups.length === 1 ? 'invoice' : 'invoices'}`}>
+          <Tooltip title={`${lineCount} lines, ${groups.length} invoices`}>
             <span>
               <StatusChip tone="neutral" label={lineCount} />
             </span>
@@ -988,7 +991,7 @@ function LineItemsA({
         <Box component="span" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
           <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
             Bill items
-            <Tooltip title={`${lineCount} ${lineCount === 1 ? 'line' : 'lines'} across ${invoices.length} ${invoices.length === 1 ? 'invoice' : 'invoices'}`}>
+            <Tooltip title={`${lineCount} lines, ${invoices.length} invoices`}>
               <span>
                 <StatusChip tone="neutral" label={lineCount} />
               </span>
@@ -1367,7 +1370,7 @@ export function BillReviewDrawer({
   const polished = usePolish();
   /** Layout B: the status by the title, Prev / Next at the bottom left. */
   const layoutB = layoutE && detailsLayout === 'b' && !!bill;
-  const statusB = bill ? singleBillStatus(bill) : null;
+  const statusB = bill ? billStatuses(bill) : null;
   /** Approved or paid bills are in QuickBooks' payment run, so only pending, unpaid bills can be deleted. */
   const deletable = !!bill && approvalOf(bill) === 'pending' && !bill.paidOn;
   const paidOutNoApproval =polished && !!bill && !bill.approvedOn && !!bill.paidOn;
@@ -1434,10 +1437,16 @@ export function BillReviewDrawer({
                 <Typography noWrap sx={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em', minWidth: 0 }}>
                   Bill # {displayId}
                 </Typography>
+                {/* Both statuses, as in the table: payment (Paid / Unpaid) then approval (Pending / Approved). */}
                 {layoutB && statusB && (
-                  <Tooltip title={statusB.hint}>
-                    <span><StatusChip tone={statusB.tone} label={statusB.label} /></span>
-                  </Tooltip>
+                  <>
+                    <Tooltip title={statusB.payment.hint}>
+                      <span><StatusChip tone={statusB.payment.tone} label={statusB.payment.label} /></span>
+                    </Tooltip>
+                    <Tooltip title={statusB.approval.hint}>
+                      <span><StatusChip tone={statusB.approval.tone} label={statusB.approval.label} /></span>
+                    </Tooltip>
+                  </>
                 )}
                 {/* Step through the register: icon-only Prev / Next right after the title (layout B: after a divider, on hover). */}
                 {layoutB && <Box className="bill-step" aria-hidden sx={{ width: '1px', height: 20, bgcolor: colors.line, mx: 0.5, flexShrink: 0 }} />}

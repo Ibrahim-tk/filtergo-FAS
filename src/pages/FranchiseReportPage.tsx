@@ -3,7 +3,6 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
-import Checkbox from '@mui/material/Checkbox';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Menu from '@mui/material/Menu';
@@ -18,8 +17,7 @@ import PercentRounded from '@mui/icons-material/PercentRounded';
 import EventOutlined from '@mui/icons-material/EventOutlined';
 import { useAuth } from '../state/auth';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
-import GridViewOutlined from '@mui/icons-material/GridViewOutlined';
-import GridOnOutlined from '@mui/icons-material/GridOnOutlined';
+import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
 import PictureAsPdfOutlined from '@mui/icons-material/PictureAsPdfOutlined';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
@@ -27,6 +25,7 @@ import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWalletOutlined';
 import { EmptyState } from '../components/ui/blocks';
 import { StatusChip } from '../components/ui/StatusChip';
+import { AccountAvatar } from '../components/ui/AccountAvatar';
 import { SignalShell } from '../components/signal/SignalShell';
 import { SignalSidePanel } from '../components/signal/SignalSidePanel';
 import { SignalStat } from '../components/signal/SignalStat';
@@ -87,10 +86,18 @@ const noop = () => undefined;
  * The franchise owner's FAS view: their own franchise only, in one table. Each row is an invoice line
  * (QuickBooks' Transaction Report) with its royalty split and the bill that pays it out. Everything is view only.
  */
+/** Customer payment (A/R paid): plain coloured text, no pill. */
+function PaidText({ paid }: { paid: boolean }) {
+  return (
+    <Box component="span" sx={{ fontWeight: 500, color: paid ? colors.greenText : colors.amber }}>
+      {paid ? 'Paid' : 'Unpaid'}
+    </Box>
+  );
+}
+
 export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: string[] }) {
   const { franchises, invoices, bills, companies, companyName, franchiseName, getInvoice, approveInvoices } = useFas();
   const notify = useToast();
-  const [hiddenCols, setHiddenCols] = useState<Set<string>>(() => new Set());
   const [view, setViewState] = useState<ReportView>(() => {
     try {
       return localStorage.getItem(VIEW_KEY) === 'a' ? 'a' : 'b';
@@ -106,7 +113,6 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
       /* the choice just isn't remembered */
     }
   };
-  const [colsAnchor, setColsAnchor] = useState<HTMLElement | null>(null);
   const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
   const owned = useMemo(() => franchises.filter((f) => franchiseIds.includes(f.id)), [franchises, franchiseIds]);
   /** An owner of several franchises sees them all together ("") or picks one. */
@@ -267,14 +273,14 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     {
       id: 'invoiceStatus',
       label: 'Payment',
-      info: 'Whether your customer has paid',
+      info: 'Customer payment status',
       exportValue: (r) => (r.inv.paidStatus === 'paid' ? 'Paid' : 'Unpaid'),
-      render: (r) => <StatusChip tone={r.inv.paidStatus === 'paid' ? 'success' : 'yellow'} label={r.inv.paidStatus === 'paid' ? 'Paid' : 'Unpaid'} />,
+      render: (r) => <PaidText paid={r.inv.paidStatus === 'paid'} />,
     },
     {
       id: 'bill',
       label: 'Bill #',
-      info: 'The bill that pays you for this invoice',
+      info: 'Associated bill',
       exportValue: (r) => (r.bills.length ? r.bills.map(qboBillNumber).join(', ') : 'Unbilled'),
       render: (r) =>
         r.bills.length
@@ -297,7 +303,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     {
       id: 'billStatus',
       label: 'Billing',
-      info: 'Whether Home Office has paid you',
+      info: 'Home Office payment status',
       exportValue: (r) => (r.bills.length ? billStatusOf(r) : ''),
       render: (r) => {
         if (!r.bills.length) return '—';
@@ -305,12 +311,12 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
         return <StatusChip tone={m.tone} label={m.label} />;
       },
     },
-    { id: 'amount', label: 'Amount', strong: true, info: 'The invoice total.', render: (r) => formatMoney(r.split.gross), total: formatMoney(sumInv((r) => r.split.gross)), exportValue: (r) => r.split.gross, money: true, exportTotal: sumInv((r) => r.split.gross) },
-    { id: 'balance', label: 'Balance', info: 'Running total', render: (r) => formatMoney(r.balance), exportValue: (r) => r.balance, money: true },
+    { id: 'amount', label: 'Amount', strong: true, info: 'Invoice total', render: (r) => formatMoney(r.split.gross), total: formatMoney(sumInv((r) => r.split.gross)), exportValue: (r) => r.split.gross, money: true, exportTotal: sumInv((r) => r.split.gross) },
+    { id: 'balance', label: 'Balance', info: 'Cumulative running balance', render: (r) => formatMoney(r.balance), exportValue: (r) => r.balance, money: true },
     {
       id: 'royalty',
       label: royaltyRates.length === 1 ? `Royalty (${royaltyRates[0]}%)` : 'Royalty (%)',
-      info: 'Home Office share at your royalty rate',
+      info: 'Royalty due to Home Office',
       render: (r) => formatMoney(r.split.royalty),
       total: formatMoney(sumInv((r) => r.split.royalty)),
       exportValue: (r) => r.split.royalty,
@@ -321,7 +327,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
       id: 'net',
       label: 'Payout',
       strong: true,
-      info: 'Amount minus royalty and fees',
+      info: 'Net amount after deductions',
       render: (r) => formatMoney(r.split.payable),
       total: formatMoney(sumInv((r) => r.split.payable)),
       exportValue: (r) => r.split.payable,
@@ -369,22 +375,21 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
       id: 'num',
       label: 'Num',
       strong: true,
-      info: 'Invoice or bill number. Click to open it.',
+      info: 'Invoice or bill number',
       exportValue: (r) => r.num,
       render: (r) => r.num,
     },
-    ...(consolidated ? [{ id: 'franchise', label: 'Franchise', info: 'Which of your franchises this belongs to', render: (r: TxLine) => franchiseName(r.franchiseId), exportValue: (r: TxLine) => franchiseName(r.franchiseId) }] : []),
-    { id: 'date', label: 'Transaction date', info: 'Invoice date, or the date the bill was created', render: (r) => qboDate(r.date), exportValue: (r) => qboDate(r.date) },
-    { id: 'type', label: 'Transaction type', info: 'Invoice: billed to your customer. Bill: Home Office paying you out.', render: (r) => r.type, exportValue: (r) => r.type },
-    { id: 'name', label: 'Name', maxWidth: 180, info: 'Customer on an invoice, or your vendor name on a bill', render: (r) => r.name, exportValue: (r) => r.name },
-    { id: 'description', label: 'Description', maxWidth: 200, info: 'Invoice line item, or the invoice a bill line pays', render: (r) => r.description, exportValue: (r) => r.description },
-    { id: 'arPaid', label: 'A/R paid', info: 'Whether your customer has paid the invoice', render: (r) => (r.arPaid ? <StatusChip tone={r.arPaid === 'Paid' ? 'success' : 'yellow'} label={r.arPaid} /> : '—'), exportValue: (r) => r.arPaid ?? '' },
-    { id: 'amount', label: 'Amount', shaded: true, strong: true, info: 'Invoice lines add; bill lines (your payout and royalty/fees) subtract', render: (r) => qboAmount(r.amount), total: formatMoney(sumNum((r) => r.amount)), exportValue: (r) => r.amount, money: true, exportTotal: sumNum((r) => r.amount) },
-    { id: 'balance', label: 'Balance', info: 'Running total of Amount, oldest first', render: (r) => qboAmount(r.balance), exportValue: (r) => r.balance, money: true },
+    ...(consolidated ? [{ id: 'franchise', label: 'Franchise', info: 'Franchise identifier', render: (r: TxLine) => franchiseName(r.franchiseId), exportValue: (r: TxLine) => franchiseName(r.franchiseId) }] : []),
+    { id: 'date', label: 'Transaction date', info: 'Date of transaction', render: (r) => qboDate(r.date), exportValue: (r) => qboDate(r.date) },
+    { id: 'type', label: 'Transaction type', info: 'Transaction category', render: (r) => r.type, exportValue: (r) => r.type },
+    { id: 'name', label: 'Customer name', maxWidth: 160, info: 'Customer or vendor of record', render: (r) => r.name, exportValue: (r) => r.name },
+    { id: 'description', label: 'Description', maxWidth: 170, info: 'Line item description', render: (r) => r.description, exportValue: (r) => r.description },
+    { id: 'arPaid', label: 'A/R paid', info: 'Customer payment status', render: (r) => (r.arPaid ? <PaidText paid={r.arPaid === 'Paid'} /> : '—'), exportValue: (r) => r.arPaid ?? '' },
+    { id: 'amount', label: 'Amount', shaded: true, strong: true, info: 'Invoices credit, bills debit', render: (r) => qboAmount(r.amount), total: formatMoney(sumNum((r) => r.amount)), exportValue: (r) => r.amount, money: true, exportTotal: sumNum((r) => r.amount) },
+    { id: 'balance', label: 'Balance', info: 'Cumulative running balance', render: (r) => qboAmount(r.balance), exportValue: (r) => r.balance, money: true },
   ];
-  const shownColumns = tableColumns.filter((c) => !hiddenCols.has(c.id));
-  const shownInvoiceColumns = invoiceColumns.filter((c) => !hiddenCols.has(c.id));
-  const menuColumns: { id: string; label: string }[] = view === 'a' ? invoiceColumns : tableColumns;
+  const shownColumns = tableColumns;
+  const shownInvoiceColumns = invoiceColumns;
 
   /** The table as shown (its columns, rows and totals) for the PDF. */
   const tableOf = <R,>(cols: ReportColumn<R>[], rows: R[]): ExportTable => ({
@@ -426,9 +431,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
   const ownerName = useAuth().session?.name ?? '';
   const ownerBadge = (
     <>
-      <Box component="span" aria-hidden sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: sg.accentSoft, color: sg.accent, fontSize: 11, fontWeight: 700, display: 'inline-grid', placeItems: 'center' }}>
-        {ownerName.slice(0, 1).toUpperCase()}
-      </Box>
+      <AccountAvatar name={ownerName} size={24} person />
       {ownerName}
     </>
   );
@@ -472,24 +475,11 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     </Box>
   );
 
-  // Tooltips that say what the numbers mean right now, in plain words.
-  const n = (x: number) => x.toLocaleString();
-  const plural = (x: number, one: string) => `${n(x)} ${x === 1 ? one : `${one}s`}`;
-  const share = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
-  const invoiceCount = stats.paidInvoices + stats.unpaidInvoices;
-  const billCount = stats.paidBills + stats.unpaidBills;
-  const invoicesTip = !invoiceCount
-    ? 'No invoices for these dates.'
-    : !stats.unpaidInvoices
-      ? `Your customers have paid all ${plural(invoiceCount, 'invoice')}.`
-      : `Your customers have paid ${n(stats.paidInvoices)} of ${plural(invoiceCount, 'invoice')} (${share(stats.paidInvoices, invoiceCount)}%). ${n(stats.unpaidInvoices)} ${stats.unpaidInvoices === 1 ? 'is' : 'are'} still waiting for payment.`;
-  const billsTip = !billCount
-    ? 'No bills for these dates yet.'
-    : !stats.unpaidBills
-      ? `Home Office has paid you for all ${plural(billCount, 'bill')}.`
-      : `Home Office has paid you for ${n(stats.paidBills)} of ${plural(billCount, 'bill')} (${share(stats.paidBills, billCount)}%). ${n(stats.unpaidBills)} ${stats.unpaidBills === 1 ? 'is' : 'are'} still to be paid.`;
-  const paidTip = stats.paidBills ? `Money Home Office has already paid you, across ${plural(stats.paidBills, 'bill')}.` : 'Home Office hasn\'t paid you for any bills in these dates yet.';
-  const unpaidTip = stats.unpaidBills ? `Money Home Office still owes you, across ${plural(stats.unpaidBills, 'bill')}.` : 'Nothing is owed to you right now.';
+  // Stat tooltips: a few plain words each.
+  const invoicesTip = 'Invoice payment status';
+  const billsTip = 'Home Office bill payment status';
+  const paidTip = 'Total amount disbursed';
+  const unpaidTip = 'Total amount outstanding';
 
   const statItems = [
     { icon: <AccountBalanceWalletOutlined />, info: paidTip, label: 'Paid amount', value: formatMoney(stats.paidBillAmount), color: colors.greenText },
@@ -524,38 +514,10 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
 
   return (
     <SignalShell
-      side={
-        <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: { md: '100%' } }}>
-        {franchiseList}
-        {consolidated ? (
-          <SignalSidePanel
-            loading={panelLoading}
-            title="All franchises"
-            rows={[
-              { icon: <StorefrontOutlined />, label: 'Franchises', value: owned.map((o) => o.name).join(', ') },
-              ...(ownerName ? [{ icon: <PersonOutlineRounded />, label: 'Owner', value: ownerBadge }] : []),
-              { icon: <GroupOutlined />, label: 'Customers', value: String(myCompanies.length) },
-              { icon: <PercentRounded />, label: 'Royalty rate', value: [...new Set(owned.map((o) => `${o.royaltyPct ?? 0}%`))].join(' / ') },
-            ]}
-          />
-        ) : franchise && (
-          <SignalSidePanel
-            loading={panelLoading}
-            title={franchise.name}
-            rows={[
-              { icon: <StorefrontOutlined />, label: 'Franchise', value: franchise.name },
-              ...(ownerName ? [{ icon: <PersonOutlineRounded />, label: 'Owner', value: ownerBadge }] : []),
-              { icon: <BusinessOutlined />, label: 'Name', value: franchiseVendor(franchise).name ?? '—' },
-              { icon: <MapOutlined />, label: 'Location', value: franchise.territory },
-              { icon: <GroupOutlined />, label: 'Customers', value: String(myCompanies.length) },
-              { icon: <PercentRounded />, label: 'Royalty rate', value: `${franchise.royaltyPct ?? 0}%` },
-              ...((franchise.feePct ?? 0) > 0 ? [{ icon: <PercentRounded />, label: 'Territory fee', value: `${franchise.feePct}%` }] : []),
-              ...((franchise.serviceFeePct ?? 0) > 0 ? [{ icon: <PercentRounded />, label: 'Service fee', value: `${franchise.serviceFeePct}%` }] : []),
-              { icon: <EventOutlined />, label: 'Payout terms', value: billDueLabelFor(billDueDays(franchise)) },
-            ]}
-          />
-        )}
-        <Box sx={{ mt: 'auto', px: gutter, pt: '16px', pb: '20px' }}>
+      // The demo layout switch (A / B) lives in the account menu, under Marcus.
+      menuExtra={
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
+          <Typography sx={{ fontSize: 13, color: sg.ink }}>Layout</Typography>
           <Box role="radiogroup" aria-label="Table layout" sx={{ display: 'inline-flex', alignItems: 'center', height: 32, p: '2px', gap: '2px', borderRadius: '8px', border: `1px solid ${sg.line}`, bgcolor: sg.paper }}>
             {(
               [
@@ -591,6 +553,38 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
             })}
           </Box>
         </Box>
+      }
+      side={
+        <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: { md: '100%' } }}>
+        {franchiseList}
+        {consolidated ? (
+          <SignalSidePanel
+            loading={panelLoading}
+            title="All franchises"
+            rows={[
+              { icon: <StorefrontOutlined />, label: 'Franchises', value: owned.map((o) => o.name).join(', ') },
+              ...(ownerName ? [{ icon: <PersonOutlineRounded />, label: 'Owner', value: ownerBadge }] : []),
+              { icon: <GroupOutlined />, label: 'Customers', value: String(myCompanies.length) },
+              { icon: <PercentRounded />, label: 'Royalty rate', value: [...new Set(owned.map((o) => `${o.royaltyPct ?? 0}%`))].join(' / ') },
+            ]}
+          />
+        ) : franchise && (
+          <SignalSidePanel
+            loading={panelLoading}
+            title={franchise.name}
+            rows={[
+              { icon: <StorefrontOutlined />, label: 'Franchise', value: franchise.name },
+              ...(ownerName ? [{ icon: <PersonOutlineRounded />, label: 'Owner', value: ownerBadge }] : []),
+              { icon: <BusinessOutlined />, label: 'Name', value: franchiseVendor(franchise).name ?? '—' },
+              { icon: <MapOutlined />, label: 'Location', value: franchise.territory },
+              { icon: <GroupOutlined />, label: 'Customers', value: String(myCompanies.length) },
+              { icon: <PercentRounded />, label: 'Royalty rate', value: `${franchise.royaltyPct ?? 0}%` },
+              ...((franchise.feePct ?? 0) > 0 ? [{ icon: <PercentRounded />, label: 'Territory fee', value: `${franchise.feePct}%` }] : []),
+              ...((franchise.serviceFeePct ?? 0) > 0 ? [{ icon: <PercentRounded />, label: 'Service fee', value: `${franchise.serviceFeePct}%` }] : []),
+              { icon: <EventOutlined />, label: 'Payout terms', value: billDueLabelFor(billDueDays(franchise)) },
+            ]}
+          />
+        )}
         </Box>
       }
     >
@@ -599,7 +593,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
       ) : (
         <>
           {/* Header: the heading on the left, the dates and Export on the right. */}
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', px: gutter, py: '16px', borderBottom: `1px solid ${sg.line}` }}>
+          <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', px: gutter, py: '16px', borderBottom: `1px solid ${sg.line}` }}>
             <Typography component="h1" sx={{ fontFamily: 'inherit', fontSize: 18, fontWeight: 600, lineHeight: '28px', color: sg.heading }}>
               Transactions
             </Typography>
@@ -624,6 +618,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
           {/* Stats: one row of three, a full-height rule between them. */}
           <Box
             sx={{
+              flexShrink: 0,
               display: 'grid',
               gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' },
               px: gutter,
@@ -648,9 +643,9 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
             ))}
           </Box>
 
-          {/* The report: search and filters on the left, Customize on the right; then the table. */}
-          <Box sx={{ px: gutter, pt: '24px', pb: '32px' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', mb: '13px' }}>
+          {/* The report: search and filters, then the table. */}
+          <Box sx={{ px: gutter, pt: '24px', pb: '32px', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+            <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', mb: '13px' }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                 <SheetSearch value={search} onChange={setSearch} placeholder="Search number, customer, item or amount" />
                 <PlainFilter
@@ -692,48 +687,6 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
                 </ButtonBase>
               </Box>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Button
-                  variant="outlined"
-                  color="secondary"
-                  startIcon={<GridViewOutlined sx={{ fontSize: '16px !important', color: sg.value }} />}
-                  aria-haspopup="menu"
-                  aria-expanded={!!colsAnchor}
-                  onClick={(e) => setColsAnchor(e.currentTarget)}
-                  sx={{ height: 36, fontSize: 13 }}
-                >
-                  Customize
-                </Button>
-                <Menu
-                  anchorEl={colsAnchor}
-                  open={!!colsAnchor}
-                  onClose={() => setColsAnchor(null)}
-                  anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                  transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-                >
-                  {menuColumns.map((c, i) => {
-                    // The number always shows, so every row can be opened.
-                    const locked = i === 0;
-                    const on = !hiddenCols.has(c.id);
-                    return (
-                      <MenuItem
-                        key={c.id}
-                        dense
-                        disabled={locked}
-                        onClick={() =>
-                          setHiddenCols((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(c.id)) next.delete(c.id);
-                            else next.add(c.id);
-                            return next;
-                          })
-                        }
-                      >
-                        <Checkbox size="small" checked={on} sx={{ p: 0.5, mr: 1 }} slotProps={{ input: { 'aria-label': c.label } }} />
-                        {c.label}
-                      </MenuItem>
-                    );
-                  })}
-                </Menu>
                 <Menu
                   anchorEl={exportAnchor}
                   open={!!exportAnchor}
@@ -747,7 +700,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
                       exportTransactionReport(`${reportFile}.xlsx`, transactionReport()).catch(() => notify('Couldn’t create the Excel file'));
                     }}
                   >
-                    <ListItemIcon><GridOnOutlined fontSize="small" /></ListItemIcon>
+                    <ListItemIcon><TableChartOutlined sx={{ fontSize: 18, color: colors.ink600 }} /></ListItemIcon>
                     <ListItemText>Excel (.xlsx)</ListItemText>
                   </MenuItem>
                   <MenuItem
@@ -756,7 +709,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
                       exportPdf(reportTable());
                     }}
                   >
-                    <ListItemIcon><PictureAsPdfOutlined fontSize="small" /></ListItemIcon>
+                    <ListItemIcon><PictureAsPdfOutlined sx={{ fontSize: 18, color: colors.ink600 }} /></ListItemIcon>
                     <ListItemText>PDF</ListItemText>
                   </MenuItem>
                 </Menu>

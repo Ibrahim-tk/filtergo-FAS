@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
@@ -11,6 +11,7 @@ import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRound
 import LogoutRounded from '@mui/icons-material/LogoutRounded';
 import { useAuth } from '../../state/auth';
 import { MaskIcon } from '../ui/MaskIcon';
+import { AccountAvatar } from '../ui/AccountAvatar';
 import { sg, sgSize } from './signalTokens';
 import logo from '../../assets/icons/logo.svg';
 import bell from '../../assets/icons/bell.svg';
@@ -20,7 +21,7 @@ const NAV = ['FilterGo Hub', 'Lots', 'SET', 'Edge', 'Ticketing System', 'FAS'] a
 export type SignalNavItem = (typeof NAV)[number];
 
 /** Signal platform header: logo, product links (the active one on a soft green pill), bell and the signed-in user. */
-export function SignalHeader({ active = 'FAS' }: { active?: SignalNavItem }) {
+export function SignalHeader({ active = 'FAS', menuExtra }: { active?: SignalNavItem; /** Extra content in the account menu, above Log out (the demo layout switch). */ menuExtra?: ReactNode }) {
   const navigate = useNavigate();
   const { session, logout } = useAuth();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -93,7 +94,7 @@ export function SignalHeader({ active = 'FAS' }: { active?: SignalNavItem }) {
         })}
       </Box>
 
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: '20px', md: '69px' } }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: '16px', md: '24px' } }}>
         <ButtonBase aria-label="Notifications" sx={{ color: sg.icon, borderRadius: '6px', p: '2px' }}>
           <MaskIcon src={bell} size={21} />
         </ButtonBase>
@@ -102,6 +103,7 @@ export function SignalHeader({ active = 'FAS' }: { active?: SignalNavItem }) {
           aria-haspopup="menu"
           sx={{ display: 'flex', alignItems: 'center', gap: '9px', borderRadius: '6px', textAlign: 'left', fontFamily: 'Inter, sans-serif' }}
         >
+          <AccountAvatar name={session?.name ?? ''} size={32} person />
           <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
             <Typography sx={{ fontFamily: 'inherit', fontSize: 15, fontWeight: 500, lineHeight: '20px', color: sg.body }} noWrap>
               {session?.name ?? ''}
@@ -128,6 +130,10 @@ export function SignalHeader({ active = 'FAS' }: { active?: SignalNavItem }) {
             </Box>
           )}
           {session && <Divider sx={{ my: 0.5 }} />}
+          {menuExtra && (
+            <Box sx={{ px: 2, py: 1 }}>{menuExtra}</Box>
+          )}
+          {menuExtra && <Divider sx={{ my: 0.5 }} />}
           <MenuItem
             onClick={() => {
               setAnchor(null);

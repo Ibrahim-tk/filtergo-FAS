@@ -93,6 +93,37 @@ export function InfoTip({ text, label }: { text: string; label: string }) {
   );
 }
 
+/** The FAS stat strip: one grey row of dot stats under the page header (Kpi cells as children). */
+export function StatStrip({ children, gutter = 4 }: { children: ReactNode; gutter?: number | object }) {
+    // One row on wide screens, however many stats there are.
+    const statCount = Array.isArray(children) ? children.length : 4;
+    return (
+      <Box
+        sx={{
+          flexShrink: 0,
+          display: 'grid',
+          gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))', lg: `repeat(${statCount}, minmax(0, 1fr))` },
+          rowGap: { xs: 1, lg: 0 },
+          // 32px in on the left, like the rest of the page; the last stat runs to the right edge.
+          pl: '32px',
+          pr: { xs: gutter, lg: 0 },
+          py: { xs: 1.5, lg: 0 },
+          bgcolor: colors.rowHover,
+          borderBottom: `1px solid ${colors.line}`,
+          // Each stat keeps the standard stat layout and spacing (as in the Home Office view): the dot centred in a
+          // narrow first column, then the label and value.
+          '& > *': { py: { lg: 2 } },
+          '& > :first-of-type::before': { display: { lg: 'none' } },
+          // The first stat's dot (its 5px halo included) starts on the page's 32px content line, like the title,
+          // tabs and search above and below it.
+          '& > :first-of-type > :first-of-type': { pl: '5px' },
+        }}
+      >
+        {children}
+      </Box>
+    );
+}
+
 export function Kpi({
   status,
   value,
@@ -499,35 +530,7 @@ export function FranchiseDetailHeader({
   });
 
 
-  if (statsOnly) {
-    // One row on wide screens, however many stats there are.
-    const statCount = Array.isArray(statCells) ? statCells.length : 4;
-    return (
-      <Box
-        sx={{
-          flexShrink: 0,
-          display: 'grid',
-          gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))', lg: `repeat(${statCount}, minmax(0, 1fr))` },
-          rowGap: { xs: 1, lg: 0 },
-          // 32px in on the left, like the rest of the page; the last stat runs to the right edge.
-          pl: '32px',
-          pr: { xs: gutter, lg: 0 },
-          py: { xs: 1.5, lg: 0 },
-          bgcolor: colors.rowHover,
-          borderBottom: `1px solid ${colors.line}`,
-          // Each stat keeps the standard stat layout and spacing (as in the Home Office view): the dot centred in a
-          // narrow first column, then the label and value.
-          '& > *': { py: { lg: 2 } },
-          '& > :first-of-type::before': { display: { lg: 'none' } },
-          // The first stat's dot (its 5px halo included) starts on the page's 32px content line, like the title,
-          // tabs and search above and below it.
-          '& > :first-of-type > :first-of-type': { pl: '5px' },
-        }}
-      >
-        {statCells}
-      </Box>
-    );
-  }
+  if (statsOnly) return <StatStrip gutter={gutter}>{statCells}</StatStrip>;
 
   // Layout A keeps the blue pill beside the name; layout B shows it as a quiet grey tag by the territory.
   const companiesChip = showRates ? (

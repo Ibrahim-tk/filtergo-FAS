@@ -20,7 +20,7 @@ const pct = (n: number, total: number) => (total ? Math.round((n / total) * 100)
 function Legend({ paid, unpaid }: Split) {
   const item = (color: string, label: string, n: number) => (
     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
-      <Box component="span" aria-hidden sx={{ width: 8, height: 8, borderRadius: '2px', bgcolor: color }} />
+      <Box component="span" aria-hidden sx={{ width: 8, height: 8, borderRadius: '3px', bgcolor: color }} />
       <Box component="span" sx={{ color: sg.label }}>{label}</Box>
       <Box component="span" sx={{ color: sg.ink, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{n.toLocaleString()}</Box>
     </Box>

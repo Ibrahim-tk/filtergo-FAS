@@ -521,7 +521,7 @@ export function BillSheetTable({
               <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.25 }}>
                 <StatusChip tone={m.tone} label={m.label} />
                 {s === 'overdue' && (
-                  <Typography component="span" sx={{ fontSize: 13, lineHeight: '18px', color: colors.ink500, whiteSpace: 'nowrap' }}>
+                  <Typography component="span" sx={{ fontSize: 11, lineHeight: '16px', color: colors.ink500, whiteSpace: 'nowrap' }}>
                     {days} {days === 1 ? 'day' : 'days'} ago
                   </Typography>
                 )}

@@ -890,7 +890,7 @@ function FasWorkspace() {
                               key="paidBills"
                               loading={dataLoading}
                               dotColumn={colors.green}
-                              info="Bills paid out to the franchisee"
+                              info="Bills settled with franchise"
                               status="Paid bills"
                               value={String(payStats.paidBills)}
                             />,
@@ -898,7 +898,7 @@ function FasWorkspace() {
                               key="unpaidBills"
                               loading={dataLoading}
                               dotColumn={colors.amber}
-                              info="Bills awaiting payment to the franchisee"
+                              info="Bills pending settlement"
                               status="Unpaid bills"
                               value={String(payStats.unpaidBills)}
                             />,
@@ -906,7 +906,7 @@ function FasWorkspace() {
                               key="overdueBills"
                               loading={dataLoading}
                               dotColumn={colors.red}
-                              info="Approved bills unpaid after their due date"
+                              info="Bills past due date"
                               status="Overdue bills"
                               value={String(payStats.overdueCount)}
                             />,
@@ -922,7 +922,7 @@ function FasWorkspace() {
                               key="overdue"
                               loading={dataLoading}
                               dotColumn={colors.red}
-                              info="Total amount of overdue bills"
+                              info="Total overdue balance"
                               status="Overdue amount"
                               value={formatMoney(payStats.overdue)}
                               valueColor={colors.red}
@@ -931,7 +931,7 @@ function FasWorkspace() {
                               key="balance"
                               loading={dataLoading}
                               dotColumn={colors.green}
-                              info="Total amount owed to the franchisee"
+                              info="Outstanding franchise balance"
                               status="Ending balance"
                               value={formatMoney(payStats.balance)}
                               valueColor={colors.greenText}
@@ -946,7 +946,7 @@ function FasWorkspace() {
                                     key="paidBills"
                                     loading={dataLoading}
                                     dotColumn={colors.green}
-                                    info="Bills paid out to the franchisee"
+                                    info="Bills settled with franchise"
                                     status="Paid bills"
                                     value={String(eStats.paidBills)}
                                   />,
@@ -954,7 +954,7 @@ function FasWorkspace() {
                                     key="unpaidBills"
                                     loading={dataLoading}
                                     dotColumn={colors.amber}
-                                    info="Bills awaiting payment to the franchisee"
+                                    info="Bills pending settlement"
                                     status="Unpaid bills"
                                     value={String(eStats.unpaidBills)}
                                   />,
@@ -964,7 +964,7 @@ function FasWorkspace() {
                                     key="paid"
                                     loading={dataLoading}
                                     dotColumn={colors.green}
-                                    info="Invoices the customer paid in full"
+                                    info="Invoices settled by customer"
                                     status="Paid invoices"
                                     value={String(eStats.paid)}
                                   />,
@@ -972,7 +972,7 @@ function FasWorkspace() {
                                     key="unpaid"
                                     loading={dataLoading}
                                     dotColumn={colors.amber}
-                                    info="Invoices awaiting customer payment"
+                                    info="Invoices pending customer payment"
                                     status="Unpaid invoices"
                                     value={String(eStats.unpaid)}
                                   />,
@@ -981,7 +981,7 @@ function FasWorkspace() {
                               key="outstandingUnpaid"
                               loading={dataLoading}
                               dotColumn={colors.purple}
-                              info="Amount customers owe on unpaid invoices"
+                              info="Outstanding customer balance"
                               status="Balance"
                               value={formatMoney(eStats.outstandingUnpaid)}
                             />,
@@ -989,7 +989,7 @@ function FasWorkspace() {
                               key="outstandingPaid"
                               loading={dataLoading}
                               dotColumn={colors.blue}
-                              info="Total of paid invoices without a bill"
+                              info="Settled invoices not yet billed"
                               status="Ending balance"
                               value={formatMoney(eStats.outstandingPaid)}
                               valueColor={colors.greenText}
