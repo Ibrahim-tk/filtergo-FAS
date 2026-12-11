@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { headerCase } from '../../utils/headerCase';
 import Box from '@mui/material/Box';
 import Skeleton from '@mui/material/Skeleton';
 import { InfoTip } from '../fas/FranchiseDetailHeader';
@@ -160,7 +161,7 @@ export function SignalTable<T>({
                 sx={{ ...cell, height: 36, fontSize: 12, fontWeight: 500, lineHeight: '16px', color: colors.ink700, bgcolor: sg.tile, minWidth: c.minWidth, maxWidth: c.maxWidth }}
               >
                 <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '4px', '& svg': { fontSize: 12 } }}>
-                  {c.label}
+                  {headerCase(c.label)}
                   {c.info && <InfoTip text={c.info} label={c.label} />}
                 </Box>
               </Box>

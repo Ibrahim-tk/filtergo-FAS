@@ -983,8 +983,8 @@ function FasWorkspace() {
                               key="outstandingUnpaid"
                               loading={dataLoading}
                               dotColumn={colors.purple}
-                              info="Total amount of unpaid invoices pending customer payment"
-                              status="Outstanding balance"
+                              info="Amount due from customers"
+                              status="Amount receivables"
                               value={formatMoney(eStats.outstandingUnpaid)}
                             />,
                             <Kpi
@@ -992,7 +992,7 @@ function FasWorkspace() {
                               loading={dataLoading}
                               dotColumn={colors.blue}
                               info="Total amount of paid invoices to bill"
-                              status="Ending balance"
+                              status="Closing balance"
                               value={formatMoney(eStats.outstandingPaid)}
                               valueColor={colors.greenText}
                             />,

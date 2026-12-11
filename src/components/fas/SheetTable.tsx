@@ -1,4 +1,5 @@
 import { StatusChip } from '../ui/StatusChip';
+import { headerCase } from '../../utils/headerCase';
 import { tableCellSx, tableHeadSx } from './tableStyles';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
@@ -151,15 +152,15 @@ function headLabel<T>(c: SheetColumn<T>): ReactNode {
         aria-label={`Sort by ${c.label}, ${c.sortDir === 'asc' ? 'oldest' : 'newest'} first`}
         sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, font: 'inherit', color: 'inherit', borderRadius: '4px' }}
       >
-        {c.label}
+        {headerCase(c.label)}
         <SwapVertRounded sx={{ fontSize: 16 }} />
       </ButtonBase>
     );
   }
-  if (!c.tag && !c.info) return c.label;
+  if (!c.tag && !c.info) return headerCase(c.label);
   return (
     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, whiteSpace: 'nowrap' }}>
-      {c.label}
+      {headerCase(c.label)}
       {c.tag && <StatusChip tone="neutral" label={c.tag} />}
       {c.info && <InfoTip text={c.info} label={c.label} />}
     </Box>
