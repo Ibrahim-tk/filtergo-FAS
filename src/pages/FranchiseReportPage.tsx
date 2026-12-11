@@ -431,8 +431,12 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
    * added up, the balance after them) with a +/− to fold or unfold the lines beneath it. Totals and exports keep
    * every line (txRows).
    */
+  // Line items: Transaction date sort. Oldest first is the statement's own order; newest first turns the rows
+  // around, an invoice and its lines staying together.
+  const [txSort, setTxSort] = useState<'asc' | 'desc'>('asc');
+  const [ibSort, setIbSort] = useState<{ key: '' | 'invoiceDate' | 'billDate'; dir: 'asc' | 'desc' }>({ key: '', dir: 'asc' });
   const outlineRows = useMemo(() => {
-    const out: TxLine[] = [];
+    const blocks: TxLine[][] = [];
     for (const g of txGroups) {
       const linesOf = new Map<string, TxLine[]>();
       for (const r of g.rows) if (r.type === 'Invoice' && r.invoiceId) linesOf.set(r.invoiceId, [...(linesOf.get(r.invoiceId) ?? []), r]);
@@ -440,13 +444,15 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
       for (const r of g.rows) {
         const group = r.type === 'Invoice' && r.invoiceId ? linesOf.get(r.invoiceId)! : null;
         if (!group || group.length === 1) {
-          out.push(r);
+          blocks.push([r]);
           continue;
         }
         if (done.has(r.invoiceId!)) continue;
         done.add(r.invoiceId!);
         const open = expanded.has(r.invoiceId!);
-        out.push({
+        const block: TxLine[] = [];
+        blocks.push(block);
+        block.push({
           ...r,
           key: `${r.invoiceId}:group`,
           description: `${group.length} line items`,
@@ -454,13 +460,15 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
           balance: group[group.length - 1].balance,
           group: { count: group.length, open },
         });
-        if (open) out.push(...group.map((x, i) => ({ ...x, child: true, last: i === group.length - 1 })));
+        if (open) block.push(...group.map((x, i) => ({ ...x, child: true, last: i === group.length - 1 })));
       }
     }
+    if (txSort === 'desc') blocks.reverse();
+    const out = blocks.flat();
     // The statement opens on the balance carried in.
     if (out.length) out.unshift({ key: 'opening', opening: true, franchiseId: '', num: '', date: '', type: 'Invoice', name: '', description: '', amount: 0, balance: startingBalance });
     return out;
-  }, [txGroups, expanded, startingBalance]);
+  }, [txGroups, expanded, startingBalance, txSort]);
   /**
    * The outline column (no label), first in the line items table: an invoice's +/− button, and while it's open a
    * line running down beside its line items that turns in under the last one, like Excel's grouping bracket.
@@ -506,6 +514,8 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
       id: 'date',
       label: 'Transaction date',
       info: 'Date of transaction',
+      sortDir: txSort,
+      onSort: () => setTxSort((d) => (d === 'asc' ? 'desc' : 'asc')),
       render: (r) => (r.opening ? <Box component="span" sx={{ fontWeight: 500, color: colors.ink }}>Starting balance</Box> : qboDate(r.date)),
       exportValue: (r) => qboDate(r.date),
     },
@@ -542,13 +552,23 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
   // Layout B, Group by "Invoice and bill": layout A's one row per invoice with its bill, in the Transaction Report's
   // terms (A/R paid, A/P paid, Net amount); no running balance or bill date.
   const pick = (id: string) => invoiceColumns.find((c) => c.id === id)!;
+  const flipIbSort = (key: 'invoiceDate' | 'billDate') =>
+    setIbSort((s) => ({ key, dir: s.key === key && s.dir === 'asc' ? 'desc' : 'asc' }));
   const invoiceBillColumns: ReportColumn<Line>[] = [
     pick('invoice'),
     ...(consolidated ? [pick('franchise')] : []),
     pick('customer'),
-    pick('invoiceDate'),
+    { ...pick('invoiceDate'), sortDir: ibSort.key === 'invoiceDate' ? ibSort.dir : 'asc', onSort: () => flipIbSort('invoiceDate') },
     { ...pick('invoiceStatus'), id: 'arPaid', label: 'Invoice status' },
     pick('bill'),
+    {
+      id: 'billDate',
+      label: 'Bill date',
+      sortDir: ibSort.key === 'billDate' ? ibSort.dir : 'asc',
+      onSort: () => flipIbSort('billDate'),
+      exportValue: (r) => (r.bills.length ? formatDate(r.bills[0].billDate) : ''),
+      render: (r) => (r.bills.length ? formatDate(r.bills[0].billDate) : '—'),
+    },
     {
       id: 'apPaid',
       label: 'Bill status',
@@ -561,6 +581,18 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     { ...pick('net'), label: 'Net amount', info: 'Amount after royalty' },
   ];
   const invoiceBillView = view === 'b' && groupBy === 'invoiceBill';
+  /** Invoice and bill, sorted by Invoice date or Bill date (unbilled invoices, with no bill date, last). */
+  const invoiceBillRows = useMemo(() => {
+    if (!ibSort.key) return invoiceRows;
+    const dateOf = (r: Line) => (ibSort.key === 'invoiceDate' ? r.inv.invoiceDate : r.bills[0]?.billDate ?? '');
+    const sign = ibSort.dir === 'asc' ? 1 : -1;
+    return [...invoiceRows].sort((a, b) => {
+      const x = dateOf(a);
+      const y = dateOf(b);
+      if (!x || !y) return x ? -1 : y ? 1 : 0;
+      return sign * x.localeCompare(y);
+    });
+  }, [invoiceRows, ibSort]);
 
   /** The table as shown (its columns, rows and totals) for the PDF. */
   const tableOf = <R,>(cols: ReportColumn<R>[], rows: R[]): ExportTable => ({
@@ -572,7 +604,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     totals: cols.map((c, i) => (i === 0 ? 'Total' : (c.exportTotal ?? null))),
   });
   const reportTable = () =>
-    view === 'a' ? tableOf(shownInvoiceColumns, invoiceRows) : invoiceBillView ? tableOf(invoiceBillColumns, invoiceRows) : tableOf(shownColumns, txRows);
+    view === 'a' ? tableOf(shownInvoiceColumns, invoiceRows) : invoiceBillView ? tableOf(invoiceBillColumns, invoiceBillRows) : tableOf(shownColumns, txRows);
   const reportFile = franchise ? `${franchiseVendor(franchise).code} Transaction Report` : 'Transaction Report';
   const transactionReport = () => ({ company: REPORT_COMPANY, period, groups: txGroups });
 
@@ -932,7 +964,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
             ) : invoiceBillView ? (
               <SignalTable
                 columns={invoiceBillColumns}
-                rows={invoiceRows}
+                rows={invoiceBillRows}
                 rowKey={(r) => r.key}
                 loading={loading}
                 empty={emptyState}

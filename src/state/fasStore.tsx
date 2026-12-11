@@ -183,6 +183,8 @@ function seedApprovalQueue(bills: Bill[]): Bill[] {
       ? {
           ...b,
           status: 'failed' as const,
+          // A bill goes to QuickBooks only once approved, so a failed sync is always an approved bill (sync retries on its own).
+          approvedOn: b.approvedOn ?? b.billDate,
           payDate: undefined,
           errorMessage: 'QuickBooks Online rejected the bill: vendor record for this franchise is inactive.',
         }

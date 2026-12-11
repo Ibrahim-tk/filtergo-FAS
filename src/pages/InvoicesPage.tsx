@@ -162,6 +162,17 @@ function FasWorkspace() {
   const [drawerInvoiceId, setDrawerInvoiceId] = useState<string | null>(null);
   const [drawerBillId, setDrawerBillId] = useState<string | null>(null);
   const [drawerGroupKey, setDrawerGroupKey] = useState<string | null>(null);
+  // Deep link from a notification: ?franchise=<id>&tab=bills&bill=<id> opens that bill, also when already on this page.
+  const linkedBill = searchParams.get('bill');
+  const linkKey = searchParams.toString();
+  const [seenLink, setSeenLink] = useState<string | null>(null);
+  if (linkedBill && linkKey !== seenLink && bills.some((b) => b.id === linkedBill)) {
+    setSeenLink(linkKey);
+    const fromUrl = searchParams.get('franchise');
+    if (fromUrl && pageFranchises.some((f) => f.id === fromUrl)) setSelectedFranchiseId(fromUrl);
+    setTab('bills');
+    setDrawerBillId(linkedBill);
+  }
   const [confirm, setConfirm] = useState<null | { type: 'delete' | 'resync'; bill: Bill }>(null);
   const notify = useToast();
   /** Franchise column open, or folded to a narrow rail (desktop). */
@@ -931,9 +942,9 @@ function FasWorkspace() {
                               loading={dataLoading}
                               dotColumn={colors.green}
                               info="Total amount of bills to be paid to franchise"
-                              status="Closing balance"
+                              status="Ending balance"
                               value={formatMoney(payStats.balance)}
-                              valueColor={colors.greenText}
+                              valueColor={colors.red}
                             />,
                           ]
                         : layoutE
@@ -989,9 +1000,9 @@ function FasWorkspace() {
                               loading={dataLoading}
                               dotColumn={colors.blue}
                               info="Total amount of paid invoices to bill"
-                              status="Closing balance"
+                              status="Ending balance"
                               value={formatMoney(eStats.outstandingPaid)}
-                              valueColor={colors.greenText}
+                              valueColor={colors.red}
                             />,
                           ]
                         : ledger
@@ -1727,9 +1738,9 @@ function FasWorkspace() {
 
       <ConfirmDialog
         open={confirm?.type === 'resync'}
-        title="Retry sync to QuickBooks?"
-        description="QuickBooks will be updated to match this bill. Confirm only if the amounts look correct."
-        confirmLabel="Retry"
+        title={confirm?.bill ? `Resync bill ${shownBillNumber(confirm.bill)}?` : 'Resync bill?'}
+        description="This bill didn't reach QuickBooks last time. We'll send it again with its current details."
+        confirmLabel="Resync"
         onClose={() => setConfirm(null)}
         onConfirm={() => {
           if (confirm?.bill) {

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { headerCase } from '../../utils/headerCase';
 import Box from '@mui/material/Box';
+import ButtonBase from '@mui/material/ButtonBase';
+import SwapVertRounded from '@mui/icons-material/SwapVertRounded';
 import Skeleton from '@mui/material/Skeleton';
 import { InfoTip } from '../fas/FranchiseDetailHeader';
 import { colors } from '../../theme/tokens';
@@ -25,6 +27,9 @@ export type SignalColumn<T> = {
   flushWidth?: number;
   /** Right-aligned (money), header and total included. */
   numeric?: boolean;
+  /** Sortable column (as in the Home Office tables): the current direction, and the header click that flips it. */
+  sortDir?: 'asc' | 'desc';
+  onSort?: () => void;
 };
 
 const cell = {
@@ -172,8 +177,22 @@ export function SignalTable<T>({
                 sx={{ ...cell, height: 36, fontSize: 12, fontWeight: 500, lineHeight: '16px', color: colors.ink700, bgcolor: sg.tile, minWidth: c.minWidth, maxWidth: c.maxWidth, ...(c.numeric && { textAlign: 'right' }), ...(c.flushWidth && { width: '1px', px: 0 }) }}
               >
                 <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '4px', '& svg': { fontSize: 12 } }}>
-                  {c.flushWidth ? <Box component="span" sx={{ display: 'block', width: c.flushWidth }} /> : headerCase(c.label)}
-                  {c.info && <InfoTip text={c.info} label={c.label} />}
+                  {c.flushWidth ? (
+                    <Box component="span" sx={{ display: 'block', width: c.flushWidth }} />
+                  ) : c.onSort ? (
+                    <ButtonBase
+                      onClick={c.onSort}
+                      disableRipple
+                      aria-label={`Sort by ${c.label}, ${c.sortDir === 'asc' ? 'oldest' : 'newest'} first`}
+                      sx={{ display: 'inline-flex', alignItems: 'center', gap: '4px', font: 'inherit', color: 'inherit', borderRadius: '4px', '& svg': { fontSize: '16px !important' } }}
+                    >
+                      {headerCase(c.label)}
+                      <SwapVertRounded />
+                    </ButtonBase>
+                  ) : (
+                    headerCase(c.label)
+                  )}
+                  {c.info && !c.onSort && <InfoTip text={c.info} label={c.label} />}
                 </Box>
               </Box>
             ))}

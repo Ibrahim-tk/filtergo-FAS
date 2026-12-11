@@ -4,7 +4,8 @@ import Divider from '@mui/material/Divider';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import LogoutRounded from '@mui/icons-material/LogoutRounded';
 import PersonOutlineRounded from '@mui/icons-material/PersonOutlineRounded';
-import { useAuth } from '../../state/auth';
+import { useAuth, useRole } from '../../state/auth';
+import { NotificationsMenu } from './NotificationsMenu';
 import Avatar from '@mui/material/Avatar';
 import Badge from '@mui/material/Badge';
 import Box from '@mui/material/Box';
@@ -48,6 +49,7 @@ export function TopBar({
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const navigate = useNavigate();
   const { session, logout } = useAuth();
+  const role = useRole();
   // Demo accounts (Scott) show their own name and title; everyone else is the Home Office user.
   const shown = session?.name ? { name: session.name, role: session.title ?? '', avatar: undefined } : user;
   const items = userMenu ?? [
@@ -109,11 +111,15 @@ export function TopBar({
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
         {actions}
-        <IconButton aria-label="Notifications" size="small" sx={{ color: colors.ink700 }}>
-          <Badge variant="dot" invisible={!hasNotifications} overlap="circular">
-            <MaskIcon src={bell} />
-          </Badge>
-        </IconButton>
+        {role === 'franchise' ? (
+          <IconButton aria-label="Notifications" size="small" sx={{ color: colors.ink700 }}>
+            <Badge variant="dot" invisible={!hasNotifications} overlap="circular">
+              <MaskIcon src={bell} />
+            </Badge>
+          </IconButton>
+        ) : (
+          <NotificationsMenu />
+        )}
 
         <ButtonBase
           onClick={(e) => setAnchor(e.currentTarget)}

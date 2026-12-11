@@ -23,6 +23,7 @@ import { CellLink } from './CellLink';
 import { RowMenu, type RowMenuItem } from './RowActionGroup';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import CheckRounded from '@mui/icons-material/CheckRounded';
+import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import { APPROVAL_META_E, PAYOUT_META, PAYOUT_META_E, approvalOf, daysBetween, paymentStatusOf, type Approval, periodLabel, rateColE, rateLabel } from './sheetFormat';
 import { todayIso } from '../../utils/period';
@@ -438,9 +439,11 @@ export function BillSheetTable({
           if (layoutE) {
             const pending = approvalOf(l.bill) === 'pending';
             const items: RowMenuItem[] = [];
-            if (pending && onApprove) items.push({ label: 'Approve', icon: <CheckRounded />, onClick: () => onApprove(l.bill.id) });
+            // Failed to sync: QuickBooks retries on its own, so the bill can only be viewed.
+            const failed = l.bill.status === 'failed';
+            if (!failed && pending && onApprove) items.push({ label: 'Approve', icon: <CheckRounded />, onClick: () => onApprove(l.bill.id) });
             items.push({ label: 'View bill', icon: <VisibilityOutlined />, onClick: () => onRowClick(l.bill.id) });
-            if (onEdit && pending) items.push({ label: 'Edit bill', icon: <EditOutlined />, onClick: () => onEdit(l.bill.id) });
+            if (!failed && onEdit && pending) items.push({ label: 'Edit bill', icon: <EditOutlined />, onClick: () => onEdit(l.bill.id) });
             return <RowMenu label={`Actions for bill ${l.billNo}`} items={items} />;
           }
           // Layout D: a bill already paid to the franchise is past approval, so it gets no Approve button.
@@ -592,9 +595,17 @@ export function BillSheetTable({
     render: (l) =>
       (view === 'bill' && l.cont) || (markCombined && l.sameBill) ? null : (
         // Layout E, by bill: an underlined link rather than a pill.
-        <CellLink pill={!(layoutE && view === 'bill')} {...(layoutE && view === 'bill' && { color: colors.ink })} label={`View bill ${l.billNo}`} onClick={() => onRowClick(l.bill.id)}>
-          {l.billNo}
-        </CellLink>
+        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <CellLink pill={!(layoutE && view === 'bill')} {...(layoutE && view === 'bill' && { color: colors.ink })} label={`View bill ${l.billNo}`} onClick={() => onRowClick(l.bill.id)}>
+            {l.billNo}
+          </CellLink>
+          {/* Failed to sync with QuickBooks: a small red error sign after the number. */}
+          {l.bill.status === 'failed' && (
+            <Tooltip title="Something went wrong while syncing with QuickBooks">
+              <ErrorOutlineRounded aria-label="Failed to sync with QuickBooks" sx={{ fontSize: 16, color: colors.red }} />
+            </Tooltip>
+          )}
+        </Box>
       ),
   };
   const invoiceCol: SheetColumn<Line> = {

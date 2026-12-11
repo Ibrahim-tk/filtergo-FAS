@@ -13,6 +13,7 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
 import ButtonBase from '@mui/material/ButtonBase';
 import Collapse from '@mui/material/Collapse';
 import Skeleton from '@mui/material/Skeleton';
@@ -1330,7 +1331,7 @@ export function BillReviewDrawer({
   companyName,
   getInvoice,
   onOpenInvoice,
-  onApprove,
+  onApprove: onApproveProp,
   onDelete,
   onMarkPaid,
   onEdit,
@@ -1340,6 +1341,8 @@ export function BillReviewDrawer({
   layoutE = false,
   franchise,
 }: Props) {
+  // A bill that failed to sync with QuickBooks retries on its own: it can only be viewed, never approved here.
+  const onApprove = bill?.status === 'failed' ? undefined : onApproveProp;
   // The source invoice starts hidden; each newly opened bill starts that way again.
   const [docOpen, setDocOpen] = useState(false);
   /** Layout E: A = the earlier panel (status, totals, grouped lines), B = QuickBooks fields only. Kept while stepping bills. */
@@ -1434,6 +1437,12 @@ export function BillReviewDrawer({
             {layoutE ? (
               // Layout E: "Bill # …" on the left; delete then close on the right; Approve moves to the footer.
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, pl: 1 }}>
+                {/* Failed to sync with QuickBooks: a red error sign before the title. */}
+                {bill.status === 'failed' && (
+                  <Tooltip title="Something went wrong while syncing with QuickBooks">
+                    <ErrorOutlineRounded aria-label="Failed to sync with QuickBooks" sx={{ fontSize: 22, color: colors.red, flexShrink: 0 }} />
+                  </Tooltip>
+                )}
                 <Typography noWrap sx={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em', minWidth: 0 }}>
                   Bill # {displayId}
                 </Typography>
@@ -1609,7 +1618,7 @@ export function BillReviewDrawer({
               // Always the third column, so ⋯ and ✕ stay at the right edge even when the view switch is hidden.
               <Box sx={{ gridColumn: 3, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.5 }}>
                 {/* Bill actions: Edit (pending bills only), show or hide the offset (minus) lines, Delete. */}
-                {((onEdit && approvalOf(bill) === 'pending') || (onDelete && deletable)) && (
+                {bill.status !== 'failed' && ((onEdit && approvalOf(bill) === 'pending') || (onDelete && deletable)) && (
                 <Tooltip title="Bill actions">
                   <IconButton
                     onClick={(e) => setActionsAnchor(e.currentTarget)}
@@ -1879,7 +1888,7 @@ export function BillReviewDrawer({
                   pending one for someone who can't approve (the header already shows its approval). */}
               <Box
                 sx={{
-                  display: layoutE && (approvalOf(bill) === 'approved' || !onApprove) ? 'none' : 'flex',
+                  display: (layoutE && (bill.status === 'failed' || approvalOf(bill) === 'approved' || !onApprove)) || (layoutB && bill.status === 'failed') ? 'none' : 'flex',
                   justifyContent: 'flex-end',
                   alignItems: 'center',
                   gap: 1,
@@ -1896,7 +1905,7 @@ export function BillReviewDrawer({
               >
                 {layoutB ? (
                   <>
-                    {/* Only the bill's next action; its status is by the title. */}
+                    {/* Only the bill's next action; its status is by the title. A failed sync: no action (QuickBooks sync retries on its own). */}
                     {onMarkPaid && bill.approvedOn && !bill.paidOn ? (
                       <Button variant="contained" onClick={() => onMarkPaid(bill)} sx={{ height: 36, px: 2, borderRadius: '8px', fontWeight: 600, textTransform: 'none', boxShadow: 'none' }}>
                         Mark as paid

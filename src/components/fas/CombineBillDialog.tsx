@@ -44,7 +44,7 @@ function Row({ label, tag, value, total }: { label: string; tag?: string; value:
 }
 
 /** Layout E: confirms creating one bill from the selected invoices, with its totals, before it is created. */
-export function CombineBillDialog({ open, invoices, skipped, billNumber, onConfirm, onClose }: Props) {
+export function CombineBillDialog({ open, invoices, skipped, onConfirm, onClose }: Props) {
   const btn = useActionButtonSx();
   const { totals } = itemize(invoices);
   const kept = round2(totals.gross - totals.payable);
@@ -57,7 +57,7 @@ export function CombineBillDialog({ open, invoices, skipped, billNumber, onConfi
       <DialogContent>
         <Typography sx={{ fontSize: 13, lineHeight: '20px', color: colors.ink600, mb: 2 }}>
           {n
-            ? `${n} ${n === 1 ? 'invoice' : 'invoices'} into bill ${billNumber}${skipped > 0 ? ` · ${skipped} skipped` : ''}`
+            ? `${n === 1 ? '1 invoice will be added to a new bill' : `${n} invoices will be combined into one bill`}${skipped > 0 ? ` · ${skipped} skipped` : ''}`
             : 'No paid, unbilled invoices selected.'}
         </Typography>
 
