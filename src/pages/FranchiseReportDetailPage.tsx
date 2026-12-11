@@ -11,7 +11,7 @@ import { StatusChip } from '../components/ui/StatusChip';
 import { PeriodNavigator } from '../components/fas/PeriodNavigator';
 import { WorkspaceBody, WorkspaceHeader, WorkspaceShell } from '../components/ui/WorkspaceShell';
 import { SheetTable, type SheetColumn } from '../components/fas/SheetTable';
-import { SheetSearch } from '../components/fas/SheetFilters';
+import { PlainFilter, SheetSearch } from '../components/fas/SheetFilters';
 import { SheetEmpty } from '../components/fas/SheetEmpty';
 import { useFas } from '../state/fasStore';
 import type { DateRange } from '../utils/period';
@@ -46,6 +46,9 @@ export default function FranchiseReportDetailPage() {
   const [range, setRange] = useState<DateRange | null>(initialRange);
   const { franchises, companies, bills, invoices, companyName } = useFas();
   const [search, setSearch] = useState('');
+  // The franchise owner's filters: customer payment (A/R) and Home Office bill payment (A/P).
+  const [paid, setPaid] = useState<'' | 'paid' | 'unpaid'>('');
+  const [billFilter, setBillFilter] = useState<'' | 'paid' | 'unpaid'>('');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [listSearch, setListSearch] = useState('');
 
@@ -98,16 +101,21 @@ export default function FranchiseReportDetailPage() {
   }, [franchises, bills, companies, range, listSearch]);
   const openFranchise = (id: string) => {
     setSearch('');
+    setPaid('');
+    setBillFilter('');
     navigate(`/reports/${id}`, { replace: true, state: { range } });
   };
 
   const q = search.trim().toLowerCase();
   const shown = useMemo(() => {
-    const hit = q
-      ? lines.filter((l) => `${l.inv.number} ${invoiceNumberQbo(l.inv.number)} ${l.bills.map(qboBillNumber).join(' ')} ${l.customer}`.toLowerCase().includes(q))
-      : lines;
+    const hit = lines.filter(
+      (l) =>
+        (!paid || (paid === 'paid') === (l.inv.paidStatus === 'paid')) &&
+        (!billFilter || l.billState === billFilter) &&
+        (!q || `${l.inv.number} ${invoiceNumberQbo(l.inv.number)} ${l.bills.map(qboBillNumber).join(' ')} ${l.customer}`.toLowerCase().includes(q)),
+    );
     return sortDir === 'asc' ? hit : [...hit].reverse();
-  }, [lines, q, sortDir]);
+  }, [lines, q, sortDir, paid, billFilter]);
 
   const crumbs = [{ label: 'Reports', onClick: () => navigate('/reports') }];
 
@@ -233,7 +241,31 @@ export default function FranchiseReportDetailPage() {
               exportName={`${franchise.name} report.csv`}
               customizeAs="drawer"
               hideCustomize
-              filters={<SheetSearch placeholder="Search invoice, bill or customer" value={search} onChange={setSearch} />}
+              filters={
+                <>
+                  <SheetSearch placeholder="Search invoice, bill or customer" value={search} onChange={setSearch} />
+                  <PlainFilter
+                    ariaLabel="Customer payment"
+                    value={paid}
+                    onChange={setPaid}
+                    options={[
+                      { value: '' as const, label: 'All invoices', count: lines.length },
+                      { value: 'paid' as const, label: 'Paid invoices', count: lines.filter((l) => l.inv.paidStatus === 'paid').length },
+                      { value: 'unpaid' as const, label: 'Unpaid invoices', count: lines.filter((l) => l.inv.paidStatus !== 'paid').length },
+                    ]}
+                  />
+                  <PlainFilter
+                    ariaLabel="Bill payment"
+                    value={billFilter}
+                    onChange={setBillFilter}
+                    options={[
+                      { value: '' as const, label: 'All bills', count: lines.length },
+                      { value: 'paid' as const, label: 'Paid bills', count: lines.filter((l) => l.billState === 'paid').length },
+                      { value: 'unpaid' as const, label: 'Unpaid bills', count: lines.filter((l) => l.billState === 'unpaid').length },
+                    ]}
+                  />
+                </>
+              }
               emptyText={
                 q ? (
                   <SheetEmpty

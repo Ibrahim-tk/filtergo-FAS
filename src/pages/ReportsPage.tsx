@@ -12,7 +12,8 @@ import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
 import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import { AppShell } from '../components/layout/AppShell';
 import { reportRow, type ReportRow } from '../utils/franchiseReport';
-import { formatDate } from '../utils/payable';
+import { formatDate, formatMoney, round2 } from '../utils/payable';
+import { Kpi, StatStrip } from '../components/fas/FranchiseDetailHeader';
 import { useNavigate } from 'react-router-dom';
 import { WorkspaceBody, WorkspaceHeader, WorkspaceShell } from '../components/ui/WorkspaceShell';
 import { SheetTable, type SheetColumn, type SheetExport } from '../components/fas/SheetTable';
@@ -61,6 +62,20 @@ export default function ReportsPage() {
       ),
     [allRows, q, stateFilter, activityFilter],
   );
+
+  // Stats: the bills of the franchises in the table, in the period. Invoice amount, less royalty (and any fees), is
+  // what the franchises are paid.
+  const stats = useMemo(() => {
+    const shown = new Set(rows.map((r) => r.id));
+    const t = { gross: 0, royalty: 0, payout: 0 };
+    for (const b of periodBills) {
+      if (!shown.has(b.franchiseId)) continue;
+      t.gross += b.gross;
+      t.royalty += b.royalty;
+      t.payout += b.amount;
+    }
+    return { gross: round2(t.gross), royalty: round2(t.royalty), payout: round2(t.payout) };
+  }, [rows, periodBills]);
 
   const states = Array.from(new Set(allRows.map((r) => r.state))).sort();
   const clearFilters = () => {
@@ -131,6 +146,13 @@ export default function ReportsPage() {
         />
 
         <WorkspaceBody scroll={false}>
+          <StatStrip>
+            {[
+              <Kpi key="gross" dotColumn={colors.blue} status="Invoice amount" info="Total amount of billed invoices" value={formatMoney(stats.gross)} />,
+              <Kpi key="royalty" dotColumn={colors.purple} status="Royalty collected" info="Total royalty kept by Home Office" value={formatMoney(stats.royalty)} />,
+              <Kpi key="payout" dotColumn={colors.green} status="Franchise payout" info="Total amount paid out to franchises" value={formatMoney(stats.payout)} valueColor={colors.greenText} />,
+            ]}
+          </StatStrip>
           {/* The FAS sheet: search and filters, Customize, then the table. */}
           <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
             <SheetTable
