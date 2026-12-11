@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { exportXlsx } from '../utils/reportExport';
 import { PaymentsTable, paymentLines } from '../components/fas/PaymentsTable';
 import type { SelectAllNotice } from '../components/fas/SheetTable';
@@ -116,7 +116,7 @@ function FasWorkspace() {
     upsertFeeOverride,
   } = useFas();
 
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [layoutChoice] = useLayoutVariant();
   /** Layout E adds "Other" (invoices with no franchise) as the menu's last entry. */
   const pageFranchises = useMemo(() => (layoutChoice === 'e' ? [...franchises, otherFranchise] : franchises), [layoutChoice, franchises]);
@@ -163,16 +163,20 @@ function FasWorkspace() {
   const [drawerBillId, setDrawerBillId] = useState<string | null>(null);
   const [drawerGroupKey, setDrawerGroupKey] = useState<string | null>(null);
   // Deep link from a notification: ?franchise=<id>&tab=bills&bill=<id> opens that bill, also when already on this page.
+  // The link is used once: its bill params come off the URL straight away, so signing in again (which returns
+  // to the last URL) or going back doesn't open that bill a second time.
   const linkedBill = searchParams.get('bill');
-  const linkKey = searchParams.toString();
-  const [seenLink, setSeenLink] = useState<string | null>(null);
-  if (linkedBill && linkKey !== seenLink && bills.some((b) => b.id === linkedBill)) {
-    setSeenLink(linkKey);
+  useEffect(() => {
+    if (!linkedBill || !bills.some((b) => b.id === linkedBill)) return;
     const fromUrl = searchParams.get('franchise');
     if (fromUrl && pageFranchises.some((f) => f.id === fromUrl)) setSelectedFranchiseId(fromUrl);
     setTab('bills');
     setDrawerBillId(linkedBill);
-  }
+    const next = new URLSearchParams(searchParams);
+    next.delete('bill');
+    next.delete('at');
+    setSearchParams(next, { replace: true });
+  }, [linkedBill, bills, searchParams, pageFranchises, setSearchParams]);
   const [confirm, setConfirm] = useState<null | { type: 'delete' | 'resync'; bill: Bill }>(null);
   const notify = useToast();
   /** Franchise column open, or folded to a narrow rail (desktop). */
@@ -931,16 +935,16 @@ function FasWorkspace() {
                             <Kpi
                               key="overdue"
                               loading={dataLoading}
-                              dotColumn={colors.red}
+                              dotColumn={colors.amber}
                               info="Total amount of bills past due date"
                               status="Overdue amount"
                               value={formatMoney(payStats.overdue)}
-                              valueColor={colors.red}
+                              valueColor={colors.ink}
                             />,
                             <Kpi
                               key="balance"
                               loading={dataLoading}
-                              dotColumn={colors.green}
+                              dotColumn={colors.red}
                               info="Total amount of bills to be paid to franchise"
                               status="Ending balance"
                               value={formatMoney(payStats.balance)}
@@ -998,7 +1002,7 @@ function FasWorkspace() {
                             <Kpi
                               key="outstandingPaid"
                               loading={dataLoading}
-                              dotColumn={colors.blue}
+                              dotColumn={colors.red}
                               info="Total amount of paid invoices to bill"
                               status="Ending balance"
                               value={formatMoney(eStats.outstandingPaid)}

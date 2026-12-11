@@ -57,6 +57,8 @@ type FasState = {
   lastScheduledRun: ScheduledRun | null;
   /** The last run of each franchise's own bill schedule, by franchise id. */
   franchiseRuns: Record<string, ScheduledRun>;
+  /** Every bill run since the app opened (scheduled or Run now), newest first: the notifications list them. */
+  runLog: RunLogEntry[];
   feeOverrides: FeeOverride[];
   audit: AuditEntry[];
   profile: UserProfile;
@@ -125,6 +127,7 @@ type FasActions = {
 
 /** `at` is YYYY-MM-DDTHH:MM, local time. */
 export type ScheduledRun = { at: string; created: number; included: number; manual: boolean };
+export type RunLogEntry = { id: string; at: number; manual: boolean; billIds: string[] };
 
 type FasContextValue = FasState & FasActions;
 
@@ -470,6 +473,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
   const [defaultPresetLines, setDefaultPresetLines] = useState<PresetLine[]>(() => standardPreset());
   const [lastScheduledRun, setLastScheduledRun] = useState<ScheduledRun | null>(null);
   const [franchiseRuns, setFranchiseRuns] = useState<Record<string, ScheduledRun>>({});
+  const [runLog, setRunLog] = useState<RunLogEntry[]>([]);
   const [feeOverrides, setFeeOverrides] = useState(seedFeeOverrides);
   const [audit, setAudit] = useState(seedAudit);
   const [storedProfile, setProfileState] = useState(seedProfile);
@@ -697,7 +701,9 @@ export function FasProvider({ children }: { children: ReactNode }) {
         .filter((i) => i.status !== 'processed' && i.paidStatus === 'paid' && !isOtherFranchise(i.franchiseId))
         .filter((i) => (franchiseId ? i.franchiseId === franchiseId : !own.has(i.franchiseId)))
         .map((i) => i.id);
-      const { created, included } = processInvoicesCombined(remaining);
+      const { created, included, billIds } = processInvoicesCombined(remaining);
+      const now = Date.now();
+      setRunLog((prev) => [{ id: `run-${now}-${franchiseId ?? 'all'}`, at: now, manual, billIds }, ...prev]);
       const zone = scheduleZone(franchiseId ? ownSchedules.find((o) => o.franchiseId === franchiseId)?.billSchedule : billSchedule);
       const run = { at: pacificStamp(new Date(), zone), created, included, manual };
       if (franchiseId) setFranchiseRuns((prev) => ({ ...prev, [franchiseId]: run }));
@@ -1027,6 +1033,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       defaultPresetLines,
       lastScheduledRun,
       franchiseRuns,
+      runLog,
       feeOverrides,
       audit,
       profile,
@@ -1076,6 +1083,7 @@ export function FasProvider({ children }: { children: ReactNode }) {
       defaultPresetLines,
       lastScheduledRun,
       franchiseRuns,
+      runLog,
       feeOverrides,
       audit,
       profile,

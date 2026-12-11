@@ -9,6 +9,7 @@ import Typography from '@mui/material/Typography';
 import AccessTimeRounded from '@mui/icons-material/AccessTimeRounded';
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
 import EditOutlined from '@mui/icons-material/EditOutlined';
+import PlayCircleOutlineRounded from '@mui/icons-material/PlayCircleOutlineRounded';
 import { colors } from '../../theme/tokens';
 import { MaskIcon } from '../ui/MaskIcon';
 import bell from '../../assets/icons/bell.svg';
@@ -16,13 +17,15 @@ import { useFas } from '../../state/fasStore';
 import { qboBillNumber } from '../../utils/qboBill';
 import type { Bill } from '../../types/fas';
 
-/** The three things Home Office and the accountant hear about. */
-type Kind = 'created' | 'failed' | 'edited';
+/** What Home Office and the accountant hear about: a scheduled or manual (Run now) run's bills, sync failures, edits. */
+type Kind = 'created' | 'manual' | 'failed' | 'edited';
 
-type Note = { id: string; kind: Kind; title: string; at: Date; bill: Bill };
+/** A run that billed nothing has no bill to open. */
+type Note = { id: string; kind: Kind; title: string; at: Date; bill?: Bill };
 
 const KIND: Record<Kind, { icon: typeof AccessTimeRounded; color: string; bg: string }> = {
   created: { icon: AccessTimeRounded, color: colors.greenText, bg: colors.greenTextSoft },
+  manual: { icon: PlayCircleOutlineRounded, color: colors.greenText, bg: colors.greenTextSoft },
   failed: { icon: ErrorOutlineRounded, color: colors.red, bg: colors.redSoft },
   edited: { icon: EditOutlined, color: colors.blue, bg: colors.blueSoft },
 };
@@ -43,12 +46,22 @@ function ago(at: Date) {
  */
 export function NotificationsMenu() {
   const navigate = useNavigate();
-  const { bills } = useFas();
+  const { bills, runLog } = useFas();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [seen, setSeen] = useState(false);
+  // Runs since the panel was last opened bring the dot back.
+  const [seenRuns, setSeenRuns] = useState(0);
 
   const notes = useMemo<Note[]>(() => {
-    const newest = [...bills].sort((a, b) => b.billDate.localeCompare(a.billDate) || b.id.localeCompare(a.id));
+    // Runs made in this session (scheduled or Run now): one note per bill they created, or one saying none were due.
+    const runBillIds = new Set(runLog.flatMap((r) => r.billIds));
+    const fromRuns: Note[] = runLog.flatMap((r) => {
+      const kind: Kind = r.manual ? 'manual' : 'created';
+      const made = r.billIds.map((id) => bills.find((b) => b.id === id)).filter((b): b is Bill => !!b);
+      if (!made.length) return [{ id: r.id, kind, title: r.manual ? 'Manual run found no invoices to bill' : 'Scheduled run found no invoices to bill', at: new Date(r.at) }];
+      return made.map((b) => ({ id: `${r.id}:${b.id}`, kind, bill: b, title: r.manual ? 'Manual run created a new bill' : 'Scheduled run created a new bill', at: new Date(r.at) }));
+    });
+    const newest = [...bills].filter((b) => !runBillIds.has(b.id)).sort((a, b) => b.billDate.localeCompare(a.billDate) || b.id.localeCompare(a.id));
     const failed = newest.filter((b) => b.status === 'failed').slice(0, 2);
     // Edited: bills changed in Edit bill (they carry QuickBooks fields); in the demo seed, where none are, the newest bills still pending sync.
     const editedReal = newest.filter((b) => b.qbo && b.status !== 'failed');
@@ -66,8 +79,9 @@ export function NotificationsMenu() {
       ...created.slice(1).map((b) => ['created', b] as [Kind, Bill]),
     ];
     const steps = [12, 48, 140, 300, 720, 1500, 2900];
-    return order.map(([kind, b], i) => ({ id: `${kind}:${b.id}`, kind, bill: b, title: title(kind), at: new Date(Date.now() - steps[i % steps.length] * 60000) }));
-  }, [bills]);
+    const seeded = order.map(([kind, b], i) => ({ id: `${kind}:${b.id}`, kind, bill: b, title: title(kind), at: new Date(Date.now() - steps[i % steps.length] * 60000) }));
+    return [...fromRuns, ...seeded];
+  }, [bills, runLog]);
 
   const open = (b: Bill) => {
     setAnchor(null);
@@ -83,10 +97,11 @@ export function NotificationsMenu() {
         onClick={(e) => {
           setAnchor(e.currentTarget);
           setSeen(true);
+          setSeenRuns(runLog.length);
         }}
         sx={{ color: colors.ink700 }}
       >
-        <Badge variant="dot" invisible={seen || notes.length === 0} overlap="circular">
+        <Badge variant="dot" invisible={(seen && runLog.length <= seenRuns) || notes.length === 0} overlap="circular">
           <MaskIcon src={bell} />
         </Badge>
       </IconButton>
@@ -105,6 +120,7 @@ export function NotificationsMenu() {
           {notes.map((n) => {
             const k = KIND[n.kind];
             const Icon = k.icon;
+            const text = n.bill ? `${n.title} ${qboBillNumber(n.bill)}` : n.title;
             return (
               <Box
                 component="li"
@@ -115,16 +131,20 @@ export function NotificationsMenu() {
                   <Icon sx={{ fontSize: 18 }} />
                 </Box>
                 <Box sx={{ minWidth: 0, flex: 1 }}>
-                  <Typography noWrap title={`${n.title} ${qboBillNumber(n.bill)}`} sx={{ fontSize: 13, fontWeight: 500, lineHeight: '18px', color: colors.ink }}>
-                    {n.title} {qboBillNumber(n.bill)}
+                  <Typography noWrap title={text} sx={{ fontSize: 13, fontWeight: 500, lineHeight: '18px', color: colors.ink }}>
+                    {text}
                   </Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: '4px' }}>
+                    {n.bill ? (
                     <ButtonBase
-                      onClick={() => open(n.bill)}
+                      onClick={() => open(n.bill!)}
                       sx={{ fontFamily: 'inherit', fontSize: 12, fontWeight: 500, lineHeight: '16px', color: colors.ink700, borderRadius: '4px', '&:hover': { textDecoration: 'underline' } }}
                     >
                       View bill
                     </ButtonBase>
+                    ) : (
+                      <span />
+                    )}
                     <Typography sx={{ fontSize: 12, lineHeight: '16px', color: colors.ink600 }}>{ago(n.at)}</Typography>
                   </Box>
                 </Box>
