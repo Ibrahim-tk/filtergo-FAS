@@ -91,7 +91,7 @@ export default function ReportsPage() {
     { id: 'invoices', label: 'Invoices', info: 'Invoices synced in the period', value: (r) => r.invoices.toLocaleString('en-US') },
     { id: 'unbilled', label: 'Unbilled invoices', info: 'Paid invoices waiting for a bill', value: (r) => r.unbilled.toLocaleString('en-US') },
     { id: 'bills', label: 'Bills', info: 'Bills created in the period', value: (r) => r.bills.toLocaleString('en-US') },
-    { id: 'pending', label: 'Pending approval', info: 'Bills waiting on Home Office approval', value: (r) => r.pendingApproval.toLocaleString('en-US') },
+    { id: 'pending', label: 'Pending bills', info: 'Bills awaiting approval', value: (r) => r.pendingApproval.toLocaleString('en-US') },
     { id: 'royaltyRate', label: 'Royalty rate', value: (r) => (r.royaltyPct === undefined ? '' : `${r.royaltyPct}%`) },
     { id: 'lastBill', label: 'Last bill date', value: (r) => (r.lastBillDate ? formatDate(r.lastBillDate) : '') },
   ];

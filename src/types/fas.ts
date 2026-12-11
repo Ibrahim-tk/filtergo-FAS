@@ -94,8 +94,6 @@ export type Bill = {
   paidOn?: string;
   /** Date the bill was approved for payout (layout C). */
   approvedOn?: string;
-  /** Part of the payout paid so far while the bill isn't fully paid (a partial payment); the rest is still open. */
-  paidAmount?: number;
   /** Set when the invoice is paid out over several bills (installment plan). */
   installment?: BillInstallment;
   /** QuickBooks bill fields from Create bill; when set they replace the generated terms, memo and lines. */

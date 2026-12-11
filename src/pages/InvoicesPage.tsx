@@ -373,11 +373,9 @@ function FasWorkspace() {
     for (const b of franchiseBills) {
       const s = paymentStatusOf(b, dueDateOf(b), today);
       if (s === 'paid') continue;
-      // A partial payment comes off what's still owed.
-      const open = b.amount - Math.min(b.paidAmount ?? 0, b.amount);
-      t.balance += open;
+      t.balance += b.amount;
       if (s === 'overdue') {
-        t.overdue += open;
+        t.overdue += b.amount;
         t.overdueCount += 1;
       }
     }
@@ -648,7 +646,6 @@ function FasWorkspace() {
         { header: 'Payee', value: (l) => l.payee },
         { header: 'Due date', value: (l) => formatDate(l.due) },
         { header: 'Payment status', value: (l) => `${l.label} · ${l.sub}` },
-        { header: 'Open balance', money: true, total: true, value: (l) => l.open },
         { header: 'Payout', money: true, total: true, value: (l) => l.payout },
       ]);
     }
@@ -924,7 +921,7 @@ function FasWorkspace() {
                               key="overdue"
                               loading={dataLoading}
                               dotColumn={colors.red}
-                              info="Total overdue balance"
+                              info="Total amount of bills past due date"
                               status="Overdue amount"
                               value={formatMoney(payStats.overdue)}
                               valueColor={colors.red}
@@ -933,8 +930,8 @@ function FasWorkspace() {
                               key="balance"
                               loading={dataLoading}
                               dotColumn={colors.green}
-                              info="Outstanding franchise balance"
-                              status="Outstanding balance"
+                              info="Total amount of bills to be paid to franchise"
+                              status="Closing balance"
                               value={formatMoney(payStats.balance)}
                               valueColor={colors.greenText}
                             />,
@@ -974,7 +971,7 @@ function FasWorkspace() {
                                     key="unpaid"
                                     loading={dataLoading}
                                     dotColumn={colors.amber}
-                                    info="Total invoices pending customer payment"
+                                    info="Total invoices to be paid by customer"
                                     status="Unpaid invoices"
                                     value={String(eStats.unpaid)}
                                   />,
@@ -984,7 +981,7 @@ function FasWorkspace() {
                               loading={dataLoading}
                               dotColumn={colors.purple}
                               info="Amount due from customers"
-                              status="Amount receivables"
+                              status="Receivable Amount"
                               value={formatMoney(eStats.outstandingUnpaid)}
                             />,
                             <Kpi

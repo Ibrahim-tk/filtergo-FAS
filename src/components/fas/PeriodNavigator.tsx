@@ -6,6 +6,10 @@ import { SegmentPill } from '../ui/SegmentPill';
 import { periodWindow, todayIso, type DateRange } from '../../utils/period';
 import { DateRangeField } from './DateRangeField';
 import { SignalPeriodSelect } from '../signal/SignalPeriodSelect';
+import { DateRangeSelect } from './DateRangeSelect';
+
+/** The FAS date control: the dates-and-presets field (true) or the older field with an All / Today / This month switch (false). */
+const USE_DATE_RANGE_SELECT = true;
 
 const SEGMENTS = [
   ['all', 'All'],
@@ -53,6 +57,7 @@ export function PeriodNavigator({ onChange, soft = false, initial = null }: { on
 
   // Signal pages (franchise owner): one dropdown of periods, with a custom range.
   if (soft) return <SignalPeriodSelect onChange={onChange} />;
+  if (USE_DATE_RANGE_SELECT) return <DateRangeSelect initial={initial} onChange={onChange} />;
 
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
