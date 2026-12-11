@@ -167,7 +167,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
   const [paid, setPaid] = useState<'' | 'paid' | 'unpaid'>('');
   const [billFilter, setBillFilter] = useState<BillFilter>('');
   /** Transaction Report rows: one per line item, or an invoice's lines added up into one row. */
-  const [groupBy, setGroupBy] = useState<'line' | 'invoice' | 'invoiceBill'>('invoiceBill');
+  const [groupBy, setGroupBy] = useState<'line' | 'invoice' | 'invoiceBill'>('line');
   const [openInvoiceId, setOpenInvoiceId] = useState<string | null>(null);
   const [openBillId, setOpenBillId] = useState<string | null>(null);
   const [companyId, setCompanyId] = useState('');

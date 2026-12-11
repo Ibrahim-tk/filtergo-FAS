@@ -17,7 +17,7 @@ import MailOutlineRounded from '@mui/icons-material/MailOutlineRounded';
 import VisibilityOffOutlined from '@mui/icons-material/VisibilityOffOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import logo from '../assets/icons/logo.svg';
-import loginHero from '../assets/login-van.jpg';
+import loginHero from '../assets/login-van.webp';
 import { colors, radius } from '../theme/tokens';
 import { LATENCY, latency } from '../utils/simulate';
 
