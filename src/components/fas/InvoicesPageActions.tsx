@@ -7,6 +7,7 @@ import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import { IconFileDollar, IconReceipt } from '@tabler/icons-react';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
@@ -20,6 +21,9 @@ import { billCompanyIds, billInvoiceList } from '../../utils/bills';
 import { colors, radius, shadows } from '../../theme/tokens';
 import { outlineButtonE } from './buttonStyles';
 import { LATENCY, useBusy } from '../../utils/simulate';
+
+/** Export menu icons: a thin 1.5 stroke, like the calendar in the date field beside it. */
+const menuIcon = { size: 20, stroke: 1.5, color: colors.ink700 };
 
 type Props = {
   franchises: Franchise[];
@@ -71,8 +75,9 @@ function Item({
   onClick: () => void;
 }) {
   return (
-    <MenuItem disabled={disabled} onClick={onClick} sx={{ py: 1, gap: 0.5 }}>
-      {icon && <ListItemIcon sx={{ color: colors.ink700, minWidth: 30 }}>{icon}</ListItemIcon>}
+    <MenuItem disabled={disabled} onClick={onClick} sx={{ py: 1, gap: 1.25 }}>
+      {/* The icon takes only its own width ("&&" beats the theme's 36px), 10px from the text. */}
+      {icon && <ListItemIcon sx={{ color: colors.ink700, '&&': { minWidth: 0 } }}>{icon}</ListItemIcon>}
       <ListItemText
         primary={primary}
         secondary={secondary}
@@ -256,7 +261,7 @@ export function InvoicesPageActions({
           Excel (.xlsx)
         </Typography>
         )}
-        {reports?.map((r) => <Item key={r.label} icon={r.label === 'Bills' ? <RequestQuoteOutlined fontSize="small" /> : <ReceiptLongOutlined fontSize="small" />} primary={r.label} onClick={later(r.onExport)} />)}
+        {reports?.map((r) => <Item key={r.label} icon={r.label === 'Bills' ? <IconFileDollar {...menuIcon} /> : <IconReceipt {...menuIcon} />} primary={r.label} onClick={later(r.onExport)} />)}
         {!reports && (
         <Typography sx={{ px: 2, pt: 0.75, pb: 0.5, fontSize: 12, fontWeight: 600, color: colors.ink600 }}>
           Export (.csv)
