@@ -897,7 +897,7 @@ function FasWorkspace() {
                               key="unpaidBills"
                               loading={dataLoading}
                               dotColumn={colors.amber}
-                              info="Total bills pending payment to franchise"
+                              info="Total bills not paid to franchise"
                               status="Unpaid bills"
                               value={String(payStats.unpaidBills)}
                             />,
