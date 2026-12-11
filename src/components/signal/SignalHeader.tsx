@@ -15,7 +15,6 @@ import { AccountAvatar } from '../ui/AccountAvatar';
 import { sg, sgSize } from './signalTokens';
 import logo from '../../assets/icons/logo.svg';
 import bell from '../../assets/icons/bell.svg';
-import swoosh from '../../assets/icons/swoosh.svg';
 
 const NAV = ['FilterGo Hub', 'Lots', 'SET', 'Edge', 'Ticketing System', 'FAS'] as const;
 export type SignalNavItem = (typeof NAV)[number];
@@ -72,8 +71,7 @@ export function SignalHeader({ active = 'FAS', menuExtra }: { active?: SignalNav
                 alignItems: 'center',
                 gap: '6px',
                 height: 40,
-                pl: '15px',
-                pr: '16px',
+                px: '16px',
                 borderRadius: '8px',
                 fontFamily: 'Inter, sans-serif',
                 fontSize: 15,
@@ -87,7 +85,6 @@ export function SignalHeader({ active = 'FAS', menuExtra }: { active?: SignalNav
                 '&:focus-visible': { outline: `2px solid ${sg.accent}`, outlineOffset: 1 },
               }}
             >
-              <MaskIcon src={swoosh} sx={{ width: 23, height: 13 }} />
               {label}
             </ButtonBase>
           );

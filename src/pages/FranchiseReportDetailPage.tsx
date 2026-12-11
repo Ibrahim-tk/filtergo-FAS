@@ -106,6 +106,8 @@ export default function FranchiseReportDetailPage() {
     navigate(`/reports/${id}`, { replace: true, state: { range } });
   };
 
+  // The bills filter counts bills (one bill can cover several invoices), in the period.
+  const periodBillList = bills.filter((b) => b.franchiseId === franchiseId && inRange(b.billDate));
   const q = search.trim().toLowerCase();
   const shown = useMemo(() => {
     const hit = lines.filter(
@@ -257,9 +259,9 @@ export default function FranchiseReportDetailPage() {
                     value={billFilter}
                     onChange={setBillFilter}
                     options={[
-                      { value: '' as const, label: 'All bills', count: lines.length },
-                      { value: 'paid' as const, label: 'Paid bills', count: lines.filter((l) => l.billState === 'paid').length },
-                      { value: 'unpaid' as const, label: 'Unpaid bills', count: lines.filter((l) => l.billState === 'unpaid').length },
+                      { value: '' as const, label: 'All bills', count: periodBillList.length },
+                      { value: 'paid' as const, label: 'Paid bills', count: periodBillList.filter((b) => !!b.paidOn).length },
+                      { value: 'unpaid' as const, label: 'Unpaid bills', count: periodBillList.filter((b) => !b.paidOn).length },
                     ]}
                   />
                 </>

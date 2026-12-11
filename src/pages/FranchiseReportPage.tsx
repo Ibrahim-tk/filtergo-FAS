@@ -16,6 +16,8 @@ import GroupOutlined from '@mui/icons-material/GroupOutlined';
 import PercentRounded from '@mui/icons-material/PercentRounded';
 import { useAuth } from '../state/auth';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
+import AddRounded from '@mui/icons-material/AddRounded';
+import RemoveRounded from '@mui/icons-material/RemoveRounded';
 import { IconFileTypePdf, IconFileTypeXls } from '@tabler/icons-react';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
@@ -42,7 +44,7 @@ import { useFas } from '../state/fasStore';
 import { customRange, type DateRange } from '../utils/period';
 import { PeriodNavigator } from '../components/fas/PeriodNavigator';
 import { computePayable, formatDate, formatMoney, invoiceGross, lineItemTotal, round2 } from '../utils/payable';
-import { qboAmount, qboDate, reportPeriodFor } from '../utils/transactionReportCsv';
+import { qboDate, reportPeriodFor } from '../utils/transactionReportCsv';
 import { invoiceNumberQbo } from '../utils/ledger';
 import { billInvoiceIds } from '../utils/bills';
 import { LATENCY, useSimulatedLoad } from '../utils/simulate';
@@ -67,7 +69,24 @@ type Line = {
 };
 
 /** A row of the Transaction Report: an invoice line or a bill line, with the running balance and what it opens. */
-type TxLine = TransactionRow & { key: string; balance: number; franchiseId: string; invoiceId?: string; billId?: string; /** Bill lines: whether Home Office has paid the bill. */ apPaid?: 'Paid' | 'Unpaid' };
+type TxLine = TransactionRow & {
+  key: string;
+  balance: number;
+  franchiseId: string;
+  invoiceId?: string;
+  billId?: string;
+  /** Bill lines: whether Home Office has paid the bill. */
+  apPaid?: 'Paid' | 'Unpaid';
+  /** Outline: an invoice's summary row (its lines added up), with whether its lines are shown. */
+  group?: { count: number; open: boolean };
+  /** Bill lines: what Home Office charged or paid (Payout, Royalty/Service fee); blank on payments. */
+  chargeType?: string;
+  /** The statement's "Starting balance" row at the top of the line items table. */
+  opening?: boolean;
+  /** Outline: a line item under its invoice's summary row (last: the group's final line). */
+  child?: boolean;
+  last?: boolean;
+};
 
 type BillFilter = '' | 'paid' | 'unpaid' | 'unbilled';
 
@@ -153,7 +172,15 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     }
   };
   const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
-  const [groupAnchor, setGroupAnchor] = useState<HTMLElement | null>(null);
+  // Line items view: invoices opened to show their lines (Excel-style outline); all folded to start.
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const toggleGroup = (invoiceId: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(invoiceId)) next.delete(invoiceId);
+      else next.add(invoiceId);
+      return next;
+    });
   const owned = useMemo(() => franchises.filter((f) => franchiseIds.includes(f.id)), [franchises, franchiseIds]);
   /** An owner of several franchises sees them all together ("") or picks one. */
   const [selectedId, setSelectedId] = useState(() => franchiseIds[0] ?? '');
@@ -167,7 +194,7 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
   const [paid, setPaid] = useState<'' | 'paid' | 'unpaid'>('');
   const [billFilter, setBillFilter] = useState<BillFilter>('');
   /** Transaction Report rows: one per line item, or an invoice's lines added up into one row. */
-  const [groupBy, setGroupBy] = useState<'line' | 'invoice' | 'invoiceBill'>('line');
+  const [groupBy, setGroupBy] = useState<'line' | 'invoiceBill'>('line');
   const [openInvoiceId, setOpenInvoiceId] = useState<string | null>(null);
   const [openBillId, setOpenBillId] = useState<string | null>(null);
   const [companyId, setCompanyId] = useState('');
@@ -371,17 +398,8 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
         return st === 'unbilled' ? undefined : st === 'paid' ? 'Paid' : 'Unpaid';
       };
       const own = lines.filter((x) => x.inv.franchiseId === f.id);
-      if (groupBy === 'invoice') {
-        // Group by invoice: an invoice's line items become one row with their total.
-        const byInvoice = new Map<string, typeof own>();
-        for (const l of own) byInvoice.set(l.inv.id, [...(byInvoice.get(l.inv.id) ?? []), l]);
-        for (const group of byInvoice.values()) {
-          const l = group[0];
-          rows.push({ key: l.inv.id, order: 0, franchiseId: f.id, invoiceId: l.inv.id, num: invoiceNumberQbo(l.inv.number), date: l.inv.invoiceDate, type: 'Invoice', name: l.customer, description: group.length === 1 ? l.description : `${group.length} line items`, amount: round2(group.reduce((t, x) => t + x.split.gross, 0)), balance: 0, arPaid: l.inv.paidStatus === 'paid' ? 'Paid' : 'Unpaid', apPaid: apOf(l.inv) });
-        }
-      } else
-        for (const l of own)
-          rows.push({ key: l.key, order: 0, franchiseId: f.id, invoiceId: l.inv.id, num: invoiceNumberQbo(l.inv.number), date: l.inv.invoiceDate, type: 'Invoice', name: l.customer, description: l.description, amount: round2(l.split.gross), balance: 0, arPaid: l.inv.paidStatus === 'paid' ? 'Paid' : 'Unpaid', apPaid: apOf(l.inv) });
+      for (const l of own)
+        rows.push({ key: l.key, order: 0, franchiseId: f.id, invoiceId: l.inv.id, num: invoiceNumberQbo(l.inv.number), date: l.inv.invoiceDate, type: 'Invoice', name: l.customer, description: l.description, amount: round2(l.split.gross), balance: 0, arPaid: l.inv.paidStatus === 'paid' ? 'Paid' : 'Unpaid', apPaid: apOf(l.inv) });
       for (const b of myBills.filter((x) => x.franchiseId === f.id && inRange.contains(x.billDate))) {
         const ids = billInvoiceIds(b);
         if (filtered && !ids.some((id) => shownIds.has(id))) continue;
@@ -389,37 +407,135 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
         for (const g of billLines(b, covered, f).groups) {
           const digits = invoiceDigits(invoiceNumberQbo(g.invoice.number));
           for (const line of g.lines.filter((x) => x.kind === 'payment' || x.kind === 'retained'))
-            rows.push({ key: `${b.id}:${g.invoice.id}:${line.kind}`, order: 1, franchiseId: f.id, billId: b.id, num: qboBillNumber(b), date: b.billDate, type: 'Bill', name: vendorLabel(vendor), description: `${digits} ${line.kind === 'payment' ? 'Payment' : 'Royalty/Service Fee'}`, amount: -line.amount, balance: 0, apPaid: b.paidOn ? 'Paid' : 'Unpaid' });
+            rows.push({ key: `${b.id}:${g.invoice.id}:${line.kind}`, order: 1, franchiseId: f.id, billId: b.id, chargeType: line.kind === 'payment' ? 'Payout' : 'Royalty/Service fee', num: qboBillNumber(b), date: b.billDate, type: 'Bill', name: vendorLabel(vendor), description: `${digits} ${line.kind === 'payment' ? 'Payment' : 'Royalty/Service Fee'}`, amount: -line.amount, balance: 0, apPaid: b.paidOn ? 'Paid' : 'Unpaid' });
         }
       }
       rows.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
-      let balance = 0;
+      // Like an account statement: the balance carried in from before the period (invoices less billed amounts).
+      const start = range
+        ? round2(
+            myInvoices.filter((i) => i.franchiseId === f.id && i.invoiceDate < range.from).reduce((t, i) => t + invoiceGross(i), 0) -
+              myBills.filter((b) => b.franchiseId === f.id && b.billDate < range.from).reduce((t, b) => t + b.gross, 0),
+          )
+        : 0;
+      let balance = start;
       for (const r of rows) r.balance = balance = round2(balance + r.amount);
-      return { code: vendor.code, rows };
+      return { code: vendor.code, rows, start, end: balance };
     });
-  }, [paid, billFilter, search, companyId, lines, franchise, owned, myBills, inRange, getInvoice, groupBy, billStateOf]);
+  }, [paid, billFilter, search, companyId, lines, franchise, owned, myBills, myInvoices, range, inRange, getInvoice, billStateOf]);
+  const startingBalance = round2(txGroups.reduce((t, g) => t + g.start, 0));
+  const endingBalance = round2(txGroups.reduce((t, g) => t + g.end, 0));
   const txRows = useMemo(() => txGroups.flatMap((g) => g.rows), [txGroups]);
+  /**
+   * The table as shown, like an Excel outline: an invoice with several line items gets a summary row (its lines
+   * added up, the balance after them) with a +/− to fold or unfold the lines beneath it. Totals and exports keep
+   * every line (txRows).
+   */
+  const outlineRows = useMemo(() => {
+    const out: TxLine[] = [];
+    for (const g of txGroups) {
+      const linesOf = new Map<string, TxLine[]>();
+      for (const r of g.rows) if (r.type === 'Invoice' && r.invoiceId) linesOf.set(r.invoiceId, [...(linesOf.get(r.invoiceId) ?? []), r]);
+      const done = new Set<string>();
+      for (const r of g.rows) {
+        const group = r.type === 'Invoice' && r.invoiceId ? linesOf.get(r.invoiceId)! : null;
+        if (!group || group.length === 1) {
+          out.push(r);
+          continue;
+        }
+        if (done.has(r.invoiceId!)) continue;
+        done.add(r.invoiceId!);
+        const open = expanded.has(r.invoiceId!);
+        out.push({
+          ...r,
+          key: `${r.invoiceId}:group`,
+          description: `${group.length} line items`,
+          amount: round2(group.reduce((t, x) => t + x.amount, 0)),
+          balance: group[group.length - 1].balance,
+          group: { count: group.length, open },
+        });
+        if (open) out.push(...group.map((x, i) => ({ ...x, child: true, last: i === group.length - 1 })));
+      }
+    }
+    // The statement opens on the balance carried in.
+    if (out.length) out.unshift({ key: 'opening', opening: true, franchiseId: '', num: '', date: '', type: 'Invoice', name: '', description: '', amount: 0, balance: startingBalance });
+    return out;
+  }, [txGroups, expanded, startingBalance]);
+  /**
+   * The outline column (no label), first in the line items table: an invoice's +/− button, and while it's open a
+   * line running down beside its line items that turns in under the last one, like Excel's grouping bracket.
+   */
+  const outlineLine = { position: 'absolute', left: '50%', width: '1px', bgcolor: sg.slash } as const;
+  const outlineColumn: SignalColumn<TxLine> = {
+    id: 'outline',
+    label: '',
+    flushWidth: 40,
+    render: (r) =>
+      r.group ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+          {r.group.open && <Box aria-hidden sx={{ ...outlineLine, top: '50%', bottom: 0 }} />}
+          <ButtonBase
+            aria-label={`${r.group.open ? 'Collapse' : 'Expand'} ${r.num}, ${r.group.count} line items`}
+            aria-expanded={r.group.open}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleGroup(r.invoiceId!);
+            }}
+            sx={{ position: 'relative', width: 20, height: 20, border: `1px solid ${sg.line}`, borderRadius: '4px', bgcolor: sg.paper, color: sg.icon, '&:hover': { color: sg.ink, borderColor: sg.slash } }}
+          >
+            {r.group.open ? <RemoveRounded sx={{ fontSize: 14 }} /> : <AddRounded sx={{ fontSize: 14 }} />}
+          </ButtonBase>
+        </Box>
+      ) : r.child ? (
+        <>
+          <Box aria-hidden sx={{ ...outlineLine, top: 0, bottom: r.last ? '50%' : 0 }} />
+          {r.last && <Box aria-hidden sx={{ position: 'absolute', left: '50%', top: '50%', width: 8, height: '1px', bgcolor: sg.slash }} />}
+        </>
+      ) : null,
+  };
   const period = reportPeriodFor(range, txRows.map((r) => r.date));
 
   const sumNum = (f: (r: TxLine) => number) => round2(txRows.reduce((t, r) => t + f(r), 0));
+  /** Statement money: money out in brackets, "($125.00)". */
+  const ledger = (n: number) => (n < 0 ? `(${formatMoney(-n)})` : formatMoney(n));
+  // Line items: the franchise account statement's columns and order, then A/R and A/P paid.
   const tableColumns: ReportColumn[] = [
+    { id: 'num', label: 'Invoice', strong: true, info: 'Invoice or bill number', exportValue: (r) => r.num, render: (r) => r.num },
+    ...(consolidated ? [{ id: 'franchise', label: 'Franchise', info: 'Franchise identifier', render: (r: TxLine) => (r.opening ? '' : franchiseName(r.franchiseId)), exportValue: (r: TxLine) => franchiseName(r.franchiseId) }] : []),
     {
-      id: 'num',
-      label: 'Num',
-      strong: true,
-      info: 'Invoice or bill number',
-      exportValue: (r) => r.num,
-      render: (r) => r.num,
+      id: 'date',
+      label: 'Transaction date',
+      info: 'Date of transaction',
+      render: (r) => (r.opening ? <Box component="span" sx={{ fontWeight: 500, color: colors.ink }}>Starting balance</Box> : qboDate(r.date)),
+      exportValue: (r) => qboDate(r.date),
     },
-    ...(consolidated ? [{ id: 'franchise', label: 'Franchise', info: 'Franchise identifier', render: (r: TxLine) => franchiseName(r.franchiseId), exportValue: (r: TxLine) => franchiseName(r.franchiseId) }] : []),
-    { id: 'date', label: 'Transaction date', info: 'Date of transaction', render: (r) => qboDate(r.date), exportValue: (r) => qboDate(r.date) },
-    { id: 'type', label: 'Transaction type', info: 'Transaction category', render: (r) => r.type, exportValue: (r) => r.type },
-    { id: 'name', label: 'Customer', maxWidth: 160, info: 'Customer or vendor of record', render: (r) => r.name, exportValue: (r) => r.name },
+    { id: 'type', label: 'Transaction type', info: 'Transaction category', render: (r) => (r.opening ? '' : r.type), exportValue: (r) => r.type },
     { id: 'description', label: 'Description', maxWidth: 170, info: 'Line item description', render: (r) => r.description, exportValue: (r) => r.description },
-    { id: 'arPaid', label: 'A/R paid', info: 'Customer payment status', render: (r) => (r.arPaid ? <PaidText paid={r.arPaid === 'Paid'} /> : '—'), exportValue: (r) => r.arPaid ?? '' },
-    { id: 'apPaid', label: 'A/P paid', info: 'Home Office bill payment status', render: (r) => (r.apPaid ? <PaidText paid={r.apPaid === 'Paid'} /> : '—'), exportValue: (r) => r.apPaid ?? '' },
-    { id: 'amount', label: 'Amount', shaded: true, strong: true, info: 'Invoices credit, bills debit', render: (r) => qboAmount(r.amount), total: formatMoney(sumNum((r) => r.amount)), exportValue: (r) => r.amount, money: true, exportTotal: sumNum((r) => r.amount) },
-    { id: 'balance', label: 'Balance', info: 'Cumulative running balance', render: (r) => qboAmount(r.balance), exportValue: (r) => r.balance, money: true },
+    { id: 'name', label: 'Customer', maxWidth: 160, info: 'Customer or vendor of record', render: (r) => r.name, exportValue: (r) => r.name },
+    {
+      id: 'amount',
+      label: 'Transaction amount',
+      numeric: true,
+      shaded: true,
+      strong: true,
+      info: 'Payments in, Home Office billing out',
+      render: (r) => (r.opening ? '' : <Box component="span" sx={{ color: r.amount < 0 ? colors.red : colors.greenText }}>{ledger(r.amount)}</Box>),
+      exportValue: (r) => r.amount,
+      money: true,
+      exportTotal: sumNum((r) => r.amount),
+    },
+    {
+      id: 'balance',
+      label: 'Running balance',
+      numeric: true,
+      info: 'Balance after each transaction',
+      render: (r) => <Box component="span" sx={{ color: r.balance < 0 ? colors.red : undefined, fontWeight: r.opening ? 500 : undefined }}>{ledger(r.balance)}</Box>,
+      total: <Box component="span" sx={{ color: endingBalance < 0 ? colors.red : undefined }}>{ledger(endingBalance)}</Box>,
+      exportValue: (r) => r.balance,
+      money: true,
+    },
+    { id: 'arPaid', label: 'Invoice status', info: 'Customer payment status', render: (r) => (r.opening ? '' : r.arPaid ? <PaidText paid={r.arPaid === 'Paid'} /> : '—'), exportValue: (r) => r.arPaid ?? '' },
+    { id: 'apPaid', label: 'Bill status', info: 'Home Office bill payment status', render: (r) => (r.opening ? '' : r.apPaid ? <PaidText paid={r.apPaid === 'Paid'} /> : '—'), exportValue: (r) => r.apPaid ?? '' },
   ];
   const shownColumns = tableColumns;
   const shownInvoiceColumns = invoiceColumns;
@@ -431,11 +547,11 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
     ...(consolidated ? [pick('franchise')] : []),
     pick('customer'),
     pick('invoiceDate'),
-    { ...pick('invoiceStatus'), id: 'arPaid', label: 'A/R paid' },
+    { ...pick('invoiceStatus'), id: 'arPaid', label: 'Invoice status' },
     pick('bill'),
     {
       id: 'apPaid',
-      label: 'A/P paid',
+      label: 'Bill status',
       info: 'Home Office bill payment status',
       exportValue: (r) => (r.bills.length ? (billStateOf(r.inv) === 'paid' ? 'Paid' : 'Unpaid') : ''),
       render: (r) => (r.bills.length ? <PaidText paid={billStateOf(r.inv) === 'paid'} /> : '—'),
@@ -466,6 +582,8 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
   }, [getInvoice]);
 
   const count = (p: 'paid' | 'unpaid') => periodInvoices.filter((i) => i.paidStatus === p).length;
+  // The bills filter counts bills (one bill can cover several invoices), in the period.
+  const periodBillList = myBills.filter((b) => inRange.contains(b.billDate));
   const openInvoice = openInvoiceId ? myInvoices.find((i) => i.id === openInvoiceId) : undefined;
   const invoiceBill = openInvoice ? myBills.find((b) => billInvoiceIds(b).includes(openInvoice.id)) : undefined;
   const openBill = openBillId ? myBills.find((b) => b.id === openBillId) : undefined;
@@ -534,12 +652,12 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
   // Stat tooltips: a few plain words each.
   const invoicesTip = 'Invoice payment status';
   const billsTip = 'Home Office bill payment status';
-  const paidTip = 'Total amount collected from Home Office';
-  const unpaidTip = 'Total amount outstanding';
+  const paymentsTip = 'Total amount of bills paid by Home Office';
+  const endingTip = 'Running balance at the end of the selected dates';
 
   const statItems = [
-    { icon: <AccountBalanceWalletOutlined />, info: paidTip, label: 'Total amount collected', value: formatMoney(stats.paidBillAmount), color: colors.greenText },
-    { icon: <AccountBalanceWalletOutlined />, info: unpaidTip, label: 'Unpaid bill amount', value: formatMoney(stats.unpaidBillAmount), color: colors.amber },
+    { icon: <AccountBalanceWalletOutlined />, info: paymentsTip, label: 'Bill payments', value: formatMoney(stats.paidBillAmount), color: colors.greenText },
+    { icon: <AccountBalanceWalletOutlined />, info: endingTip, label: 'Ending balance', value: ledger(endingBalance), color: colors.red },
   ];
 
   const gutter = { xs: '16px', md: `${sgSize.gutter}px` };
@@ -759,11 +877,12 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
                   value={billFilter}
                   onChange={setBillFilter}
                   options={[
-                    { value: '' as const, label: 'All bills', count: periodInvoices.length },
-                    { value: 'paid' as const, label: 'Paid bills', count: periodInvoices.filter((i) => billStateOf(i) === 'paid').length },
-                    { value: 'unpaid' as const, label: 'Unpaid bills', count: periodInvoices.filter((i) => billStateOf(i) === 'unpaid').length },
+                    { value: '' as const, label: 'All bills', count: periodBillList.length },
+                    { value: 'paid' as const, label: 'Paid bills', count: periodBillList.filter((b) => !!b.paidOn).length },
+                    { value: 'unpaid' as const, label: 'Unpaid bills', count: periodBillList.filter((b) => !b.paidOn).length },
                   ]}
                 />
+                {(paid || billFilter || search.trim() || companyId) && (
                 <ButtonBase
                   onClick={clearFilters}
                   sx={{
@@ -780,41 +899,25 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
                 >
                   Clear filters
                 </ButtonBase>
+                )}
               </Box>
-              {/* Group by, at the table's top right (Transaction Report only). */}
+              {/* The view, at the table's top right (Transaction Report only): line items (an Excel-style outline) or invoice and bill. */}
               {view === 'b' && (
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Button
-                    variant="outlined"
-                    color="secondary"
-                    endIcon={<KeyboardArrowDownRounded />}
-                    aria-haspopup="menu"
-                    aria-expanded={!!groupAnchor}
-                    onClick={(e) => setGroupAnchor(e.currentTarget)}
-                    sx={{ height: 36, fontSize: 13 }}
-                  >
-                    Group by: {groupBy === 'invoiceBill' ? 'Invoice and bill' : groupBy === 'invoice' ? 'Invoice' : 'Line item'}
-                  </Button>
-                  <Menu
-                    anchorEl={groupAnchor}
-                    open={!!groupAnchor}
-                    onClose={() => setGroupAnchor(null)}
-                    anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                    transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-                  >
-                    {([['line', 'Line item'], ['invoice', 'Invoice'], ['invoiceBill', 'Invoice and bill']] as const).map(([v, label]) => (
-                      <MenuItem
+                <Box role="radiogroup" aria-label="View" sx={{ display: 'flex', alignItems: 'center', height: 36, p: '2px', gap: '2px', borderRadius: '8px', border: `1px solid ${sg.line}`, bgcolor: sg.paper }}>
+                  {([['line', 'Invoices'], ['invoiceBill', 'Invoice and bill']] as const).map(([v, label]) => {
+                    const on = groupBy === v;
+                    return (
+                      <ButtonBase
                         key={v}
-                        selected={groupBy === v}
-                        onClick={() => {
-                          setGroupBy(v);
-                          setGroupAnchor(null);
-                        }}
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => setGroupBy(v)}
+                        sx={{ height: 30, px: 1.5, borderRadius: '6px', fontFamily: 'Inter, sans-serif', fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', color: on ? sg.accent : sg.body, bgcolor: on ? sg.accentSoft : 'transparent', '&:hover': { bgcolor: on ? sg.accentSoft : sg.tile } }}
                       >
-                        <ListItemText>{label}</ListItemText>
-                      </MenuItem>
-                    ))}
-                  </Menu>
+                        {label}
+                      </ButtonBase>
+                    );
+                  })}
                 </Box>
               )}
             </Box>
@@ -836,8 +939,11 @@ export default function FranchiseReportPage({ franchiseIds }: { franchiseIds: st
               />
             ) : (
             <SignalTable
-              columns={shownColumns}
-              rows={txRows}
+              columns={[outlineColumn, ...shownColumns]}
+              rows={outlineRows}
+              resetKey={txGroups}
+              totalLabel="Ending balance"
+              isTinted={(r) => !!r.child || !!r.group?.open}
               rowKey={(r) => r.key}
               loading={loading}
               empty={emptyState}

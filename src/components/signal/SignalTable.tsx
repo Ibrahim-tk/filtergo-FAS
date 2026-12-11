@@ -21,6 +21,10 @@ export type SignalColumn<T> = {
   shaded?: boolean;
   /** Medium and dark; every other column is regular and light. */
   strong?: boolean;
+  /** A fixed-width column with no padding (e.g. the outline column of +/− buttons); the total label skips it. */
+  flushWidth?: number;
+  /** Right-aligned (money), header and total included. */
+  numeric?: boolean;
 };
 
 const cell = {
@@ -48,17 +52,21 @@ export function SignalTable<T>({
   rowKey,
   onRowClick,
   isActive,
+  isTinted,
   totalLabel = 'Total',
   empty,
   loading = false,
   skeletonRows = 10,
   pageSize = 100,
+  resetKey,
 }: {
   columns: SignalColumn<T>[];
   rows: T[];
   rowKey: (row: T) => string;
   onRowClick?: (row: T) => void;
   isActive?: (row: T) => boolean;
+  /** Rows on a very light grey (e.g. line items grouped under an invoice). */
+  isTinted?: (row: T) => boolean;
   totalLabel?: string;
   empty?: ReactNode;
   /** Data on its way: shimmering bars stand in for the rows and the total. */
@@ -66,13 +74,16 @@ export function SignalTable<T>({
   skeletonRows?: number;
   /** Rows per page to start with. */
   pageSize?: number;
+  /** When set, the lazy-loaded rows go back to the first batch only when this changes (not on every new rows list). */
+  resetKey?: unknown;
 }) {
   const widths = ['70%', '55%', '85%', '62%', '48%'];
   // Lazy loading: the first batch shows, and the next one loads as the bottom of the table scrolls into view.
   const [shownCount, setShownCount] = useState(pageSize);
-  const [rowsSeen, setRowsSeen] = useState(rows);
-  if (rowsSeen !== rows) {
-    setRowsSeen(rows);
+  const resetOn = resetKey === undefined ? rows : resetKey;
+  const [seen, setSeen] = useState(resetOn);
+  if (seen !== resetOn) {
+    setSeen(resetOn);
     setShownCount(pageSize);
   }
   const pageRows = rows.slice(0, shownCount);
@@ -137,8 +148,8 @@ export function SignalTable<T>({
       sx={{ '& > td': { bgcolor: sg.paper }, '& > td[data-shaded]': { bgcolor: sg.tile } }}
     >
       {columns.map((c, j) => (
-        <Box component="td" key={c.id} data-shaded={isShaded(c, j) || undefined} sx={cell}>
-          <Skeleton animation="wave" variant="rounded" width={widths[(i + j) % widths.length]} height={12} sx={{ borderRadius: '4px', minWidth: 40 }} />
+        <Box component="td" key={c.id} data-shaded={isShaded(c, j) || undefined} sx={{ ...cell, ...(c.flushWidth && { width: '1px', p: 0 }) }}>
+          {!c.flushWidth && <Skeleton animation="wave" variant="rounded" width={widths[(i + j) % widths.length]} height={12} sx={{ borderRadius: '4px', minWidth: 40 }} />}
         </Box>
       ))}
     </Box>
@@ -158,10 +169,10 @@ export function SignalTable<T>({
                 component="th"
                 key={c.id}
                 scope="col"
-                sx={{ ...cell, height: 36, fontSize: 12, fontWeight: 500, lineHeight: '16px', color: colors.ink700, bgcolor: sg.tile, minWidth: c.minWidth, maxWidth: c.maxWidth }}
+                sx={{ ...cell, height: 36, fontSize: 12, fontWeight: 500, lineHeight: '16px', color: colors.ink700, bgcolor: sg.tile, minWidth: c.minWidth, maxWidth: c.maxWidth, ...(c.numeric && { textAlign: 'right' }), ...(c.flushWidth && { width: '1px', px: 0 }) }}
               >
                 <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '4px', '& svg': { fontSize: 12 } }}>
-                  {headerCase(c.label)}
+                  {c.flushWidth ? <Box component="span" sx={{ display: 'block', width: c.flushWidth }} /> : headerCase(c.label)}
                   {c.info && <InfoTip text={c.info} label={c.label} />}
                 </Box>
               </Box>
@@ -180,6 +191,7 @@ export function SignalTable<T>({
           ) : (
             pageRows.map((r) => {
               const active = isActive?.(r);
+              const tint = isTinted?.(r) ? sg.tile : sg.paper;
               return (
                 <Box
                   component="tr"
@@ -187,9 +199,9 @@ export function SignalTable<T>({
                   onClick={onRowClick ? () => onRowClick(r) : undefined}
                   sx={{
                     cursor: onRowClick ? 'pointer' : 'default',
-                    '& > td': { bgcolor: active ? sg.accentSoft : sg.paper },
+                    '& > td': { bgcolor: active ? sg.accentSoft : tint },
                     '& > td[data-shaded]': { bgcolor: active ? sg.accentSoft : sg.tile },
-                    '&:hover > td:not([data-shaded])': { bgcolor: active ? sg.accentSoft : '#FAFAFA' },
+                    '&:hover > td:not([data-shaded])': { bgcolor: active ? sg.accentSoft : isTinted?.(r) ? '#EFEFEF' : '#FAFAFA' },
                   }}
                 >
                   {columns.map((c, i) => {
@@ -200,9 +212,9 @@ export function SignalTable<T>({
                         key={c.id}
                         data-shaded={isShaded(c, i) || undefined}
                         title={c.maxWidth && typeof content === 'string' ? content : undefined}
-                        sx={{ ...cell, color: c.strong ? colors.ink : colors.ink600, fontWeight: c.strong ? 500 : 400, ...(c.maxWidth && { maxWidth: c.maxWidth, overflow: 'hidden', textOverflow: 'ellipsis' }) }}
+                        sx={{ ...cell, color: c.strong ? colors.ink : colors.ink600, fontWeight: c.strong ? 500 : 400, ...(c.numeric && { textAlign: 'right' }), ...(c.maxWidth && { maxWidth: c.maxWidth, overflow: 'hidden', textOverflow: 'ellipsis' }), ...(c.flushWidth && { width: '1px', p: 0, position: 'relative' }) }}
                       >
-                        {content}
+                        {c.flushWidth ? <Box sx={{ width: c.flushWidth, display: 'flex', justifyContent: 'center' }}>{content}</Box> : content}
                       </Box>
                     );
                   })}
@@ -224,8 +236,8 @@ export function SignalTable<T>({
           <Box component="tfoot" sx={{ position: 'sticky', bottom: 0, zIndex: 2 }}>
             <Box component="tr">
               {columns.map((c, i) => (
-                <Box component="td" key={c.id} sx={{ ...cell, bgcolor: sg.tile, color: colors.ink, fontWeight: 500, borderBottom: 'none', borderTop: `1px solid ${sg.line}` }}>
-                  {i === 0 ? totalLabel : c.total}
+                <Box component="td" key={c.id} sx={{ ...cell, bgcolor: sg.tile, color: colors.ink, fontWeight: 500, borderBottom: 'none', borderTop: `1px solid ${sg.line}`, ...(c.numeric && { textAlign: 'right' }) }}>
+                  {i === columns.findIndex((x) => !x.flushWidth) ? totalLabel : c.total}
                 </Box>
               ))}
             </Box>
